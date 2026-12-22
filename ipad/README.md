@@ -88,3 +88,9 @@ Open the report locally in a JavaScript-enabled browser. The report checks all 1
 Use English for public documentation, release notes, issues and pull requests so contributors can review changes across languages. Translations are welcome alongside the English original.
 
 The modified port is licensed under GNU AGPL v3 (LICENSE.txt). The included Clipper2 sources by Angus Johnson use the Boost Software License 1.0 (LICENSE-Clipper2.txt). The geometry excerpts, A1 profiles and menus are included. To regenerate them, run `python3 vendor.py /path/to/OrcaSlicer` and `python3 menus.py /path/to/OrcaSlicer` using a separate clean checkout of the linked upstream baseline. Check the source ranges before upgrading.
+
+## Build checks
+
+Run `sh validation/check-core.sh` from the ipad directory on Linux or macOS with Swift, Python 3 and a C++17 compiler. This runs the release tests and checks all 100 slices of the binary pyramid. Set IPAD_BUILD_DIR to a dedicated scratch directory to reuse compiled objects.
+
+On a Mac with full Xcode, `sh check-mac.sh` also builds an unsigned device app. The iPad Orca workflow uses the same script on a standard macOS runner. A successful build still requires a separate signed test on physical hardware before 0.1.0.

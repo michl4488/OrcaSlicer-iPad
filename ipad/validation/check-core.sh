@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run in a clean temporary directory unless a scratch location was provided.
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+core=iPadOrca.swiftpm/Core
+build=${IPAD_BUILD_DIR:-"$tmp/build"}
+swift test --package-path "$core" --scratch-path "$build" -c release -j 2
+swift run --package-path "$core" --scratch-path "$build" -c release -j 2 iPadOrcaCheck "$PWD/Pyramid.stl" "$tmp/layers.json"
+python3 validation/report.py "$tmp/layers.json" "$tmp/report.html"
+echo "Verified 100 sections from the binary STL."
