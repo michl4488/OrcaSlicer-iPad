@@ -1,4 +1,4 @@
-# Schicht 0.0.3 für iPad
+# iPad Orca 0.0.3
 
 Dieses Projekt portiert einen Ausschnitt der OrcaSlicer-Geometrieberechnung
 auf Swift und C++17. Es enthält Quellcode, eine kleine Testdatei, einen
@@ -20,11 +20,11 @@ und Überwachung werden je Modell getrennt geprüft.
 1. ZIP auf dem Mac entpacken und den gesamten Ordner zusammenlassen.
    Xcode mit einem iOS-SDK verwenden, das die iPadOS-Version des Geräts unterstützt.
    Das Projekt setzt iPadOS 17 oder neuer voraus.
-2. **Schicht.xcodeproj** öffnen. Das lokale Paket in Schicht.swiftpm/Core wird
+2. **iPadOrca.xcodeproj** öffnen. Das lokale Paket in iPadOrca.swiftpm/Core wird
    direkt eingebunden. Für diesen Weg ist Swift Playgrounds auf dem iPad überflüssig.
-3. Im Projekt unter **Targets → Schicht → Signing & Capabilities** das eigene Team
+3. Im Projekt unter **Targets → iPadOrca → Signing & Capabilities** das eigene Team
    auswählen. Für einen privaten Test kann ein Personal Team verwendet werden.
-   Die Bundle-ID org.example.schichtpreview durch eine eigene eindeutige ID ersetzen.
+   Die Bundle-ID org.example.ipadorca durch eine eigene eindeutige ID ersetzen.
 4. iPad verbinden, dem Mac vertrauen, bei Bedarf Entwicklermodus auf dem iPad
    aktivieren und das iPad als Ziel auswählen. Mit **Run** (⌘R) starten.
 5. In **Prepare** auf **Load test pyramid** tippen. A1 mit 0,4-mm-Düse und
@@ -33,7 +33,7 @@ und Überwachung werden je Modell getrennt geprüft.
 6. In **Preview** Schicht 50 einstellen. Erwartet werden 100 Schichten,
    Schnitthöhe 9,900 mm, Druckhöhe 10,000 mm und 102,010 mm² Querschnitt.
    Die drei Schaltflächen über der Grafik blenden die einzelnen Linienarten ein und aus.
-   Über **Import → Import STL** lässt sich auch die beiliegende Pyramide.stl öffnen.
+   Über **Import → Import STL** lässt sich auch die beiliegende Pyramid.stl öffnen.
 
 Optional im entpackten Ordner im Terminal mit `sh check-mac.sh` Tests und einen
 unsignierten Gerätebuild starten. Das Skript nutzt zwei parallele Buildjobs und
@@ -71,22 +71,22 @@ nicht reproduziert oder behoben.
 
 ## Reproduzierbare Tests
 
-Die Datei Schicht-Test.html stellt die 100 vorberechneten Schichten der
+Die Datei iPadOrca-Test.html stellt die 100 vorberechneten Schichten der
 Pyramide ohne Netzwerkzugriff dar. Wenn eine Dateivorschau JavaScript
 blockiert, ist nur Schicht 50 sichtbar. In einem Browser mit JavaScript
 lässt sich der Regler bewegen.
 
 Im entpackten Ordner mit Swift 5.9 oder neuer und einem C++17-Compiler
 
-    swift test --package-path Schicht.swiftpm/Core -c release -j 2
-    swift run --package-path Schicht.swiftpm/Core -c release -j 2 SchichtCheck Pyramide.stl pyramid.json
-    python3 validation/report.py pyramid.json Schicht-Test.html
+    swift test --package-path iPadOrca.swiftpm/Core -c release -j 2
+    swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Pyramid.stl pyramid.json
+    python3 validation/report.py pyramid.json iPadOrca-Test.html
 
 Der letzte Befehl überprüft alle Querschnitte der 20-mm-Pyramide anhand
 der Formel A(z) = (20 − z)². Schicht 1 ergibt 396,01 mm² und Schicht 100
 ergibt 0,01 mm². Schicht 100 ist zu schmal für die erste Wand.
 
-SchichtCheck akzeptiert auch eigene STL-Pfade. Der optionale zweite Pfad
+iPadOrcaCheck akzeptiert auch eigene STL-Pfade. Der optionale zweite Pfad
 erhält die Schichtdaten als JSON und wird überschrieben. Das HTML-Skript
 ist speziell für die Testpyramide ausgelegt.
 

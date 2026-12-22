@@ -5,8 +5,8 @@ set -eu
 cd "$(dirname "$0")"
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
-swift test --package-path Schicht.swiftpm/Core -c release -j 2
-swift run --package-path Schicht.swiftpm/Core -c release -j 2 SchichtCheck "$PWD/Pyramide.stl"
-xcodebuild -project Schicht.xcodeproj -scheme Schicht -jobs 2 \
+swift test --package-path iPadOrca.swiftpm/Core -c release -j 2
+swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck "$PWD/Pyramid.stl"
+xcodebuild -project iPadOrca.xcodeproj -scheme iPadOrca -jobs 2 \
   -configuration Release -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO build

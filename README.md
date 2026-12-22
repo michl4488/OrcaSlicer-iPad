@@ -1,4 +1,4 @@
-> **Experimental iPad fork** · [Build, contribute and follow the single-color milestone](ipad/README.md). Geometry preview only. No printable G-code yet.
+> **iPad Orca · Experimental community fork** · [Build, contribute and follow the single-color milestone](ipad/README.md). Geometry preview only. No printable G-code yet.
 
 <div align="center">
 

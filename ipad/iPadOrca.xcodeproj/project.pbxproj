@@ -35,7 +35,7 @@
         };
         AA0000000000000000000005 = {
             isa = XCLocalSwiftPackageReference;
-            relativePath = Schicht.swiftpm/Core;
+            relativePath = iPadOrca.swiftpm/Core;
         };
         AA0000000000000000000006 = {
             isa = XCSwiftPackageProductDependency;
@@ -63,7 +63,7 @@
             };
         };
         AA0000000000000000000009 = {
-            isa = PBXGroup; name = App; path = Schicht.swiftpm/App;
+            isa = PBXGroup; name = App; path = iPadOrca.swiftpm/App;
             children = (AA0000000000000000000021, AA0000000000000000000022,
                         AA0000000000000000000023, AA0000000000000000000024,);
             sourceTree = "<group>";
@@ -73,9 +73,9 @@
             buildConfigurationList = AA0000000000000000000011;
             buildPhases = (AA0000000000000000000013, AA0000000000000000000014, AA0000000000000000000015,);
             buildRules = (); dependencies = ();
-            name = Schicht;
+            name = iPadOrca;
             packageProductDependencies = (AA0000000000000000000006,);
-            productName = Schicht;
+            productName = iPadOrca;
             productReference = AA0000000000000000000012;
             productType = "com.apple.product-type.application";
         };
@@ -86,7 +86,7 @@
         };
         AA0000000000000000000012 = {
             isa = PBXFileReference; explicitFileType = wrapper.application;
-            includeInIndex = 0; path = Schicht.app; sourceTree = BUILT_PRODUCTS_DIR;
+            includeInIndex = 0; path = "iPad Orca.app"; sourceTree = BUILT_PRODUCTS_DIR;
         };
         AA0000000000000000000013 = {
             isa = PBXSourcesBuildPhase; buildActionMask = 2147483647;
@@ -107,7 +107,7 @@
         AA0000000000000000000017 = { isa = XCBuildConfiguration; name = Release;
             baseConfigurationReference = AA0000000000000000000018; buildSettings = {}; };
         AA0000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = SOURCE_ROOT; };
-        AA0000000000000000000021 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schicht.swift; sourceTree = "<group>"; };
+        AA0000000000000000000021 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iPadOrca.swift; sourceTree = "<group>"; };
         AA0000000000000000000022 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
         AA0000000000000000000023 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelView.swift; sourceTree = "<group>"; };
         AA0000000000000000000024 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPreview.swift; sourceTree = "<group>"; };

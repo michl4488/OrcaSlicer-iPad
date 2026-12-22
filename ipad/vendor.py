@@ -6,7 +6,7 @@ pin = '70c9b1616166ebc3c307f94859e8b5a7bdce2d16'
 repo = Path(sys.argv[1])
 if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip() != pin:
     sys.exit('Expected OrcaSlicer ' + pin)
-target = Path(__file__).parent / 'Schicht.swiftpm/Core/Sources'
+target = Path(__file__).parent / 'iPadOrca.swiftpm/Core/Sources'
 cpp = target / 'OrcaCore'
 clipper = repo / 'deps_src/clipper2/Clipper2Lib'
 (cpp / 'clipper2').mkdir(exist_ok=True)

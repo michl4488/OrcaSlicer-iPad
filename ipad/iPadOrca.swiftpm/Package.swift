@@ -3,11 +3,11 @@ import PackageDescription
 import AppleProductTypes
 
 let package = Package(
-    name: "Schicht",
+    name: "iPad Orca",
     platforms: [.iOS("17.0")],
     products: [
-        .iOSApplication(name: "Schicht", targets: ["AppModule"],
-            bundleIdentifier: "org.example.schichtpreview",
+        .iOSApplication(name: "iPad Orca", targets: ["AppModule"],
+            bundleIdentifier: "org.example.ipadorca",
             displayVersion: "0.0.3", bundleVersion: "3",
             appIcon: .placeholder(icon: .star),
             accentColor: .presetColor(.blue),

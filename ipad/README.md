@@ -1,4 +1,4 @@
-# OrcaSlicer for iPad · Experimental community port
+# iPad Orca · Experimental community port
 
 This is an independent AGPL v3 port. The desktop application remains unchanged.
 [German setup](README.de.md) · [Upstream baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
@@ -23,19 +23,34 @@ G-code to Files with networking disabled. Start with a Bambu Lab A1,
 0.4 mm nozzle, textured PEI plate, Bambu PLA Basic and 0.20mm Standard.
 No AMS changes, remote printing or Bambu Cloud account required.
 
-**Current output is geometry only.** Schicht 0.0.3 uses selected upstream
+**Current output is geometry only.** iPad Orca 0.0.3 uses selected upstream
 slicing functions and Clipper2. Wall centerlines are estimates. No printable
 G-code exists yet. The SwiftUI device build still needs verification.
+
+## Install and test on an iPad
+
+1. On a Mac, download and extract this repository. Keep the entire `ipad` directory together. Use a version of Xcode that supports the connected device. The deployment target is iPadOS 17 or later.
+2. Open **iPadOrca.xcodeproj**. Xcode loads the local package from `iPadOrca.swiftpm/Core`. Swift Playgrounds is optional.
+3. Under **Targets → iPadOrca → Signing & Capabilities**, select your team. For personal testing you can use a Personal Team. Replace `org.example.ipadorca` with your own unique bundle identifier.
+4. Connect your iPad, trust the Mac and enable Developer Mode if prompted. Select the iPad as the run destination and press **Run** (⌘R).
+5. In **Prepare**, tap **Load test pyramid**. Keep the A1 0.4 mm nozzle and **0.20mm Standard @BBL A1** selected. Tap **Slice plate**. Rotating the camera does not change model orientation.
+6. In **Preview**, select layer 50 of 100. Expect a section height of 9.900 mm, a print height of 10.000 mm and an area of 102.010 mm². Toggle contours and wall centerlines independently. Use **Import → Import STL** to repeat the test with `Pyramid.stl`.
+
+## Preview limits
+
+Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
+
+The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Area describes geometry, not material consumption. Very narrow sections may contain no wall. Infill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
 ## Join the project
 
 Run these commands from the ipad directory with Swift 5.9+ and C++17.
 
-    swift test --package-path Schicht.swiftpm/Core -c release -j 2
-    swift run --package-path Schicht.swiftpm/Core -c release SchichtCheck Pyramide.stl
+    swift test --package-path iPadOrca.swiftpm/Core -c release -j 2
+    swift run --package-path iPadOrca.swiftpm/Core -c release iPadOrcaCheck Pyramid.stl
 
 On macOS with full Xcode, run `sh check-mac.sh` for an unsigned device build.
-Open Schicht.xcodeproj, choose your own signing team and bundle identifier,
+Open iPadOrca.xcodeproj, choose your own signing team and bundle identifier,
 then select Load test pyramid and Slice plate. Expect 100 layers and a
 102.01 mm² section at layer 50. Report SDK, device, build configuration
 and actual output. Remove personal identifiers, credentials and printer codes.
@@ -58,3 +73,18 @@ and actual output. Remove personal identifiers, credentials and printer codes.
 Keep Bambu networking optional. No proprietary plugin binaries are included.
 Please submit focused changes with tests to the community fork, not upstream
 by default. This initial prototype and documentation were AI-assisted.
+
+## Reproduce the offline report
+
+Run from the ipad directory. The JSON output overwrites the specified file.
+
+    swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Pyramid.stl pyramid.json
+    python3 validation/report.py pyramid.json iPadOrca-Test.html
+
+Open the report locally in a JavaScript-enabled browser. The report checks all 100 pyramid sections against A(z) = (20 − z)². Without JavaScript the page shows layer 50. The command-line tool accepts other STL files, but the report script expects this test pyramid. Run `sh validation/check-cpp.sh` for the C bridge and sanitizer checks.
+
+## Contributions and licensing
+
+Use English for public documentation, release notes, issues and pull requests so contributors can review changes across languages. Translations are welcome alongside the English original.
+
+The modified port is licensed under GNU AGPL v3 (LICENSE.txt). The included Clipper2 sources by Angus Johnson use the Boost Software License 1.0 (LICENSE-Clipper2.txt). The geometry excerpts, A1 profiles and menus are included. To regenerate them, run `python3 vendor.py /path/to/OrcaSlicer` and `python3 menus.py /path/to/OrcaSlicer` using a separate clean checkout of the linked upstream baseline. Check the source ranges before upgrading.

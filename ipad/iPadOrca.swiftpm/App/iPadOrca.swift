@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import SliceKit
 
 @main
-struct SchichtApp: App {
+struct iPadOrcaApp: App {
     var body: some Scene {
         WindowGroup {
             Workspace().tint(Color(red: 0.02, green: 0.55, blue: 0.35))
@@ -47,7 +47,7 @@ private struct Workspace: View {
             do { load(try selection.get()) }
             catch { errorText = error.localizedDescription }
         }
-        .alert("Schicht", isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
+        .alert("iPad Orca", isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
             Button("OK") { errorText = "" }
         } message: { Text(errorText) }
         .onDisappear { operation?.cancel() }
@@ -208,7 +208,7 @@ private struct Workspace: View {
         } apply: { [self] model in
             mesh = model
             modelID = UUID()
-            name = url?.lastPathComponent ?? "Pyramide.stl"
+            name = url?.lastPathComponent ?? "Pyramid.stl"
             tab = "Prepare"
             result = nil
         }

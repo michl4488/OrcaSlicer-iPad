@@ -1,4 +1,4 @@
-"""Generate an offline inspection sheet from SchichtCheck's pyramid run."""
+"""Generate an offline inspection sheet from iPadOrcaCheck's pyramid run."""
 import json, sys, math
 from pathlib import Path
 layers = json.loads(Path(sys.argv[1]).read_text())
@@ -13,8 +13,8 @@ def path(polys):
     return ''.join('M'+' L'.join(f'{x:.5f} {y:.5f}' for x,y in loop)+' Z' for loop in polys)
 data = [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner'])] for l in layers]
 html = '''<!doctype html>
-<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Schicht 0.0.3 · Pyramide.stl</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPad Orca 0.0.3 · Pyramid.stl</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#10273a;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
 main{max-width:980px;margin:3vw auto;padding:16px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -27,31 +27,31 @@ button{color:#066954;background:#e6f4ef;border:none;border-radius:9px;font:inher
 button:disabled{opacity:.42}.key{display:flex;gap:9px;align-items:center;margin:14px 0}i{width:24px;height:5px;border-radius:3px}
 footer{padding:18px 0;font-size:14px}#notice{min-height:36px;font-size:14px;color:#86511b}
 @media(max-width:680px){section{grid-template-columns:auto}aside{padding:18px}svg{max-height:42vh}main{margin:0 auto}header{flex-wrap:wrap}}
-</style><main><header><div><b>SCHICHT &nbsp; / &nbsp; 0.0.3</b><h1>Pyramide.stl</h1>
-<small>Bambu Lab A1 · 0.4 mm nozzle · 0.20mm Standard @BBL A1</small></div><b>100 Schichten geprüft</b></header>
+</style><main><header><div><b>iPad Orca &nbsp; / &nbsp; 0.0.3</b><h1>Pyramid.stl</h1>
+<small>Bambu Lab A1 · 0.4 mm nozzle · 0.20mm Standard @BBL A1</small></div><b>100 layers verified</b></header>
 <section><div class="bed">
-<svg viewBox="-2 -2 24 24" role="img" aria-label="Querschnitt von oben auf einem Raster mit 1 mm Abstand">
+<svg viewBox="-2 -2 24 24" role="img" aria-label="Top view on a 1 mm grid">
 <defs><pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#304655" stroke-width=".038"/></pattern></defs>
 <rect width="20" height="20" fill="url(#grid)" stroke="#8495a0" stroke-width=".04"/>
 <g transform="translate(0 20) scale(1 -1)" stroke-width=".09" fill="none">
 <path id="contour" d="__C__" fill="#204340" fill-opacity=".72" stroke="#52e4bc"/>
 <path id="outer" d="__O__" stroke="#ff9b53"/><path id="inner" d="__I__" stroke="#ffe46e"/></g>
 <text x="10" y="21.25" fill="#c6d9df" font-size=".66" text-anchor="middle">20 mm</text></svg></div>
-<aside><h2>Schicht <span id="number">50</span> / 100</h2>
-<div class="row"><button id="prev" aria-label="Eine Schicht zurück">−</button>
-<input id="level" type="range" min="1" max="100" step="1" value="50" aria-label="Schicht">
-<button id="next" aria-label="Eine Schicht weiter">+</button></div>
-<div class="row">Schnitthöhe<strong id="z">9,90 mm</strong></div>
-<div class="row">Druckhöhe<strong id="print">10,00 mm</strong></div>
-<div class="row">Querschnitt<strong id="area">102,01 mm²</strong></div>
-<div class="key"><i style="background:#52e4bc"></i>Modellkontur</div>
-<div class="key"><i style="background:#ff9b53"></i>Außenwand</div>
-<div class="key"><i style="background:#ffe46e"></i>Innenwand</div>
+<aside><h2>Layer <span id="number">50</span> / 100</h2>
+<div class="row"><button id="prev" aria-label="Previous layer">−</button>
+<input id="level" type="range" min="1" max="100" step="1" value="50" aria-label="Layer">
+<button id="next" aria-label="Next layer">+</button></div>
+<div class="row">Section height<strong id="z">9.90 mm</strong></div>
+<div class="row">Print height<strong id="print">10.00 mm</strong></div>
+<div class="row">Cross section<strong id="area">102.01 mm²</strong></div>
+<div class="key"><i style="background:#52e4bc"></i>Contour</div>
+<div class="key"><i style="background:#ff9b53"></i>Outer wall</div>
+<div class="key"><i style="background:#ffe46e"></i>Inner wall</div>
 <div id="notice"></div></aside></section>
-<footer>Lokaler Testlauf mit dem C++-Kern und der Swift-Schnittstelle. Rasterabstand 1 mm. Die Wandmittellinien sind Näherungen. Der Bericht enthält keine Druckbefehle.</footer></main>
+<footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall centerlines are estimates. This report contains no printer commands.</footer></main>
 <script>
 const data=__DATA__, el=id=>document.getElementById(id), slider=el('level');
-const fmt=x=>x.toFixed(2).replace('.',',');
+const fmt=x=>x.toFixed(2);
 function draw(n){
  n=Math.max(1,Math.min(n,100)); slider.value=n;
  const [z,p,a,c,o,i]=data[n-1];
@@ -59,7 +59,7 @@ function draw(n){
  el('area').textContent=fmt(a)+' mm²';
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
- el('notice').textContent=!o?'Die Spitze ist schmaler als eine Außenwand.':!i?'Hier passt nur noch die Außenwand.':'';
+ el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':'';
 }
 slider.oninput=()=>draw(+slider.value);el('prev').onclick=()=>draw(+slider.value-1);el('next').onclick=()=>draw(+slider.value+1);
 draw(50);

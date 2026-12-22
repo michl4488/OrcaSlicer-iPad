@@ -1,5 +1,6 @@
-PRODUCT_NAME = Schicht
-PRODUCT_BUNDLE_IDENTIFIER = org.example.schichtpreview
+PRODUCT_NAME = iPad Orca
+INFOPLIST_KEY_CFBundleDisplayName = iPad Orca
+PRODUCT_BUNDLE_IDENTIFIER = org.example.ipadorca
 CODE_SIGN_STYLE = Automatic
 CURRENT_PROJECT_VERSION = 3
 MARKETING_VERSION = 0.0.3
