@@ -24,6 +24,8 @@ typedef struct {
 typedef struct {
     double slice_z, print_z, area;
     int32_t path_count;
+    // Estimates from closed wall centerlines only. No contours or travel.
+    double wall_length_mm, wall_volume_mm3;
 } OCLayer;
 
 typedef struct OCResult OCResult;

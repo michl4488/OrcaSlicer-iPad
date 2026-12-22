@@ -19,7 +19,7 @@ with (cpp / 'Orca.inc').open('w') as stream:
     for name, spans in {
         'libslic3r.h': [(312,323)],
         'Slicing.cpp': [(725,819), (912,972)],
-        'Flow.cpp': [(208,214)],
+        'Flow.cpp': [(208,214), (226,238)],
         'TriangleMeshSlicer.cpp': [(71,412), (567,600), (1163,1292)],
     }.items():
         lines = (repo/'src/libslic3r'/name).read_text().splitlines()

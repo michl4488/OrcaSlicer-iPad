@@ -183,6 +183,21 @@ float Flow::rounded_rectangle_extrusion_spacing(float width, float height)
     return out;
 }
 
+#line 226 "OrcaSlicer/src/libslic3r/Flow.cpp"
+// This method returns extrusion volume per head move unit.
+double Flow::mm3_per_mm() const
+{
+    float res = m_bridge ?
+        // Area of a circle with dmr of this->width.
+        float((m_width * m_width) * 0.25 * PI) :
+        // Rectangle with semicircles at the ends. ~ h (w - 0.215 h)
+        float(m_height * (m_width - m_height * (1. - 0.25 * PI)));
+    //assert(res > 0.);
+	if (res <= 0.)
+		throw FlowErrorNegativeFlow();
+    return res;
+}
+
 #line 71 "OrcaSlicer/src/libslic3r/TriangleMeshSlicer.cpp"
 class IntersectionReference
 {

@@ -7,11 +7,20 @@ for i,l in enumerate(layers):
     assert l['index']==i+1 and abs(l['sliceZ'] - (.1+i*.2)) < .000002
     assert abs(l['area'] - (20-l['sliceZ'])**2) < .0001
     assert len(l['contours']) == 1
+    # Independent oracle from the square geometry, including the closing edge.
+    side = 20 - l['sliceZ']
+    outer, inner = (0.50, 0.50) if i == 0 else (0.42, 0.45)
+    def bead(width):
+        return 0.2 * (width - 0.2) + math.pi * 0.1**2
+    outside = max(0, 4 * (side - outer))
+    inside = max(0, outside - 4 * (bead(outer) + bead(inner)) / 0.2)
+    assert abs(l['wallLengthMM'] - (outside + inside)) < 0.0001
+    assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
     for polygon in l['contours'] + l['inner'] + l['outer']:
         assert all(0 <= v <= 20 and math.isfinite(v) for p in polygon for v in p)
 def path(polys):
     return ''.join('M'+' L'.join(f'{x:.5f} {y:.5f}' for x,y in loop)+' Z' for loop in polys)
-data = [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner'])] for l in layers]
+data = [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner']),l['wallLengthMM'],l['wallVolumeMM3']] for l in layers]
 html = '''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iPad Orca 0.0.3 · Pyramid.stl</title>
@@ -44,6 +53,8 @@ footer{padding:18px 0;font-size:14px}#notice{min-height:36px;font-size:14px;colo
 <div class="row">Section height<strong id="z">9.90 mm</strong></div>
 <div class="row">Print height<strong id="print">10.00 mm</strong></div>
 <div class="row">Cross section<strong id="area">102.01 mm²</strong></div>
+<div class="row">Wall length (est.)<strong id="length">__L__ mm</strong></div>
+<div class="row">Wall volume (est.)<strong id="volume">__V__ mm³</strong></div>
 <div class="key"><i style="background:#52e4bc"></i>Contour</div>
 <div class="key"><i style="background:#ff9b53"></i>Outer wall</div>
 <div class="key"><i style="background:#ffe46e"></i>Inner wall</div>
@@ -54,9 +65,10 @@ const data=__DATA__, el=id=>document.getElementById(id), slider=el('level');
 const fmt=x=>x.toFixed(2);
 function draw(n){
  n=Math.max(1,Math.min(n,100)); slider.value=n;
- const [z,p,a,c,o,i]=data[n-1];
+ const [z,p,a,c,o,i,length,volume]=data[n-1];
  el('number').textContent=n; el('z').textContent=fmt(z)+' mm';el('print').textContent=fmt(p)+' mm';
  el('area').textContent=fmt(a)+' mm²';
+ el('length').textContent=fmt(length)+' mm';el('volume').textContent=volume.toFixed(3)+' mm³';
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
  el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':'';
@@ -64,5 +76,6 @@ function draw(n){
 slider.oninput=()=>draw(+slider.value);el('prev').onclick=()=>draw(+slider.value-1);el('next').onclick=()=>draw(+slider.value+1);
 draw(50);
 </script></html>'''
+html=html.replace('__L__',f'{data[49][6]:.2f}').replace('__V__',f'{data[49][7]:.3f}')
 for key,val in zip(('__C__','__O__','__I__'),data[49][3:]): html=html.replace(key,val)
 Path(sys.argv[2]).write_text(html.replace('__DATA__',json.dumps(data)))

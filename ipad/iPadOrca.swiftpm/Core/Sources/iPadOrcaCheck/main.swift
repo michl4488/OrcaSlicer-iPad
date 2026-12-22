@@ -6,12 +6,15 @@ import SliceKit
 struct ReportLayer: Encodable {
     let index: Int
     let sliceZ, printZ, area: Double
+    let wallLengthMM, wallVolumeMM3: Double
     let contours, outer, inner: [[CGPoint]]
     init(index: Int, layer: Layer) {
         self.index = index + 1
         sliceZ = layer.sliceZ
         printZ = layer.printZ
         area = layer.area
+        wallLengthMM = layer.wallLengthMM
+        wallVolumeMM3 = layer.wallVolumeMM3
         func loops(_ kind: PathKind) -> [[CGPoint]] {
             layer.paths.filter { $0.kind == kind }.map(\.points)
         }

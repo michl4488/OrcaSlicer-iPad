@@ -63,6 +63,8 @@ struct LayerPreview: View {
                 .accessibilityLabel("Top view of layer \(index+1)")
                 Text(String(format: "Section %.3f mm   ·   Print Z %.3f mm   ·   %.3f mm²",
                             layer.sliceZ, layer.printZ, layer.area)).monospacedDigit()
+                Text(String(format: "Estimated walls · %.2f mm · %.3f mm³",
+                            layer.wallLengthMM, layer.wallVolumeMM3)).monospacedDigit().font(.subheadline)
                 Stepper("Layer \(index+1) of \(result.count)", value: $index, in: 0...(result.count-1))
                 Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }),
                        in: 0...Double(max(result.count-1,1)), step: 1)

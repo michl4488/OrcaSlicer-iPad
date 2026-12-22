@@ -30,6 +30,7 @@ public struct SlicePath: Sendable {
 
 public struct Layer: Sendable {
     public let sliceZ, printZ, area: Double
+    public let wallLengthMM, wallVolumeMM3: Double
     public let paths: [SlicePath]
 }
 
@@ -91,7 +92,9 @@ public final class SlicedModel: @unchecked Sendable {
                 }
                 return SlicePath(kind: kind, points: points)
             }
-            return Layer(sliceZ: layer.slice_z, printZ: layer.print_z, area: layer.area, paths: paths)
+            return Layer(sliceZ: layer.slice_z, printZ: layer.print_z, area: layer.area,
+                         wallLengthMM: layer.wall_length_mm, wallVolumeMM3: layer.wall_volume_mm3,
+                         paths: paths)
         }
     }
 }

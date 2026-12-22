@@ -121,7 +121,7 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     if (!clip.Execute(C::ClipType::Union, C::FillRule::NonZero, region))
         throw "The polygon union failed.";
     const bool first = result.layers.empty();
-    result.layers.push_back({{slice_z, print_z, C::Area(region) / (units*units), 0}, {}});
+    result.layers.push_back({{slice_z, print_z, C::Area(region) / (units*units), 0, 0., 0.}, {}});
     store_paths(result, region, 0);
 
     // Approximate constant-width wall centre lines for preview, not the
@@ -136,6 +136,17 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
         auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
         if (paths.empty()) break;
         store_paths(result, paths, wall ? 2 : 1);
+        // Sum before narrowing coordinates for Swift. Include the closing
+        // segment of each wall, including the walls around holes.
+        const Flow flow{wall ? inner : outer, h};
+        const double volume_per_mm = flow.mm3_per_mm();
+        auto &info = result.layers.back().info;
+        for (const auto &path : paths) {
+            if (path.size() < 3) continue;
+            const double wall_length = C::Length(path, true) / units;
+            info.wall_length_mm += wall_length;
+            info.wall_volume_mm3 += wall_length * volume_per_mm;
+        }
         inset += (spacing + next) / 2.;
         spacing = next;
     }

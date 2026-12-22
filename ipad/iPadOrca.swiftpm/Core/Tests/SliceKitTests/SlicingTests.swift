@@ -48,11 +48,33 @@ final class SlicingTests: XCTestCase {
         XCTAssertEqual(second.paths[2].points.map(\.x).min()!, 0.21+0.435-0.2*(1-Double.pi/4), accuracy: 1e-5)
     }
 
+    func testClosedWallLengthAndFlow() throws {
+        let job = try slice(cube(.zero))
+        // Analytical oracle: a rectangle with two semicircular end caps.
+        func area(_ width: Double) -> Double { (width - 0.2) * 0.2 + Double.pi * 0.01 }
+        let first = try XCTUnwrap(job.layer(at: 0))
+        let firstSpacing = area(0.5) / 0.2
+        let firstLength = 4 * (19.5 + 19.5 - 2 * firstSpacing)
+        XCTAssertEqual(first.wallLengthMM, firstLength, accuracy: 1e-5)
+        XCTAssertEqual(first.wallVolumeMM3, firstLength * area(0.5), accuracy: 1e-5)
+
+        let second = try XCTUnwrap(job.layer(at: 1))
+        let outer = 4 * (20.0 - 0.42)
+        let inner = outer - 4 * (area(0.42) + area(0.45)) / 0.2
+        XCTAssertEqual(second.wallLengthMM, outer + inner, accuracy: 1e-5)
+        XCTAssertEqual(second.wallVolumeMM3, outer * area(0.42) + inner * area(0.45), accuracy: 1e-5)
+        let tip = try XCTUnwrap(slice(Mesh.pyramid().points).layer(at: 99))
+        XCTAssertEqual(tip.wallLengthMM, 0)
+        XCTAssertEqual(tip.wallVolumeMM3, 0)
+    }
+
     func testCavityAndIslands() throws {
         let inside = cube(Vertex(5,5,5), width: 10, height: 10)
         let hollow = try slice(cube(.zero) + inside.reversed())
         XCTAssertEqual(hollow.layer(at: 0)?.area, 400)
         XCTAssertEqual(hollow.layer(at: 49)?.area, 300)
+        // Each wall shrinks the 20 mm square and expands the 10 mm hole equally.
+        XCTAssertEqual(try XCTUnwrap(hollow.layer(at: 49)).wallLengthMM, 240, accuracy: 1e-5)
         XCTAssertEqual(hollow.layer(at: 49)?.paths.filter { $0.kind == .contour }.count, 2)
         let islands = try slice(cube(.zero) + cube(Vertex(30,0,0)))
         XCTAssertEqual(islands.layer(at: 20)?.area, 800)

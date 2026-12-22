@@ -29,7 +29,11 @@ struct SlicingParameters {
     double object_print_z_height() const { return object_height; }
 };
 
+struct FlowErrorNegativeFlow {};
 struct Flow {
+    float m_width, m_height;
+    bool m_bridge = false;
+    double mm3_per_mm() const;
     static float rounded_rectangle_extrusion_spacing(float width, float height);
 };
 struct FlowErrorNegativeSpacing {};
