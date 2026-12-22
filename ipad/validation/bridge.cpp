@@ -1,0 +1,28 @@
+#include "OrcaCore.h"
+#include <cassert>
+#include <cmath>
+#include <limits>
+
+static int polls;
+static bool interrupt() { return ++polls >= 6; }
+
+int main() {
+    const OCVertex a{0,0,0}, b{20,0,0}, c{20,20,0}, d{0,20,0}, tip{10,10,20};
+    OCVertex v[]{a,c,b, a,d,c, a,b,tip, b,c,tip, c,d,tip, d,a,tip};
+    OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2};
+    const char *why = nullptr;
+    assert(!oc_slice(v,18,settings,interrupt,&why) && why && polls == 6);
+    assert(!oc_slice(nullptr,18,settings,nullptr,&why) && why);
+    assert(!oc_slice(v,17,settings,nullptr,&why) && why);
+    assert(!oc_slice(v,18,settings,nullptr,nullptr));
+    auto *r = oc_slice(v,18,settings,nullptr,&why);
+    assert(r && !why && oc_count(r)==100);
+    assert(std::abs(oc_layer(r,49).area - 102.01) < .0001);
+    assert(oc_path(r,0,0).count==4);
+    assert(!oc_path(r,0,-1).points && !oc_path(r,-1,0).points);
+    assert(!oc_path(r,99,1).points && !oc_path(r,100,0).points);
+    oc_destroy(r);
+    oc_destroy(nullptr);
+    v[0].x = std::numeric_limits<float>::quiet_NaN();
+    assert(!oc_slice(v,18,settings,nullptr,&why) && why);
+}

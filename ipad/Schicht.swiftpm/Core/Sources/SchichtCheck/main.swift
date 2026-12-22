@@ -1,0 +1,45 @@
+import Foundation
+import SliceKit
+
+// Same path as the app from STL import through C++ and back. Optional JSON
+// is a geometry report only, not a series of printable commands.
+struct ReportLayer: Encodable {
+    let index: Int
+    let sliceZ, printZ, area: Double
+    let contours, outer, inner: [[CGPoint]]
+    init(index: Int, layer: Layer) {
+        self.index = index + 1
+        sliceZ = layer.sliceZ
+        printZ = layer.printZ
+        area = layer.area
+        func loops(_ kind: PathKind) -> [[CGPoint]] {
+            layer.paths.filter { $0.kind == kind }.map(\.points)
+        }
+        contours = loops(.contour)
+        outer = loops(.outerWall)
+        inner = loops(.innerWall)
+    }
+}
+
+do {
+    let args = CommandLine.arguments
+    let mesh = try args.count > 1 ? Mesh.read(URL(fileURLWithPath: args[1])) : Mesh.pyramid()
+    let printer = a1Printers[1]
+    let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset)
+    print("\(printer.name) · \(job.preset.name)")
+    print("\(mesh.triangleCount) triangles · \(job.count) layers")
+    let report = (0..<job.count).compactMap { i in job.layer(at: i).map { ReportLayer(index: i, layer: $0) } }
+    for i in Set([0, (job.count-1)/2, job.count-1]).sorted() {
+        let l = report[i]
+        print(String(format: "#%d   slice %.3f mm   print %.3f mm   area %.4f mm²   walls %d",
+                     i+1, l.sliceZ, l.printZ, l.area, l.outer.count+l.inner.count))
+    }
+    if args.count == 3 {
+        let json = JSONEncoder()
+        json.outputFormatting = .sortedKeys
+        try json.encode(report).write(to: URL(fileURLWithPath: args[2]), options: .atomic)
+    }
+} catch {
+    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    exit(1)
+}

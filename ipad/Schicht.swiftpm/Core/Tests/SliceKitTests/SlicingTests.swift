@@ -1,0 +1,163 @@
+import XCTest
+@testable import SliceKit
+
+final class SlicingTests: XCTestCase {
+    let printer = a1Printers[1]
+    func cube(_ origin: Vertex, width: Double = 20, height: Double = 20) -> [Vertex] {
+        let v = [Vertex(0,0,0), Vertex(width,0,0), Vertex(width,width,0), Vertex(0,width,0),
+                 Vertex(0,0,height), Vertex(width,0,height), Vertex(width,width,height), Vertex(0,width,height)]
+        return [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 1,2,6, 1,6,5,
+                2,3,7, 2,7,6, 3,0,4, 3,4,7].map { v[$0] + origin }
+    }
+
+    func slice(_ vertices: [Vertex]) throws -> SlicedModel {
+        try SlicedModel(mesh: Mesh(vertices), printer: printer, preset: printer.defaultPreset)
+    }
+
+    func testPyramidAllLayers() throws {
+        let job = try SlicedModel(mesh: Mesh.pyramid(), printer: printer, preset: printer.defaultPreset)
+        XCTAssertEqual(job.count, 100)
+        XCTAssertNil(job.layer(at: -1))
+        XCTAssertNil(job.layer(at: 100))
+        for i in 0..<100 {
+            let layer = try XCTUnwrap(job.layer(at: i))
+            let z = 0.1 + Double(i)*0.2
+            XCTAssertEqual(layer.sliceZ, z, accuracy: 0.000002)
+            XCTAssertEqual(layer.printZ, z+0.1, accuracy: 0.000002)
+            XCTAssertEqual(layer.area, (20-z)*(20-z), accuracy: 0.0001)
+            let contour = try XCTUnwrap(layer.paths.first)
+            XCTAssertEqual(contour.kind, .contour)
+            XCTAssertEqual(contour.points.count, 4)
+            for p in contour.points {
+                XCTAssertEqual(abs(p.x-10), (20-z)/2, accuracy: 0.00001)
+                XCTAssertEqual(abs(p.y-10), (20-z)/2, accuracy: 0.00001)
+            }
+        }
+        XCTAssertEqual(job.layer(at: 99)?.paths.count, 1) // narrower than a wall
+    }
+
+    func testWallOffsetsAndTranslation() throws {
+        let job = try slice(cube(Vertex(-20, 200, -2.75)))
+        let first = try XCTUnwrap(job.layer(at: 0))
+        XCTAssertEqual(first.paths.map(\.kind), [.contour,.outerWall,.innerWall])
+        XCTAssertEqual(first.paths.map { $0.points.count }, [4,4,4])
+        XCTAssertEqual(first.area, 400, accuracy: 0.00001)
+        XCTAssertEqual(first.paths[1].points.map(\.x).min()!, 0.25, accuracy: 1e-5)
+        let second = try XCTUnwrap(job.layer(at: 1))
+        XCTAssertEqual(second.paths[1].points.map(\.x).min()!, 0.21, accuracy: 1e-5)
+        XCTAssertEqual(second.paths[2].points.map(\.x).min()!, 0.21+0.435-0.2*(1-Double.pi/4), accuracy: 1e-5)
+    }
+
+    func testCavityAndIslands() throws {
+        let inside = cube(Vertex(5,5,5), width: 10, height: 10)
+        let hollow = try slice(cube(.zero) + inside.reversed())
+        XCTAssertEqual(hollow.layer(at: 0)?.area, 400)
+        XCTAssertEqual(hollow.layer(at: 49)?.area, 300)
+        XCTAssertEqual(hollow.layer(at: 49)?.paths.filter { $0.kind == .contour }.count, 2)
+        let islands = try slice(cube(.zero) + cube(Vertex(30,0,0)))
+        XCTAssertEqual(islands.layer(at: 20)?.area, 800)
+    }
+
+    func testPlaneCoincidentWithHorizontalEdges() throws {
+        let job = try slice(cube(.zero, height: 0.3) + cube(Vertex(25,0,0)))
+        XCTAssertEqual(job.layer(at: 1)?.area, 800)
+        XCTAssertEqual(job.layer(at: 2)?.area, 400)
+    }
+
+    func testAllA1Profiles() throws {
+        XCTAssertEqual(a1Printers.count, 4)
+        XCTAssertEqual(a1Printers.flatMap(\.presets).count, 29)
+        let mesh = try Mesh(cube(.zero, height: 2))
+        for printer in a1Printers {
+            XCTAssertEqual(printer.defaultPreset.name, printer.defaultName)
+            for preset in printer.presets {
+                let job = try SlicedModel(mesh: mesh, printer: printer, preset: preset)
+                let first = try XCTUnwrap(job.layer(at: 0))
+                let second = try XCTUnwrap(job.layer(at: 1))
+                XCTAssertEqual(first.printZ, preset.firstHeight, accuracy: 1e-6)
+                XCTAssertEqual(second.printZ, preset.firstHeight + preset.height, accuracy: 1e-6)
+                XCTAssertEqual(second.paths.count, 1+preset.walls)
+            }
+        }
+    }
+
+    func testRejectInvalidInput() throws {
+        var open = cube(.zero)
+        open.removeLast(3)
+        XCTAssertThrowsError(try slice(open))
+        var inverted = cube(.zero)
+        inverted.swapAt(0, 1)
+        XCTAssertThrowsError(try slice(inverted))
+        XCTAssertThrowsError(try slice(cube(.zero, width: 257)))
+        XCTAssertThrowsError(try slice(cube(.zero, height: 0.05)))
+        XCTAssertThrowsError(try slice(cube(.zero) + cube(.zero)))
+        XCTAssertThrowsError(try Mesh([.zero, Vertex(1,1,1), Vertex(0,1,.nan)]))
+        XCTAssertThrowsError(try SlicedModel(mesh: Mesh.pyramid(), printer: printer, preset: a1Printers[0].defaultPreset))
+    }
+
+    func testASCIIImport() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let triangles = cube(.zero)
+        let vertices = triangles.map { "vertex \($0.x) \($0.y) \($0.z)" }
+        let facets = stride(from: 0, to: vertices.count, by: 3).map {
+            "facet normal 0 0 0\nouter loop\n" + vertices[$0...$0+2].joined(separator: "\n") + "\nendloop\nendfacet"
+        }
+        try ("solid cube\n" + facets.joined(separator: "\n") + "\nendsolid cube").write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try Mesh.read(url).triangleCount, 12)
+        try Data([0,1,2]).write(to: url)
+        XCTAssertThrowsError(try Mesh.read(url))
+    }
+
+    func testTallHollowCylinderAcrossBatches() throws {
+        // 327,680 plane crossings require at least two batches.
+        let n = 512
+        var vertices: [Vertex] = []
+        func point(_ i: Int, _ r: Double, _ z: Double) -> Vertex {
+            let angle = Double(i % n) * 2 * Double.pi / Double(n)
+            return Vertex(r*cos(angle), r*sin(angle), z)
+        }
+        func quad(_ a: Vertex, _ b: Vertex, _ c: Vertex, _ d: Vertex) {
+            vertices.append(contentsOf: [a,b,c,a,c,d])
+        }
+        for i in 0..<n {
+            let a = point(i, 20, 0), b = point(i+1, 20, 0)
+            let c = point(i, 10, 0), d = point(i+1, 10, 0)
+            let h = Vertex(0,0,32)
+            quad(a,b,b+h,a+h)
+            quad(d,c,c+h,d+h)
+            quad(a+h,b+h,d+h,c+h)
+            quad(a,c,d,b)
+        }
+        let job = try slice(vertices)
+        XCTAssertEqual(job.count, 160)
+        let expected = Double(n) * 0.5 * (400-100) * sin(2 * Double.pi / Double(n))
+        for i in 0..<job.count {
+            let layer = try XCTUnwrap(job.layer(at: i))
+            XCTAssertEqual(layer.area, expected, accuracy: 0.001)
+            XCTAssertEqual(layer.paths.count, 6)
+        }
+    }
+
+    func testBinaryImport() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var data = Data(repeating: 0, count: 80)
+        func word(_ v: UInt32) {
+            withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) }
+        }
+        let shape = try Mesh.pyramid()
+        word(UInt32(shape.triangleCount))
+        for i in stride(from: 0, to: shape.points.count, by: 3) {
+            word(0); word(0); word(0)
+            for p in shape.points[i...i+2] {
+                for k in 0..<3 { word(Float(p[k]).bitPattern) }
+            }
+            data.append(contentsOf: [0,0])
+        }
+        try data.write(to: url)
+        XCTAssertEqual(try Mesh.read(url).points, shape.points)
+        try data.dropLast().write(to: url)
+        XCTAssertThrowsError(try Mesh.read(url))
+    }
+}

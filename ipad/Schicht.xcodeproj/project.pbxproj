@@ -1,0 +1,121 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        AA0000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1500; };
+            buildConfigurationList = AA0000000000000000000002;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base);
+            mainGroup = AA0000000000000000000003;
+            packageReferences = (AA0000000000000000000005,);
+            productRefGroup = AA0000000000000000000004;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (AA0000000000000000000010,);
+        };
+        AA0000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AA0000000000000000000007, AA0000000000000000000008,);
+            defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+        };
+        AA0000000000000000000003 = {
+            isa = PBXGroup;
+            children = (AA0000000000000000000009, AA0000000000000000000018, AA0000000000000000000004,);
+            sourceTree = "<group>";
+        };
+        AA0000000000000000000004 = {
+            isa = PBXGroup; name = Products;
+            children = (AA0000000000000000000012,); sourceTree = "<group>";
+        };
+        AA0000000000000000000005 = {
+            isa = XCLocalSwiftPackageReference;
+            relativePath = Schicht.swiftpm/Core;
+        };
+        AA0000000000000000000006 = {
+            isa = XCSwiftPackageProductDependency;
+            package = AA0000000000000000000005;
+            productName = SliceKit;
+        };
+        AA0000000000000000000007 = {
+            isa = XCBuildConfiguration; name = Debug;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES; CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos;
+                SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+                ONLY_ACTIVE_ARCH = YES; DEBUG_INFORMATION_FORMAT = dwarf;
+            };
+        };
+        AA0000000000000000000008 = {
+            isa = XCBuildConfiguration; name = Release;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES; CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos;
+                SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O";
+                SWIFT_COMPILATION_MODE = wholemodule;
+                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+            };
+        };
+        AA0000000000000000000009 = {
+            isa = PBXGroup; name = App; path = Schicht.swiftpm/App;
+            children = (AA0000000000000000000021, AA0000000000000000000022,
+                        AA0000000000000000000023, AA0000000000000000000024,);
+            sourceTree = "<group>";
+        };
+        AA0000000000000000000010 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = AA0000000000000000000011;
+            buildPhases = (AA0000000000000000000013, AA0000000000000000000014, AA0000000000000000000015,);
+            buildRules = (); dependencies = ();
+            name = Schicht;
+            packageProductDependencies = (AA0000000000000000000006,);
+            productName = Schicht;
+            productReference = AA0000000000000000000012;
+            productType = "com.apple.product-type.application";
+        };
+        AA0000000000000000000011 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AA0000000000000000000016, AA0000000000000000000017,);
+            defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+        };
+        AA0000000000000000000012 = {
+            isa = PBXFileReference; explicitFileType = wrapper.application;
+            includeInIndex = 0; path = Schicht.app; sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        AA0000000000000000000013 = {
+            isa = PBXSourcesBuildPhase; buildActionMask = 2147483647;
+            files = (AA0000000000000000000031, AA0000000000000000000032,
+                     AA0000000000000000000033, AA0000000000000000000034,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        AA0000000000000000000014 = {
+            isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647;
+            files = (AA0000000000000000000035,); runOnlyForDeploymentPostprocessing = 0;
+        };
+        AA0000000000000000000015 = {
+            isa = PBXResourcesBuildPhase; buildActionMask = 2147483647;
+            files = (); runOnlyForDeploymentPostprocessing = 0;
+        };
+        AA0000000000000000000016 = { isa = XCBuildConfiguration; name = Debug;
+            baseConfigurationReference = AA0000000000000000000018; buildSettings = {}; };
+        AA0000000000000000000017 = { isa = XCBuildConfiguration; name = Release;
+            baseConfigurationReference = AA0000000000000000000018; buildSettings = {}; };
+        AA0000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = SOURCE_ROOT; };
+        AA0000000000000000000021 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schicht.swift; sourceTree = "<group>"; };
+        AA0000000000000000000022 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
+        AA0000000000000000000023 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelView.swift; sourceTree = "<group>"; };
+        AA0000000000000000000024 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPreview.swift; sourceTree = "<group>"; };
+        AA0000000000000000000031 = { isa = PBXBuildFile; fileRef = AA0000000000000000000021; };
+        AA0000000000000000000032 = { isa = PBXBuildFile; fileRef = AA0000000000000000000022; };
+        AA0000000000000000000033 = { isa = PBXBuildFile; fileRef = AA0000000000000000000023; };
+        AA0000000000000000000034 = { isa = PBXBuildFile; fileRef = AA0000000000000000000024; };
+        AA0000000000000000000035 = { isa = PBXBuildFile; productRef = AA0000000000000000000006; };
+    };
+    rootObject = AA0000000000000000000001;
+}

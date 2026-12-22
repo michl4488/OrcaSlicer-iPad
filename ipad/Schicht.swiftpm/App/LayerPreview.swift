@@ -1,0 +1,75 @@
+import SwiftUI
+import SliceKit
+
+private extension PathKind {
+    var color: Color {
+        switch self {
+        case .contour: return .mint
+        case .outerWall: return .orange
+        case .innerWall: return .yellow
+        }
+    }
+    var title: String {
+        switch self {
+        case .contour: return "Contour"
+        case .outerWall: return "Outer wall"
+        case .innerWall: return "Inner wall"
+        }
+    }
+}
+
+struct LayerPreview: View {
+    let result: SlicedModel
+    let name: String
+    @State private var index = 0
+    @State private var visible = Set(PathKind.allCases)
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(name).font(.headline).lineLimit(1)
+            Text(result.preset.name).font(.subheadline)
+            if let layer = result.layer(at: index) {
+                HStack {
+                    ForEach(PathKind.allCases, id: \.self) { kind in
+                        Button {
+                            if !visible.insert(kind).inserted { visible.remove(kind) }
+                        } label: {
+                            Label(kind.title, systemImage: visible.contains(kind) ? "checkmark.circle.fill" : "circle")
+                        }.tint(kind.color)
+                    }
+                }
+                .padding(12)
+                .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: Capsule())
+                Canvas { context, size in
+                    let scale = 0.9 * min(size.width/result.size.x, size.height/result.size.y)
+                    for kind in PathKind.allCases where visible.contains(kind) {
+                        var path = Path()
+                        for loop in layer.paths where loop.kind == kind {
+                            for (i,p) in loop.points.enumerated() {
+                                let point = CGPoint(x: size.width/2 + (p.x-result.size.x/2)*scale,
+                                                    y: size.height/2 - (p.y-result.size.y/2)*scale)
+                                if i == 0 { path.move(to: point) }
+                                else { path.addLine(to: point) }
+                            }
+                            path.closeSubpath()
+                        }
+                        if kind == .contour {
+                            context.fill(path, with: .color(kind.color.opacity(0.13)), style: FillStyle(eoFill: true))
+                        }
+                        context.stroke(path, with: .color(kind.color), lineWidth: 1.5)
+                    }
+                }
+                .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityLabel("Top view of layer \(index+1)")
+                Text(String(format: "Section %.3f mm   ·   Print Z %.3f mm   ·   %.3f mm²",
+                            layer.sliceZ, layer.printZ, layer.area)).monospacedDigit()
+                Stepper("Layer \(index+1) of \(result.count)", value: $index, in: 0...(result.count-1))
+                Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }),
+                       in: 0...Double(max(result.count-1,1)), step: 1)
+                    .disabled(result.count == 1).accessibilityLabel("Layer")
+                Text("Wall centerlines are estimates. No infill, supports or G-code.")
+                    .foregroundStyle(.secondary).font(.footnote)
+            }
+        }.padding()
+    }
+}

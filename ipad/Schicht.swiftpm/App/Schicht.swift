@@ -1,0 +1,228 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import SliceKit
+
+@main
+struct SchichtApp: App {
+    var body: some Scene {
+        WindowGroup {
+            Workspace().tint(Color(red: 0.02, green: 0.55, blue: 0.35))
+        }
+    }
+}
+
+private struct Workspace: View {
+    @State private var mesh: SliceKit.Mesh?
+    @State private var modelID = UUID()
+    @State private var name = ""
+    @State private var printerIndex = 1
+    @State private var preset = a1Printers[1].defaultPreset
+    @State private var result: SlicedModel?
+    @State private var importing = false
+    @State private var operation: Task<Void, Never>?
+    @State private var status = ""
+    @State private var errorText = ""
+    @State private var tab = "Prepare"
+    @State private var category = 0
+
+    private var printer: Printer { a1Printers[printerIndex] }
+    private var busy: Bool { operation != nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header.padding(12)
+            Divider()
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .disabled(busy)
+        .overlay {
+            if busy {
+                VStack(spacing: 16) {
+                    ProgressView(status)
+                    Button("Cancel") { operation?.cancel() }
+                }.padding(32).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "stl") ?? .data]) { selection in
+            do { load(try selection.get()) }
+            catch { errorText = error.localizedDescription }
+        }
+        .alert("Schicht", isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
+            Button("OK") { errorText = "" }
+        } message: { Text(errorText) }
+        .onDisappear { operation?.cancel() }
+    }
+
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) { navigation.fixedSize(); Spacer(); actions.fixedSize() }
+            VStack { navigation; actions }
+        }
+    }
+    private var navigation: some View {
+        Picker("Workspace", selection: $tab) {
+            ForEach(tabs, id: \.self) { Text($0).tag($0) }
+        }.pickerStyle(.segmented)
+    }
+    private var actions: some View {
+        HStack {
+            Menu {
+                Button("Import STL") { importing = true }
+                Button("Load test pyramid") { load(nil) }
+            } label: { Label("Import", systemImage: "plus") }
+            Button("Slice plate", action: slice).buttonStyle(.borderedProminent).disabled(mesh == nil)
+            Button("Print plate") {}.buttonStyle(.bordered).disabled(true)
+        }.controlSize(.large)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch tab {
+        case "Prepare":
+            GeometryReader { proxy in
+                let compact = proxy.size.width < 700
+                let layout = compact ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    settings.frame(width: compact ? nil : min(390, proxy.size.width * 0.43),
+                                   height: compact ? proxy.size.height * 0.5 : nil)
+                    modelView
+                }
+            }
+        case "Preview":
+            if let result {
+                LayerPreview(result: result, name: name)
+                    .id(ObjectIdentifier(result))
+            } else {
+                ContentUnavailableView("Preview", systemImage: "square.3.layers.3d",
+                    description: Text("Load an STL in Prepare, choose a process, then tap Slice plate."))
+            }
+        case "Device":
+            Form {
+                Section("Bambu Lab A1") {
+                    LabeledContent("AMS lite", value: "Not synced")
+                    LabeledContent("Bambu Cloud", value: "Not connected")
+                    Text("Sign-in and print transfer are not available in this build.")
+                }
+            }
+        default:
+            ContentUnavailableView(tab, systemImage: "hammer", description: Text("Unavailable in this build."))
+        }
+    }
+
+    private var settings: some View {
+        Form {
+            Section("Printer") {
+                Picker("Printer", selection: Binding(get: { printerIndex }, set: { index in
+                    printerIndex = index
+                    preset = a1Printers[index].defaultPreset
+                    result = nil
+                })) {
+                    ForEach(a1Printers.indices, id: \.self) { i in Text(a1Printers[i].name).tag(i) }
+                }.labelsHidden()
+            }
+            Section("Filament") { LabeledContent("AMS lite", value: "4 slots · Not synced") }
+            Section {
+                Picker("Process", selection: Binding(get: { preset }, set: { newValue in
+                    preset = newValue
+                    result = nil
+                })) {
+                    ForEach(printer.presets, id: \.self) { p in Text(p.name).tag(p) }
+                }.labelsHidden()
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(categories.indices, id: \.self) { i in
+                            Button(categories[i]) { category = i }
+                                .buttonStyle(.bordered)
+                                .tint(category == i ? Color.green : Color.secondary)
+                                .frame(minHeight: 44)
+                        }
+                    }
+                }
+                ForEach(groupsByPage[category], id: \.self) { group in
+                    switch group {
+                    case "Layer height":
+                        LabeledContent("Layer height", value: mm(preset.height))
+                        LabeledContent("First layer height", value: mm(preset.firstHeight))
+                    case "Line width":
+                        DisclosureGroup(group) {
+                            LabeledContent("First layer", value: mm(preset.firstWidth))
+                            LabeledContent("Outer wall", value: mm(preset.outer))
+                            LabeledContent("Inner wall", value: mm(preset.inner))
+                        }
+                    case "Walls": LabeledContent("Wall loops", value: String(preset.walls))
+                    default: Text(group).foregroundStyle(.secondary)
+                    }
+                }
+            } header: { Text("Process") } footer: {
+                Text("Preview uses the preset’s layer heights, widths and wall count. Other groups are shown for reference.")
+            }
+        }
+    }
+    private func mm(_ value: Double) -> String { String(format: "%.2f mm", value) }
+
+    @ViewBuilder private var modelView: some View {
+        if let mesh {
+            VStack {
+                ModelView(mesh: mesh).id(modelID)
+                Text(name).font(.headline).lineLimit(1)
+                Text(String(format: "%.2f × %.2f × %.2f mm · %d triangles",
+                            mesh.size.x, mesh.size.y, mesh.size.z, mesh.triangleCount))
+                    .monospacedDigit().font(.subheadline)
+                Text("Geometry preview only · No G-code").font(.footnote).foregroundStyle(.secondary)
+            }.padding(.bottom)
+        } else {
+            ContentUnavailableView {
+                Label("Prepare", systemImage: "cube")
+            } description: {
+                Text("Import a closed STL in millimeters or try the built-in 20 mm pyramid.")
+            } actions: {
+                Button("Import STL") { importing = true }.buttonStyle(.borderedProminent)
+                Button("Load test pyramid") { load(nil) }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    // Only one job at a time. Discard cancelled results, keeping any previous model.
+    private func run<T: Sendable>(_ title: String, work: @escaping @Sendable () throws -> T,
+                                  apply: @escaping @MainActor (T) -> Void) {
+        guard !busy else { return }
+        status = title
+        operation = Task { @MainActor in
+            defer { operation = nil }
+            let worker = Task.detached(priority: .userInitiated, operation: work)
+            do {
+                let value = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: { worker.cancel() }
+                try Task.checkCancellation()
+                apply(value)
+            } catch {
+                if !Task.isCancelled { errorText = error.localizedDescription }
+            }
+        }
+    }
+
+    private func load(_ url: URL?) {
+        run("Reading STL…") {
+            if let url { return try SliceKit.Mesh.read(url) }
+            return try SliceKit.Mesh.pyramid()
+        } apply: { [self] model in
+            mesh = model
+            modelID = UUID()
+            name = url?.lastPathComponent ?? "Pyramide.stl"
+            tab = "Prepare"
+            result = nil
+        }
+    }
+
+    private func slice() {
+        guard let mesh else { return }
+        if result != nil { tab = "Preview"; return }
+        let machine = printer, process = preset
+        run("Slicing geometry…") {
+            try SlicedModel(mesh: mesh, printer: machine, preset: process)
+        } apply: { [self] model in
+            result = model
+            tab = "Preview"
+        }
+    }
+}

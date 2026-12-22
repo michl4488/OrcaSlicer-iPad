@@ -1,0 +1,229 @@
+// AGPL v3. Local, single-threaded geometry pass. No printer commands.
+#include "OrcaCore.h"
+#include "Geometry.hpp"
+#include "clipper2/clipper.h"
+#include <numeric>
+
+struct StoredPath {
+    int32_t start, count, kind;
+};
+struct StoredLayer {
+    OCLayer info;
+    std::vector<StoredPath> paths;
+};
+struct OCResult {
+    std::vector<StoredLayer> layers;
+    std::vector<OCPoint> points;
+};
+
+namespace {
+using namespace Slic3r;
+namespace C = Clipper2Lib;
+constexpr double units = 1. / SCALING_FACTOR;
+constexpr auto too_complex = "This mesh exceeds the preview budget. Simplify the STL or choose thicker layers.";
+constexpr auto bad_mesh = "Every edge needs two oppositely oriented faces. Repair the STL and try again.";
+
+void check_cancel(OCCancel cancel) {
+    if (cancel && cancel()) throw "Cancelled";
+}
+
+bool between(double x, double lo, double hi) { return x >= lo && x <= hi; }
+
+void validate(OCSettings s) {
+    if (!between(s.min_height, .01, 1) || !between(s.max_height, s.min_height, 1) ||
+        !between(s.first_height, s.min_height, s.max_height) || !between(s.height, s.min_height, s.max_height) ||
+        !between(s.outer_width, s.height, 3) || !between(s.inner_width, s.height, 3) ||
+        !between(s.first_width, s.first_height, 3) || !between(s.walls, 1, 10))
+        throw "Invalid layer height, wall count or line width.";
+}
+
+// Weld exact STL duplicates. Keep close but distinct corners separate.
+indexed_triangle_set index_vertices(const OCVertex *input, int n, double &height, OCCancel cancel) {
+    std::vector<int> order(n);
+    std::iota(order.begin(), order.end(), 0);
+    auto xyz = [&](int i) {
+        const auto &p = input[i];
+        return std::array<float, 3>{p.x, p.y, p.z};
+    };
+    for (int i = 0; i < n; ++i) {
+        for (auto v : xyz(i))
+            if (!between(v, 0, 256)) throw "The A1 preview requires a model within 256 × 256 × 256 mm.";
+        height = std::max(height, double(input[i].z));
+    }
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return xyz(a) < xyz(b); });
+    check_cancel(cancel);
+    indexed_triangle_set mesh;
+    mesh.indices.resize(n / 3);
+    for (int i : order) {
+        const auto v = xyz(i);
+        if (mesh.vertices.empty() || mesh.vertices.back().data != v)
+            mesh.vertices.push_back({v});
+        mesh.indices[i/3].data[i%3] = int(mesh.vertices.size()) - 1;
+    }
+    return mesh;
+}
+
+// Pair each manifold edge exactly once. No automatic gap filling or face flips.
+std::vector<Vec3i32> edge_table(const indexed_triangle_set &mesh, OCCancel cancel) {
+    struct Edge { int a, b, slot; bool forward; };
+    std::vector<Edge> edges;
+    edges.reserve(mesh.indices.size()*3);
+    for (const auto &face : mesh.indices) {
+        auto p = [&](int i){ return mesh.vertices[face(i)].cast<double>(); };
+        if ((p(1)-p(0)).cross(p(2)-p(0)).norm() == 0) throw "The STL contains a degenerate triangle.";
+        for (int j = 0; j < 3; ++j) {
+            const int a = face(j), b = face((j+1)%3);
+            edges.push_back({std::min(a,b), std::max(a,b), int(edges.size()), a < b});
+        }
+    }
+    std::sort(edges.begin(), edges.end(), [](const Edge &a, const Edge &b){
+        return a.a != b.a ? a.a < b.a : a.b < b.b;
+    });
+    check_cancel(cancel);
+    std::vector<Vec3i32> ids(mesh.indices.size());
+    auto same = [](const Edge &a, const Edge &b){ return a.a == b.a && a.b == b.b; };
+    for (size_t i = 0; i < edges.size(); i += 2) {
+        if (i+1 == edges.size() || !same(edges[i], edges[i+1]) ||
+            edges[i].forward == edges[i+1].forward || (i && same(edges[i-1], edges[i])))
+            throw bad_mesh;
+        for (int k : {edges[i].slot, edges[i+1].slot})
+            ids[k/3].data[k%3] = int(i/2);
+    }
+    return ids;
+}
+
+void store_paths(OCResult &result, const C::Paths64 &paths, int kind) {
+    for (const auto &loop : paths) {
+        if (loop.size() < 3) continue;
+        if (result.points.size() + loop.size() > 3000000) throw too_complex;
+        result.layers.back().paths.push_back({int32_t(result.points.size()), int32_t(loop.size()), kind});
+        for (const auto &p : loop)
+            result.points.push_back({float(p.x / units), float(p.y / units)});
+    }
+}
+
+void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges &flat,
+                 double slice_z, double print_z, OCSettings s) {
+    Polygons loops;
+    std::vector<OpenPolyline> open;
+    chain_lines_by_triangle_connectivity(lines, flat, loops, open);
+    if (!open.empty()) throw "Open section. Check the STL for missing faces.";
+    C::Paths64 raw;
+    for (const auto &loop : loops) {
+        if (loop.size() < 3) continue;
+        auto &path = raw.emplace_back();
+        path.reserve(loop.size());
+        for (const auto &p : loop) path.emplace_back(p.u, p.v);
+    }
+    C::Clipper64 clip;
+    clip.AddSubject(raw);
+    C::Paths64 region;
+    if (!clip.Execute(C::ClipType::Union, C::FillRule::NonZero, region))
+        throw "The polygon union failed.";
+    const bool first = result.layers.empty();
+    result.layers.push_back({{slice_z, print_z, C::Area(region) / (units*units), 0}, {}});
+    store_paths(result, region, 0);
+
+    // Approximate constant-width wall centre lines for preview, not the
+    // desktop PerimeterGenerator (no gap fill, ordering, seams or extrusion).
+    const float h = float(first ? s.first_height : s.height);
+    const float outer = float(first ? s.first_width : s.outer_width);
+    const float inner = float(first ? s.first_width : s.inner_width);
+    double inset = outer / 2.;
+    double spacing = Flow::rounded_rectangle_extrusion_spacing(outer, h);
+    const double next = Flow::rounded_rectangle_extrusion_spacing(inner, h);
+    for (int wall = 0; wall < s.walls && !region.empty(); ++wall) {
+        auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
+        if (paths.empty()) break;
+        store_paths(result, paths, wall ? 2 : 1);
+        inset += (spacing + next) / 2.;
+        spacing = next;
+    }
+    auto &layer = result.layers.back();
+    layer.info.path_count = int32_t(layer.paths.size());
+}
+
+void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height, OCSettings s, OCCancel cancel) {
+    const auto ids = edge_table(mesh, cancel);
+    const auto flat = coplanar_edges(mesh, ids, Transform3d{});
+    SlicingParameters params{s.first_height, s.min_height, s.max_height, height};
+    const auto layers = generate_object_layers(params, {0, s.height, height, s.height}, false);
+    std::vector<float> zs;
+    for (size_t i = 0; i < layers.size(); i+=2)
+        zs.push_back(float((layers[i] + layers[i+1]) / 2.));
+    if (zs.empty() || zs.front() >= height) throw "Model too thin for this first layer.";
+    result.layers.reserve(zs.size());
+
+    // Count the potential line segments by a difference array. Limit batches
+    // before allocating any line buffers, even for very tall vertical faces.
+    std::vector<int> load(zs.size()+1);
+    struct Extent { int first, end; };
+    std::vector<Extent> spans;
+    for (const auto &f : mesh.indices) {
+        const auto [low, high] = std::minmax({mesh.vertices[f[0]].z(),mesh.vertices[f[1]].z(),mesh.vertices[f[2]].z()});
+        int a = int(std::lower_bound(zs.begin(), zs.end(), low)-zs.begin());
+        int b = low == high ? a : int(std::upper_bound(zs.begin()+a, zs.end(), high)-zs.begin());
+        spans.push_back({a,b});
+        ++load[a];
+        --load[b];
+    }
+    std::partial_sum(load.begin(), load.end(), load.begin());
+    if (std::accumulate(load.begin(), load.end(), int64_t(0)) > 12000000 ||
+        *std::max_element(load.begin(), load.end()) > 100000) throw too_complex;
+
+    std::array<std::mutex, 64> locks;
+    auto scale_xy = [](Vec3f p) {
+        p.data[0] = float(p.x() * units);
+        p.data[1] = float(p.y() * units);
+        return p;
+    };
+    for (int a = 0; a < int(zs.size()); ) {
+        int b = a, total = 0;
+        while (b < int(zs.size()) && total + load[b] <= 250000)
+            total += load[b++];
+        std::vector<float> batch(zs.begin()+a, zs.begin()+b);
+        std::vector<IntersectionLines> lines(batch.size());
+        for (int k = a; k < b; ++k) lines[k-a].reserve(load[k]);
+        for (size_t i = 0; i < mesh.indices.size(); ++i) {
+            if (i % 4096 == 0) check_cancel(cancel);
+            if (spans[i].end > a && spans[i].first < b)
+                slice_facet_at_zs(mesh.vertices, scale_xy, mesh.indices[i], ids[i], batch, lines, locks);
+        }
+        for (int k = a; k < b; ++k) {
+            check_cancel(cancel);
+            build_layer(result, lines[k-a], flat, zs[k], layers[k*2+1], s);
+        }
+        a = b;
+    }
+    if (result.points.empty()) throw "No printable cross section at these layer heights.";
+}
+} // namespace
+
+OCResult *oc_slice(const OCVertex *vertices, int32_t count, OCSettings s, OCCancel cancel, const char **error) {
+    if (!error) return nullptr;
+    *error = nullptr;
+    try {
+        check_cancel(cancel);
+        validate(s);
+        if (!vertices || count <= 0 || count > 1500000 || count % 3) throw "Invalid triangle count.";
+        double height = 0;
+        auto mesh = index_vertices(vertices, count, height, cancel);
+        auto result = std::make_unique<OCResult>();
+        slice_all(*result, mesh, height, s, cancel);
+        return result.release();
+    } catch (const char *message) { *error = message; }
+      catch (const std::bad_alloc &) { *error = "Not enough memory to slice this model."; }
+      catch (...) { *error = "Could not resolve the mesh geometry. Check the STL."; }
+    return nullptr;
+}
+
+int32_t oc_count(const OCResult *r) { return r ? int32_t(r->layers.size()) : 0; }
+OCLayer oc_layer(const OCResult *r, int32_t i) {
+    return i >= 0 && i < oc_count(r) ? r->layers[i].info : OCLayer{};
+}
+OCPath oc_path(const OCResult *r, int32_t i, int32_t j) {
+    if (j < 0 || j >= oc_layer(r,i).path_count) return {};
+    const auto &p = r->layers[i].paths[j];
+    return {r->points.data()+p.start, p.count, p.kind};
+}
+void oc_destroy(OCResult *r) { delete r; }

@@ -1,0 +1,97 @@
+// AGPL v3
+import Foundation
+import OrcaCore
+
+public struct ProcessPreset: Sendable, Hashable {
+    public let name: String
+    public let height, firstHeight, outer, inner, firstWidth: Double
+    public let walls: Int
+}
+
+public struct Printer: Sendable {
+    public let name: String
+    public let minHeight, maxHeight: Double
+    public let defaultName: String
+    public let presets: [ProcessPreset]
+    public var defaultPreset: ProcessPreset {
+        // Checked against the upstream JSON at generation time.
+        presets.first { $0.name == defaultName } ?? presets[0]
+    }
+}
+
+public enum PathKind: Int32, CaseIterable, Sendable {
+    case contour = 0, outerWall, innerWall
+}
+
+public struct SlicePath: Sendable {
+    public let kind: PathKind
+    public let points: [CGPoint]
+}
+
+public struct Layer: Sendable {
+    public let sliceZ, printZ, area: Double
+    public let paths: [SlicePath]
+}
+
+public struct SliceError: LocalizedError {
+    let message: String
+    public var errorDescription: String? { message }
+}
+
+// Owns a frozen C++ result. No mutations after oc_slice returns and no raw
+// pointers escape. Copy only the requested layer for SwiftUI.
+public final class SlicedModel: @unchecked Sendable {
+    private let handle: OpaquePointer
+    public let count: Int
+    public let size: Vertex
+    public let preset: ProcessPreset
+
+    public init(mesh: Mesh, printer: Printer, preset: ProcessPreset) throws {
+        guard printer.presets.contains(preset) else {
+            throw SliceError(message: "Choose a process compatible with this nozzle.")
+        }
+        try Task.checkCancellation()
+        var vertices: [OCVertex] = []
+        vertices.reserveCapacity(mesh.points.count)
+        for (i,p) in mesh.points.enumerated() {
+            if i % 16384 == 0 { try Task.checkCancellation() }
+            let v = p - mesh.low
+            vertices.append(OCVertex(x: Float(v.x), y: Float(v.y), z: Float(v.z)))
+        }
+        let settings = OCSettings(height: preset.height, first_height: preset.firstHeight,
+                                  min_height: printer.minHeight, max_height: printer.maxHeight,
+                                  outer_width: preset.outer, inner_width: preset.inner,
+                                  first_width: preset.firstWidth, walls: Int32(preset.walls))
+        var reason: UnsafePointer<CChar>?
+        let result = vertices.withUnsafeBufferPointer {
+            oc_slice($0.baseAddress, Int32($0.count), settings, { Task.isCancelled }, &reason)
+        }
+        guard let result else {
+            try Task.checkCancellation()
+            throw SliceError(message: reason.map { String(cString: $0) } ?? "Slicing failed.")
+        }
+        handle = result
+        count = Int(oc_count(result))
+        size = mesh.size
+        self.preset = preset
+    }
+
+    deinit { oc_destroy(handle) }
+
+    public func layer(at index: Int) -> Layer? {
+        guard (0..<count).contains(index) else { return nil }
+        return withExtendedLifetime(self) {
+            let i = Int32(index)
+            let layer = oc_layer(handle, i)
+            let paths: [SlicePath] = (0..<layer.path_count).compactMap { j in
+                let path = oc_path(handle, i, j)
+                guard let kind = PathKind(rawValue: path.kind), let start = path.points else { return nil }
+                let points = UnsafeBufferPointer(start: start, count: Int(path.count)).map {
+                    CGPoint(x: Double($0.x), y: Double($0.y))
+                }
+                return SlicePath(kind: kind, points: points)
+            }
+            return Layer(sliceZ: layer.slice_z, printZ: layer.print_z, area: layer.area, paths: paths)
+        }
+    }
+}

@@ -1,0 +1,43 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// All dimensions in mm. One flat triangle soup, three vertices per face.
+// The caller supplies XYZ relative to the minimum corner of the model.
+typedef struct { float x, y, z; } OCVertex;
+typedef struct {
+    double height, first_height, min_height, max_height;
+    double outer_width, inner_width, first_width;
+    int32_t walls;
+} OCSettings;
+
+typedef struct { float x, y; } OCPoint;
+typedef struct {
+    const OCPoint *points;
+    int32_t count;
+    int32_t kind; // 0 = contour, 1 = outer wall, 2 = inner wall. Closure is implicit.
+} OCPath;
+typedef struct {
+    double slice_z, print_z, area;
+    int32_t path_count;
+} OCLayer;
+
+typedef struct OCResult OCResult;
+typedef bool (*OCCancel)(void);
+// Synchronous. A null result sets *error to a static UTF-8 diagnostic.
+// The cancellation callback runs on the calling thread, never after return.
+OCResult *oc_slice(const OCVertex *vertices, int32_t count, OCSettings settings,
+                   OCCancel cancelled, const char **error);
+// Read-only. Path points remain valid until oc_destroy.
+int32_t oc_count(const OCResult *result);
+OCLayer oc_layer(const OCResult *result, int32_t layer);
+OCPath oc_path(const OCResult *result, int32_t layer, int32_t path);
+void oc_destroy(OCResult *result);
+
+#ifdef __cplusplus
+}
+#endif
