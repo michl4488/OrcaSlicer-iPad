@@ -4,6 +4,8 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+swift validation/check-project.swift
+swiftc -frontend -parse iPadOrca.swiftpm/App/*.swift
 core=iPadOrca.swiftpm/Core
 build=${IPAD_BUILD_DIR:-"$tmp/build"}
 swift test --package-path "$core" --scratch-path "$build" -c release -j 2
