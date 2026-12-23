@@ -39,3 +39,13 @@ These are source and CMake findings, not a complete list of linked libraries for
 ## First single-color slice
 
 Validate the classic wall clearance before defining an infill boundary. Use the standard analytic Gyroid branch from [FillGyroid.cpp](../../src/libslic3r/Fill/FillGyroid.cpp) and constants from its header. Compare both wave orientations and Z phases with the pinned code. Anchor all islands to the same grid, clip open lines against the interior minus holes, and exclude solid top and bottom layers. Test density zero before division. Preserve the difference between sparse infill, solid fill and ordered extrusion moves. Compare the resulting paths against desktop Orca before enabling any export.
+
+## Reproduce the Gyroid reference
+
+[gyroid.json](../validation/gyroid.json) stores one odd and one even wave period per case. Density is a fraction. Spacing and print height are in millimeters. The points are dimensionless pattern coordinates **before** axis swaps, translation, clipping or connection. The cases exercise both orientations with one line per wave. They do not represent printer instructions or complete sliced layers.
+
+Use a Git clone containing commit `70c9b161` and the Eigen 5.0.1 headers from [the pinned recipe](../../deps/Eigen/Eigen.cmake). Run from the repository root.
+
+    python3 ipad/validation/gyroid_reference.py . /path/to/eigen-5.0.1 --check
+
+The generator compiles the original analytic wave and subdivision functions with Eigen. It reads pinned Git objects, leaves the working tree unchanged and needs no printer. Compare point counts, orientation and coordinates within 1e-8 pattern units. No Eigen installation is needed for the mobile preview.
