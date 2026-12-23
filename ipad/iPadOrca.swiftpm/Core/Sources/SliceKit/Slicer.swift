@@ -2,7 +2,6 @@
 import Foundation
 import OrcaCore
 
-// Used only for the classic spacing rule. Preview paths have no print order.
 public enum WallSequence: String, CaseIterable, Sendable {
     case innerOuter = "Inner/Outer"
     case outerInner = "Outer/Inner"
@@ -42,6 +41,8 @@ public struct Layer: Sendable {
     public let sliceZ, printZ, area: Double
     public let wallLengthMM, wallVolumeMM3: Double
     public let paths: [SlicePath]
+    let outerFirst: Bool?
+    public var toolpath: Toolpath? { outerFirst.map { Toolpath(layer: self, outerFirst: $0) } }
 }
 
 public struct SliceError: LocalizedError {
@@ -58,6 +59,7 @@ public final class SlicedModel: @unchecked Sendable {
     public let preset: ProcessPreset
     public let gyroidPercent: Int
     public let solidShells: Bool
+    public let wallSequence: WallSequence
 
     public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false,
                 preciseWall: Bool = true, wallSequence: WallSequence = .innerOuter,
@@ -67,6 +69,7 @@ public final class SlicedModel: @unchecked Sendable {
         }
         self.gyroidPercent = gyroidPercent
         self.solidShells = solidShells
+        self.wallSequence = wallSequence
         guard printer.presets.contains(preset) else {
             throw SliceError(message: "Choose a process compatible with this nozzle.")
         }
@@ -114,9 +117,12 @@ public final class SlicedModel: @unchecked Sendable {
                 }
                 return SlicePath(kind: kind, points: points)
             }
+            // PerimeterGenerator.cpp reverses the order after layer one
+            // in sandwich mode when only two walls are available.
+            let outerFirst = wallSequence == .outerInner || (wallSequence == .innerOuterInner && index > 0)
             return Layer(sliceZ: layer.slice_z, printZ: layer.print_z, area: layer.area,
                          wallLengthMM: layer.wall_length_mm, wallVolumeMM3: layer.wall_volume_mm3,
-                         paths: paths)
+                         paths: paths, outerFirst: preset.walls == 2 ? outerFirst : nil)
         }
     }
 }

@@ -452,3 +452,31 @@ OCPath oc_path(const OCResult *r, int32_t i, int32_t j) {
     return {r->points.data()+p.start, p.count, p.kind};
 }
 void oc_destroy(OCResult *r) { delete r; }
+
+namespace OrcaTravel {
+struct Vec2d {
+    double x, y;
+    Vec2d(OCPoint p) : x(p.x), y(p.y) {}
+    Vec2d(double x, double y) : x(x), y(y) {}
+    Vec2d operator-(Vec2d b) const { return {x-b.x, y-b.y}; }
+    double norm() const { return std::sqrt(x*x + y*y); }
+};
+#include "ShortestPath.inc"
+}
+
+bool oc_chain(const OCPoint *endpoints, int32_t count, OCPoint start, OCStep *steps) {
+    // Limit exponential work and storage on the preview thread.
+    if (!endpoints || !steps || count < 1 || count > 8) return false;
+    auto valid = [](OCPoint p) { return std::isfinite(p.x) && std::isfinite(p.y); };
+    if (!valid(start) || !std::all_of(endpoints, endpoints + 2*count, valid)) return false;
+    try {
+        const OrcaTravel::Vec2d anchor(start);
+        const std::vector<OrcaTravel::Vec2d> points(endpoints, endpoints + 2*count);
+        const auto order = OrcaTravel::chain_segments_exact(points, std::vector<char>(count, 1), &anchor);
+        for (int32_t i = 0; i < count; ++i)
+            steps[i] = {int32_t(order[i].first), order[i].second};
+        return true;
+    } catch (...) {
+        return false;
+    }
+}

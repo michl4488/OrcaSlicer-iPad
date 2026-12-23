@@ -30,6 +30,7 @@ struct LayerPreview: View {
     let result: SlicedModel
     let name: String
     @State private var index = 0
+    @State private var showTravel = false
     @State private var visible = Set(PathKind.allCases)
 
     var body: some View {
@@ -37,6 +38,7 @@ struct LayerPreview: View {
             Text(name).font(.headline).lineLimit(1)
             Text(result.preset.name).font(.subheadline)
             if let layer = result.layer(at: index) {
+                let plan = showTravel ? layer.toolpath : nil
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 135))], spacing: 8) {
                     ForEach(PathKind.allCases.filter { kind in
                         layer.paths.contains { $0.kind == kind }
@@ -47,17 +49,25 @@ struct LayerPreview: View {
                             Label(kind.title, systemImage: visible.contains(kind) ? "checkmark.circle.fill" : "circle")
                         }.tint(kind.color)
                     }
+                    if result.preset.walls == 2 {
+                        Button { showTravel.toggle() } label: {
+                            Label("Travel", systemImage: showTravel ? "checkmark.circle.fill" : "circle")
+                        }.tint(.white)
+                    }
                 }
                 .padding(8)
                 .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: RoundedRectangle(cornerRadius: 16))
                 Canvas { context, size in
                     let scale = 0.9 * min(size.width/result.size.x, size.height/result.size.y)
+                    func project(_ p: CGPoint) -> CGPoint {
+                        CGPoint(x: size.width/2 + (p.x-result.size.x/2)*scale,
+                                y: size.height/2 - (p.y-result.size.y/2)*scale)
+                    }
                     for kind in PathKind.allCases where visible.contains(kind) {
                         var path = Path()
                         for loop in layer.paths where loop.kind == kind {
                             for (i,p) in loop.points.enumerated() {
-                                let point = CGPoint(x: size.width/2 + (p.x-result.size.x/2)*scale,
-                                                    y: size.height/2 - (p.y-result.size.y/2)*scale)
+                                let point = project(p)
                                 if i == 0 { path.move(to: point) }
                                 else { path.addLine(to: point) }
                             }
@@ -68,6 +78,14 @@ struct LayerPreview: View {
                         }
                         context.stroke(path, with: .color(kind.color), lineWidth: 1.5)
                     }
+                    if let plan {
+                        var travel = Path()
+                        for move in plan.travels {
+                            travel.move(to: project(move.start))
+                            travel.addLine(to: project(move.end))
+                        }
+                        context.stroke(travel, with: .color(.white), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    }
                 }
                 .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: RoundedRectangle(cornerRadius: 18))
                 .accessibilityLabel("Top view of layer \(index+1)")
@@ -75,6 +93,10 @@ struct LayerPreview: View {
                             layer.sliceZ, layer.printZ, layer.area)).monospacedDigit()
                 Text(String(format: "Estimated walls · %.2f mm · %.3f mm³",
                             layer.wallLengthMM, layer.wallVolumeMM3)).monospacedDigit().font(.subheadline)
+                if let plan {
+                    Text(String(format: "Travel · %.2f mm · All paths on this layer", plan.travelMM))
+                        .monospacedDigit().font(.footnote)
+                }
                 Stepper("Layer \(index+1) of \(result.count)", value: $index, in: 0...(result.count-1))
                 Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }),
                        in: 0...Double(max(result.count-1,1)), step: 1)

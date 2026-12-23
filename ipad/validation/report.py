@@ -27,6 +27,12 @@ def verify(filename, cube):
         assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
         for polygon in l['contours'] + l['inner'] + l['outer']:
             assert all(0 <= v <= 20 and math.isfinite(v) for p in polygon for v in p)
+        # Straight travel links must begin and end at material path endpoints.
+        endpoints = {tuple(p) for role in ('outer','inner','bottom','top','solid','gyroid')
+                     for line in l[role] for p in (line[0],line[-1])}
+        assert all(tuple(p) in endpoints and tuple(q) in endpoints and p != q for p,q in l['travel'])
+        assert abs(sum(math.dist(p,q) for p,q in l['travel']) - l['travelMM']) < 1e-6
+        assert bool(l['travel']) == bool(l['inner'])
         # Two walls with half a bead reserved on each side of the fill boundary.
         room = side - 2 * (1.25 if i == 0 else 1.095)
         assert bool(l['bottom']) == (i < 3)
@@ -52,6 +58,19 @@ def verify(filename, cube):
             assert len(line) >= 2 and line[0] != line[-1]
             assert all(abs(v-10) <= room/2 + 0.00001 for p in line for v in p)
             assert sum(math.dist(x,y) for x,y in zip(line,line[1:])) >= 0.8*bead(0.45)/0.2-0.00001
+    # On these square sections the last wall ends at the outer seam.
+    # Compare against the same waves in their original clipping order.
+    raw = planned = 0
+    for layer in layers:
+        if not layer['gyroid']:
+            continue
+        anchor = layer['outer'][0][0]
+        planned += layer['travelMM'] - math.dist(layer['inner'][0][0], anchor)
+        for wave in layer['gyroid']:
+            raw += math.dist(anchor, wave[0])
+            anchor = wave[-1]
+    assert 0 < planned < raw
+    print(f"{'Cube' if cube else 'Pyramid'} Gyroid travel, raw {raw:.2f} mm, planned {planned:.2f} mm")
     return layers
 
 def path(polys, closed=True):
@@ -60,7 +79,8 @@ def path(polys, closed=True):
 def dataset(layers):
     return [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner']),
              l['wallLengthMM'],l['wallVolumeMM3'],path(l['gyroid'],False),
-             path(l['bottom'],False),path(l['top'],False),path(l['solid'],False)] for l in layers]
+             path(l['bottom'],False),path(l['top'],False),path(l['solid'],False),
+             path(l['travel'],False),l['travelMM']] for l in layers]
 
 models = {'Pyramid': dataset(verify(sys.argv[1], False))}
 if len(sys.argv) > 3:
@@ -101,7 +121,8 @@ __MODELS__
 <path id="solid" d="__SOLID__" stroke="#c598ff"/>
 </g>
 <path id="gyroid" d="__G__" stroke="#54c8ff" stroke-width=".105" stroke-linejoin="round"/>
-<path id="outer" d="__O__" stroke="#ff9b53"/><path id="inner" d="__I__" stroke="#ffe46e"/></g>
+<path id="outer" d="__O__" stroke="#ff9b53"/><path id="inner" d="__I__" stroke="#ffe46e"/>
+<path id="travel" stroke="white" stroke-width=".06" stroke-dasharray=".22 .16" style="display:none"/></g>
 <text x="10" y="21.25" fill="#c6d9df" font-size=".66" text-anchor="middle">20 mm</text></svg></div>
 <aside><h2>Layer <span id="number">__N__</span> / 100</h2>
 <div class="row"><button id="prev" aria-label="Previous layer">−</button>
@@ -117,15 +138,16 @@ __MODELS__
 <div class="key"><i style="background:#ffe46e"></i>Inner wall</div>
 <div class="key"><i style="background:#54c8ff"></i>Gyroid · 15%<input id="showGyroid" type="checkbox" checked aria-label="Show Gyroid" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div class="key"><i id="swatch" style="background:#a2ec69"></i><span id="role">__ROLE__</span><input id="showSolid" type="checkbox" checked aria-label="Show solid lines" style="width:22px;height:22px;margin:0 0 0 auto"></div>
+<div class="key"><i style="height:0;border-top:3px dashed #485f72"></i>Travel · <span id="travelLength"></span><input id="showTravel" type="checkbox" aria-label="Show layer travel" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div id="notice"></div></aside></section>
-<footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall estimates exclude all infill. Open lines show geometry only. This report contains no printer commands.</footer></main>
+<footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall estimates exclude all infill. Dashed lines show estimated travel between all paths on this layer, including hidden paths. No collision checks. This report contains no printer commands.</footer></main>
 <script>
 const models=__DATA__, el=id=>document.getElementById(id), slider=el('level');
 let model='__MODEL__';
 const fmt=x=>x.toFixed(2);
 function draw(n){
  n=Math.max(1,Math.min(n,100)); slider.value=n;
- const [z,p,a,c,o,i,length,volume,gyroid,bottom,top,solid]=models[model][n-1];
+ const [z,p,a,c,o,i,length,volume,gyroid,bottom,top,solid,travel,travelMM]=models[model][n-1];
  el('model').textContent=model+'.stl';
  el('bottom').setAttribute('d',bottom);el('top').setAttribute('d',top);el('solid').setAttribute('d',solid);
  el('role').textContent=bottom?'Bottom · Monotonic':top?'Top · Monotonic line':solid?'Internal solid':'Solid fill';
@@ -133,6 +155,8 @@ function draw(n){
  el('number').textContent=n; el('z').textContent=fmt(z)+' mm';el('print').textContent=fmt(p)+' mm';
  el('area').textContent=fmt(a)+' mm²';
  el('length').textContent=fmt(length)+' mm';el('volume').textContent=volume.toFixed(3)+' mm³';
+ el('travel').setAttribute('d',travel);
+ el('travelLength').textContent=fmt(travelMM)+' mm';
  el('gyroid').setAttribute('d',gyroid);
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
@@ -140,6 +164,7 @@ function draw(n){
 }
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=b.dataset.model;draw(model==='Cube'?100:50)});
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>draw(+b.dataset.layer));
+el('showTravel').onchange=e=>el('travel').style.display=e.target.checked?'':'none';
 el('showSolid').onchange=e=>el('shells').style.display=e.target.checked?'':'none';
 el('showGyroid').onchange=e=>el('gyroid').style.display=e.target.checked?'':'none';
 slider.oninput=()=>draw(+slider.value);el('prev').onclick=()=>draw(+slider.value-1);el('next').onclick=()=>draw(+slider.value+1);

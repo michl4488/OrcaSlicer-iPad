@@ -1,0 +1,188 @@
+"""Offline geometry comparison with the OrcaSlicer 2.5.4 CLI. Never sends a job."""
+import argparse
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+
+IPAD = Path(__file__).resolve().parents[1]
+PIN = '70c9b1616166ebc3c307f94859e8b5a7bdce2d16'
+PRESETS = {'machine': 'Bambu Lab A1 0.4 nozzle', 'process': '0.20mm Standard @BBL A1',
+           'filament': 'Bambu PLA Basic @BBL A1'}
+ROLES = {'Inner wall': 'inner', 'Outer wall': 'outer', 'Sparse infill': 'gyroid',
+         'Bottom surface': 'dense', 'Top surface': 'dense', 'Internal solid infill': 'dense',
+         'Internal Bridge': 'dense'}
+
+
+def preset(kind, name):
+    path = f'resources/profiles/BBL/{kind}/{name}.json'
+    item = json.loads(subprocess.check_output(['git', 'show', f'{PIN}:{path}'], cwd=IPAD))
+    parent = item.pop('inherits', None)
+    return (preset(kind, parent) if parent else {}) | item
+
+
+def fixtures(directory):
+    yield IPAD / 'Cube.stl'
+    yield IPAD / 'Pyramid.stl'
+    # Triangulate exposed faces of 20 mm solids on a regular grid.
+    for name, n in [('Step', 2), ('Hollow', 3)]:
+        cells = {(x, y, z) for x in range(n) for y in range(n) for z in range(n)
+                 if not (x == z == 1 if name == 'Step' else x == y == 1)}
+        triangles = []
+        for cell in sorted(cells):
+            for axis in range(3):
+                for sign in (-1, 1):
+                    neighbor = list(cell)
+                    neighbor[axis] += sign
+                    if tuple(neighbor) in cells:
+                        continue
+                    face = []
+                    for a, b in [(0, 0), (1, 0), (1, 1), (0, 1)]:
+                        p = list(cell)
+                        p[axis] += sign > 0
+                        p[(axis+1) % 3] += a
+                        p[(axis+2) % 3] += b
+                        face.append([v*20/n for v in p])
+                    if sign < 0:
+                        face.reverse()
+                    for i in (1, 2):
+                        triangles.append(struct.pack('<12fH', 0, 0, 0, *face[0], *face[i], *face[i+1], 0))
+        path = directory / (name + '.stl')
+        path.write_bytes(struct.pack('<80sI', b'', len(triangles)) + b''.join(triangles))
+        yield path
+
+
+def desktop(lines, sample=None):
+    # This reader deliberately supports only this linear, single-object export.
+    # A feature label stays active across layer boundaries (e.g. the pyramid tip).
+    layers = {}
+    role = point = None
+    printing = relative = False
+    for line in lines:
+        if line.startswith('; Z_HEIGHT:'):
+            z = round(float(line.split(':')[1]), 4)
+            layers[z] = {}
+        elif line.startswith('; FEATURE:'):
+            role = line.split(': ')[1].strip()
+        elif line.startswith('; printing object '):
+            printing = True
+        elif line.startswith('; stop printing object'):
+            printing = False
+        words = line.split(';', 1)[0].split()
+        if not words:
+            continue
+        command = words[0]
+        if command in ('M82', 'M83'):
+            relative = command == 'M83'
+        if command in ('G91', 'G2', 'G3') and printing:
+            raise ValueError('Expected absolute linear XY moves')
+        if command not in ('G0', 'G1'):
+            continue
+        args = {w[0]: float(w[1:]) for w in words[1:] if w[0] in 'XYE'}
+        if not ('X' in args or 'Y' in args):
+            continue
+        end = (args.get('X', point[0] if point else None), args.get('Y', point[1] if point else None))
+        if printing and args.get('E', 0) > 0:
+            if not relative or not point or role not in ROLES:
+                raise ValueError(f'Unexpected extrusion in {role}: {line}')
+            length = math.dist(point, end)
+            if length:
+                key = ROLES[role]
+                if sample is not None and z == 10 and key in sample:
+                    sample[key].append((point, end))
+                layers[z][key] = layers[z].get(key, 0) + length
+        point = end
+    return layers
+
+
+def mobile(report):
+    layers = {}
+    for layer in report:
+        lengths = {}
+        for role in ('inner', 'outer', 'gyroid', 'bottom', 'top', 'solid'):
+            key = role if role in ('inner', 'outer', 'gyroid') else 'dense'
+            for path in layer[role]:
+                if role in ('inner', 'outer'):
+                    path = path + path[:1]
+                lengths[key] = lengths.get(key, 0) + sum(map(math.dist, path, path[1:]))
+        layers[round(layer['printZ'], 4)] = lengths
+    return layers
+
+
+def cube_sample(sample, layer):
+    # Align the two squares by their outer walls. Sample the wave phase
+    # away from the boundary where desktop also joins adjacent waves.
+    def measure(segments):
+        def span(key, axis=0):
+            xs = [p[axis] for pair in segments[key] for p in pair]
+            return min(xs), max(xs)
+        center = sum(span('outer')) / 2
+        center_y = sum(span('outer', 1)) / 2
+        clearance = span('gyroid')[0] - span('inner')[0]
+        crossings = []
+        for (x,y),(u,v) in segments['gyroid']:
+            if min(x,u) <= center < max(x,u):
+                offset = y + (v-y)*(center-x)/(u-x) - center_y
+                if abs(offset) < 8:
+                    crossings.append(round(offset, 3))
+        return round(clearance, 3), sorted(crossings)
+    mobile_segments = {k: [(a, b) for line in layer[k] for a, b in zip(line, line[1:])]
+                       for k in sample}
+    print('Layer 50, left inner wall to sparse X extent (mm), centerline crossings (mm from center)')
+    print('Desktop', measure(sample), 'preview', measure(mobile_segments))
+
+
+def compare(model, reference, preview):
+    print(model, 'desktop / preview')
+    for role in ('any', 'inner', 'outer', 'gyroid', 'dense'):
+        def measure(layers):
+            return {z: sum(row.values()) if role == 'any' else row[role]
+                    for z, row in layers.items() if row and (role == 'any' or role in row)}
+        a, b = measure(reference), measure(preview)
+        print(f'{role:7} layers {len(a):3} / {len(b):3}   differing Z {len(a.keys() ^ b.keys()):3}'
+              f'   XY mm {sum(a.values()):8.2f} / {sum(b.values()):8.2f}')
+        if role == 'any' and (not a or a.keys() != b.keys()):
+            raise ValueError('Nonempty layers disagree')
+
+
+def run(directory, orca, check):
+    for kind, name in PRESETS.items():
+        p = preset(kind, name)
+        p['from'] = 'User'
+        if kind == 'process':
+            p.update(sparse_infill_pattern='gyroid', sparse_infill_density='15%', precise_outer_wall='1',
+                     enable_arc_fitting='0', wall_generator='classic', wall_sequence='inner wall/outer wall')
+        (directory / (kind + '.json')).write_text(json.dumps(p))
+    for model in fixtures(directory):
+        out = directory / model.stem
+        out.mkdir()
+        subprocess.run([orca, '--load-settings', 'machine.json;process.json', '--load-filaments',
+                        'filament.json', '--arrange', '1', '--slice', '0', '--outputdir', out, model],
+                       cwd=directory, check=True, stdout=subprocess.DEVNULL)
+        code = (out / 'plate_1.gcode').read_text().splitlines()
+        if not any(line.startswith('; generated by OrcaSlicer 2.5.4 ') for line in code):
+            raise ValueError('Expected an OrcaSlicer 2.5.4 export')
+        for setting in ['printer_settings_id = ' + PRESETS['machine'], 'print_settings_id = ' + PRESETS['process'],
+                        'filament_settings_id = "' + PRESETS['filament'] + '"', 'sparse_infill_density = 15%',
+                        'sparse_infill_pattern = gyroid', 'wall_generator = classic', 'precise_outer_wall = 1',
+                        'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
+            if '; ' + setting not in code:
+                raise ValueError('Missing expected setting: ' + setting)
+        report = out / 'preview.json'
+        subprocess.run([check, model, report], check=True, stdout=subprocess.DEVNULL)
+        sample = {'inner': [], 'outer': [], 'gyroid': []}
+        layers = json.loads(report.read_text())
+        compare(model.name, desktop(code, sample), mobile(layers))
+        if model.stem == 'Cube':
+            cube_sample(sample, layers[49])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('orca', type=Path)
+    parser.add_argument('check', type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as work:
+        run(Path(work), args.orca.resolve(), args.check.resolve())

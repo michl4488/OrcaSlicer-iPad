@@ -173,7 +173,7 @@ private struct Workspace: View {
                                     Text(order.rawValue).tag(order)
                                 }
                             }
-                            Text("Order affects preview spacing only. Precise wall applies to Inner/Outer.")
+                            Text("Travel preview supports two walls. Precise wall applies to Inner/Outer.")
                                 .font(.caption)
                         }
                     case "Top/bottom shells" where preset.supportsFillPreview:

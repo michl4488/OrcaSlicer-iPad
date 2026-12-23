@@ -6,13 +6,19 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 - Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
 - The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
-- The engine computes sections, estimated wall centerlines, solid shell lines and an optional Gyroid preview. It cannot emit printable G-code.
+- The engine computes sections, estimated wall centerlines, solid shell lines and optional Gyroid and travel previews. It cannot emit printable G-code.
 
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare clipped Gyroid paths, phase and wall clearance with a desktop export at the same density. Keep the desktop pattern set to Gyroid for that comparison.
-3. Compare the projected shells with a desktop export for a cube, a stepped model and a hollow part. Check one-wall top surfaces, line connections, bridge direction and wall overlap before ordering moves.
+2. Match the desktop Gyroid origin, wall overlap and boundary connections. Compare the cube at layer 50 before and after each change.
+3. Investigate sloped solid regions on the pyramid, one-wall top surfaces and bridge direction. Keep travel separate from extrusion and add island-aware ordering before considering printer output.
+
+## Desktop comparison and layer travel · 0.0.3
+
+The [offline A1 comparison](validation/DESKTOP.md) matched the heights of all 398 nonempty layers across four models. It exposed differences in Gyroid placement and length, top walls and dense fill. The preview now uses the original exact chaining routine for small groups of reversible Gyroid lines. **Travel** displays straight links between paths on two-wall presets. It does not perform collision avoidance or generate G-code.
+
+Local Release checks passed for 24 Swift tests, 200 analytical sections, 154 Gyroid points, both CTest cases, the arm64 iOS C interface compile and C++ address and undefined behavior sanitizers. The offline viewer controls were exercised on 200 layer views. The SwiftUI sources passed parsing only. Xcode compilation and a signed iPad launch remain pending.
 
 ## Solid shell preview · 0.0.3
 

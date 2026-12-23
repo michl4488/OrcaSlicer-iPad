@@ -34,6 +34,11 @@ typedef struct {
     double wall_length_mm, wall_volume_mm3;
 } OCLayer;
 
+// Order 1..8 reversible open paths from start. Supply two endpoints per
+// path and room for count steps. On failure, leave the output unchanged.
+typedef struct { int32_t index; bool reversed; } OCStep;
+bool oc_chain(const OCPoint *endpoints, int32_t count, OCPoint start, OCStep *steps);
+
 typedef struct OCResult OCResult;
 typedef bool (*OCCancel)(void);
 // Synchronous. A null result sets *error to a static UTF-8 diagnostic.

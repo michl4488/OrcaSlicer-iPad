@@ -8,6 +8,7 @@
 #endif
 
 _Static_assert(sizeof(OCVertex) == 12, "Unexpected vertex size");
+_Static_assert(sizeof(OCStep) == 8 && offsetof(OCStep, reversed) == 4, "Changed step layout");
 _Static_assert(sizeof(OCSettings) == 72 && offsetof(OCSettings, solid_shells) == 64, "Changed settings layout");
 _Static_assert(sizeof(OCPath) == 16 && offsetof(OCPath, count) == 8, "Changed path layout");
 _Static_assert(sizeof(OCLayer) == 48 && offsetof(OCLayer, wall_length_mm) == 32, "Changed layer layout");

@@ -42,7 +42,7 @@ Use a closed, consistently oriented binary or simple ASCII STL in millimeters. T
 
 The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
-**Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. It does not schedule extrusion moves.
+**Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. For two-wall presets, this menu also controls the wall order in the travel preview.
 
 For small isolated features, the classic wall preview can reduce the outer line width. It tests each island separately, subtracting its holes. The A1 0.20 mm Standard test pyramid uses a reduced outer line on layers 97 and 98. Layers 99 and 100 have contours only. This is the classic generator's narrow-loop rule with **Detect thin wall** off. Medial-axis lines and variable-width Arachne paths remain unsupported.
 
@@ -58,7 +58,15 @@ For **0.20mm Standard @BBL A1** with the 0.4 mm nozzle, **Strength → Infill** 
 
 The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It clips open lines to an estimated interior inside the second wall. It reserves three lower layers and five upper layers by intersecting nearby sections, omits regions under 15 mm² and leaves holes empty. The pyramid shows Gyroid on layers 4–70. The viewer reports wall-only volume.
 
-The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. No travel moves or printable paths are generated.
+The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. See the [desktop comparison](validation/DESKTOP.md) for measurements and remaining differences.
+
+## Layer travel
+
+Select **Preview → Travel** on a two-wall preset. White dashed lines connect the end of one path to the start of the next. The distance covers the whole layer even if some features are hidden. The same toggle is available in the offline HTML report. Try the cube at layer 50.
+
+The plan excludes contours and preserves wall winding. With two walls, **Inner/Outer/Inner** uses inner first on layer one and outer first thereafter. Bottom lines can reverse, while top lines keep their direction. The preview groups paths by role across the layer. It does not choose seams or account for obstacles, island order, retraction, or moves between layers. Dashed lines may cross holes. They never add material.
+
+For Gyroid the planner uses Orca’s [exact chaining routine](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/ShortestPath.cpp#L101-L139) in groups of up to eight, starting from the preceding path. It keeps clipping order above 64 paths or if the combined route would be longer. The result is a preview, with no printable output.
 
 ## Standalone engine build
 

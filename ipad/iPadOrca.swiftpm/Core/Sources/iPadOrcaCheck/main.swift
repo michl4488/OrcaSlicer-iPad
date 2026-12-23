@@ -8,7 +8,11 @@ struct ReportLayer: Encodable {
     let sliceZ, printZ, area: Double
     let wallLengthMM, wallVolumeMM3: Double
     let contours, outer, inner, gyroid, bottom, top, solid: [[CGPoint]]
-    init(index: Int, layer: Layer) {
+    let travel: [[CGPoint]]
+    let travelMM: Double
+    init(index: Int, layer: Layer, plan: Toolpath) {
+        travel = plan.travels.map { [$0.start, $0.end] }
+        travelMM = plan.travelMM
         self.index = index + 1
         sliceZ = layer.sliceZ
         printZ = layer.printZ
@@ -35,7 +39,10 @@ do {
     let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15, solidShells: true)
     print("\(printer.name) · \(job.preset.name)")
     print("\(mesh.triangleCount) triangles · \(job.count) layers")
-    let report = (0..<job.count).compactMap { i in job.layer(at: i).map { ReportLayer(index: i, layer: $0) } }
+    let report = (0..<job.count).compactMap { i -> ReportLayer? in
+        guard let layer = job.layer(at: i), let plan = layer.toolpath else { return nil }
+        return ReportLayer(index: i, layer: layer, plan: plan)
+    }
     for i in Set([0, (job.count-1)/2, job.count-1]).sorted() {
         let l = report[i]
         print(String(format: "#%d   slice %.3f mm   print %.3f mm   area %.4f mm²   walls %d",

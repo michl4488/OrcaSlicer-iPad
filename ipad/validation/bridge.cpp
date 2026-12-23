@@ -11,6 +11,14 @@ static int polls;
 static bool interrupt() { return ++polls >= 6; }
 
 int main() {
+    OCPoint ends[]{{10,0},{9,0},{4,0},{1,0}};
+    OCStep steps[2]{};
+    assert(oc_chain(ends, 2, {0,0}, steps));
+    assert(steps[0].index == 1 && steps[0].reversed && steps[1].index == 0 && steps[1].reversed);
+    assert(!oc_chain(nullptr, 2, {0,0}, steps) && !oc_chain(ends, 2, {0,0}, nullptr));
+    assert(!oc_chain(ends, 0, {0,0}, steps) && !oc_chain(ends, 9, {0,0}, steps));
+    ends[0].x = std::numeric_limits<float>::infinity();
+    assert(!oc_chain(ends, 2, {0,0}, steps) && steps[0].index == 1);
     const OCVertex a{0,0,0}, b{20,0,0}, c{20,20,0}, d{0,20,0}, tip{10,10,20};
     OCVertex v[]{a,c,b, a,d,c, a,b,tip, b,c,tip, c,d,tip, d,a,tip};
     OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2,false,true,true,15,true};
