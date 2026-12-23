@@ -95,4 +95,4 @@ The modified port is licensed under GNU AGPL v3 (LICENSE.txt). The included Clip
 
 Run `sh validation/check-core.sh` from the ipad directory on Linux or macOS with Swift, Python 3 and a C++17 compiler. This checks the Xcode target against the flat App directory, verifies local SliceKit references, parses the app sources, runs release tests and checks all 100 slices of the binary pyramid. Type checking SwiftUI still requires Xcode. Set IPAD_BUILD_DIR to a dedicated scratch directory to reuse compiled objects.
 
-On a Mac with full Xcode, `sh check-mac.sh` also builds an unsigned device app. The iPad Orca workflow uses the same script on a standard macOS runner. A successful build still requires a separate signed test on physical hardware before 0.1.0.
+On a Mac with full Xcode, `sh check-mac.sh` also builds an unsigned device app. The iPad Orca workflow runs this script on a standard Intel macOS host targeting arm64 iPad hardware. An independent Ubuntu job checks the core and project references even when no Mac is available. A successful build still requires a separate signed test on physical hardware before 0.1.0.

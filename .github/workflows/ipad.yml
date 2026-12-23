@@ -24,8 +24,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  core:
+    name: Linux engine and project checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: ipad
+          persist-credentials: false
+      - run: sh ipad/validation/check-core.sh
+
   verify:
-    runs-on: macos-15
+    name: Unsigned iPad build
+    # Cross-compile for arm64 on an Intel host to avoid the macOS ARM queue.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
