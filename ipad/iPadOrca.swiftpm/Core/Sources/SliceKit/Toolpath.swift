@@ -1,6 +1,9 @@
 // AGPL v3. Layer-local preview only. No inter-layer motion, collision
 // avoidance, retraction, extrusion quantities or machine instructions.
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import OrcaCore
 
 public struct Travel: Sendable {

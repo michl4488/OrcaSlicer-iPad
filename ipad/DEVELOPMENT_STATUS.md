@@ -14,6 +14,10 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 2. Compare the support rim and bridge endpoints on step layers 45–47 before extending the single-wall rule to partial ledges. Keep the five bridge directions within the fixture tolerance.
 3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Keep travel separate from extrusion and add island-aware ordering before printer output.
 
+## Apple geometry imports · 0.0.3
+
+The [macOS job for 5a145826](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51435753676/job/158939969959) reached Xcode 26.6 but stopped during Swift package compilation at the CGPoint equality check in Toolpath.swift. SliceKit, the command-line checker and tests now explicitly import CoreGraphics where available. Linux Release checks passed for 32 Swift tests, 154 Gyroid reference points and 200 analytical sections. A new travel test covers both coincident and separated path endpoints. The Apple build still needs confirmation.
+
 ## Stepped roofs and travel checks · 0.0.3
 
 The [lower step comparison](validation/DESKTOP.md#internal-bridges) now measures 54.4° against 53.1° in OrcaSlicer 2.5.4. Projecting the continuing wall next to the ledge reduced the error from 72.1° to 1.3°. The other four directions still agree to 0.1° and all 398 nonempty layer heights match. Bridge endpoints and support rims still differ. The new 2° comparison rejects the previous step output.

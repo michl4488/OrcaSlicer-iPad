@@ -1,7 +1,29 @@
 import XCTest
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import SliceKit
 
 extension SlicingTests {
+    func testSharedEndpointSkipsOnlyZeroLengthTravel() throws {
+        let join = CGPoint(x: 2, y: 1)
+        let end = CGPoint(x: 4, y: 1)
+        let next = CGPoint(x: 4, y: 2)
+        let paths = [
+            SlicePath(kind: .topShell, points: [.zero, join]),
+            SlicePath(kind: .topShell, points: [join, end]),
+            SlicePath(kind: .topShell, points: [next, CGPoint(x: 6, y: 2)])
+        ]
+        let layer = Layer(sliceZ: 0.1, printZ: 0.2, area: 20, wallLengthMM: 0,
+                          wallVolumeMM3: 0, paths: paths, outerFirst: false)
+        let plan = try XCTUnwrap(layer.toolpath)
+        XCTAssertEqual(plan.paths.count, 3)
+        XCTAssertEqual(plan.travels.count, 1)
+        XCTAssertEqual(plan.travels.first?.start, end)
+        XCTAssertEqual(plan.travels.first?.end, next)
+        XCTAssertEqual(plan.travelMM, 1)
+    }
+
     func testWallOrderAndEmptyTip() throws {
         for sequence in WallSequence.allCases {
             let model = try SlicedModel(mesh: Mesh.pyramid(), printer: printer, preset: printer.defaultPreset,

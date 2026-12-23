@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import SliceKit
 
 // Same path as the app from STL import through C++ and back. Optional JSON

@@ -1,5 +1,8 @@
 // AGPL v3
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import OrcaCore
 
 public enum WallSequence: String, CaseIterable, Sendable {
