@@ -27,7 +27,7 @@ public struct Toolpath: Sendable {
         var ordered = walls.flatMap { groups[$0] ?? [] }
         // Keep the solid scan order. Never turn a gap (including a hole)
         // into a material path. Top monotonic lines keep their direction.
-        for kind in [PathKind.bottomShell, .topShell, .solidInfill] {
+        for kind in [PathKind.bottomShell, .internalBridge, .topShell, .solidInfill] {
             for path in groups[kind] ?? [] {
                 if kind == .bottomShell, let anchor = ordered.last?.exit,
                    Travel(start: anchor, end: path.exit).lengthMM < Travel(start: anchor, end: path.entry).lengthMM {

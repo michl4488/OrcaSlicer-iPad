@@ -203,6 +203,9 @@ coord_t Fill::_adjust_solid_spacing(const coord_t width, const coord_t distance)
     return distance_new;
 }
 
+#line 16 "OrcaSlicer/src/libslic3r/Flow.hpp"
+#define BRIDGE_EXTRA_SPACING 0.05
+
 #line 208 "OrcaSlicer/src/libslic3r/Flow.cpp"
 float Flow::rounded_rectangle_extrusion_spacing(float width, float height)
 {
@@ -210,6 +213,12 @@ float Flow::rounded_rectangle_extrusion_spacing(float width, float height)
     if (out <= 0.f)
         throw FlowErrorNegativeSpacing();
     return out;
+}
+
+#line 221 "OrcaSlicer/src/libslic3r/Flow.cpp"
+float Flow::bridge_extrusion_spacing(float dmr)
+{
+    return dmr + BRIDGE_EXTRA_SPACING;
 }
 
 #line 226 "OrcaSlicer/src/libslic3r/Flow.cpp"

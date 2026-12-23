@@ -38,7 +38,7 @@ int main() {
     auto ring = oc_path(r,67,4);
     assert(ring.count >= 4 && ring.points[0].x == ring.points[ring.count-1].x &&
            ring.points[0].y == ring.points[ring.count-1].y);
-    assert(oc_path(r,68,3).kind == 6 && oc_path(r,87,3).kind == 6);
+    assert(oc_path(r,68,3).kind == 7 && oc_path(r,87,3).kind == 6);
     assert(oc_layer(r,88).path_count == 3);
     // A reduced outer wall fits on the 0.50 mm square, but not the 0.30 mm tip.
     assert(oc_path(r,97,1).kind == 1 && oc_layer(r,97).path_count == 2);

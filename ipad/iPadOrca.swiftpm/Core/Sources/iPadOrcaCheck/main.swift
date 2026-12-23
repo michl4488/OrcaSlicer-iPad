@@ -7,7 +7,7 @@ struct ReportLayer: Encodable {
     let index: Int
     let sliceZ, printZ, area: Double
     let wallLengthMM, wallVolumeMM3: Double
-    let contours, outer, inner, gyroid, bottom, top, solid: [[CGPoint]]
+    let contours, outer, inner, gyroid, bottom, top, solid, bridge: [[CGPoint]]
     let travel: [[CGPoint]]
     let travelMM: Double
     init(index: Int, layer: Layer, plan: Toolpath) {
@@ -29,6 +29,7 @@ struct ReportLayer: Encodable {
         bottom = loops(.bottomShell)
         top = loops(.topShell)
         solid = loops(.solidInfill)
+        bridge = loops(.internalBridge)
     }
 }
 

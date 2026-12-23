@@ -6,13 +6,19 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 - Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
 - The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
-- The engine computes sections, estimated wall centerlines, solid shell lines and optional Gyroid and travel previews. It cannot emit printable G-code.
+- The engine computes sections, estimated wall centerlines, solid shell lines, internal bridges and optional Gyroid and travel previews. It cannot emit printable G-code.
 
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Inspect the cube transition at Z = 19 mm, the internal bridge at 19.2 mm and the single-wall roof on layer 100. Verify the step and hollow model before changing the general roof rule.
+2. Compare anchor sampling and bridge expansion at the lower step (layer 46, Z = 9.2 mm). Validate the angle and footprint before extending the single-wall rule to partial ledges.
 3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Keep travel separate from extrusion and add island-aware ordering before printer output.
+
+## Internal bridges and the final wall · 0.0.3
+
+The A1 Standard preview adds a support rim, red internal bridge paths and a single outer wall on the final plane of multi-layer models. The [Linux desktop comparison](validation/DESKTOP.md#internal-bridges) matches 398 nonempty layer heights and all five bridge heights across four models. Four dominant directions agree to 0.1°. The lower step measures 125.2° in the preview and 53.1° on desktop. Bridge anchoring and path lengths still differ.
+
+Local checks passed for 29 Swift Release tests, 154 Gyroid reference points, 200 analytical sections, both CTest cases, the arm64 iOS C interface compile and C++ address and undefined behavior sanitizers. The offline viewer passed control checks on 200 layer views. SwiftUI passed parsing only. Xcode and signed device tests are pending. No mobile G-code output.
 
 ## Sloped solid regions · 0.0.3
 

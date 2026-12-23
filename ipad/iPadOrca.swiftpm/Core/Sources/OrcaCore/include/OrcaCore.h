@@ -24,7 +24,7 @@ typedef struct {
     const OCPoint *points;
     int32_t count;
     // Closed: 0 contour, 1 outer wall, 2 inner wall.
-    // Explicit polylines: 3 Gyroid, 4 bottom, 5 top, 6 internal solid.
+    // Explicit polylines: 3 Gyroid, 4 bottom, 5 top, 6 internal solid, 7 internal bridge.
     // Concentric solid paths repeat the start as the final point.
     int32_t kind;
 } OCPath;

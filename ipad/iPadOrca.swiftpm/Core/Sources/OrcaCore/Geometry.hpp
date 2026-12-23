@@ -38,6 +38,7 @@ struct Flow {
     float m_width, m_height;
     bool m_bridge = false;
     double mm3_per_mm() const;
+    static float bridge_extrusion_spacing(float dmr);
     static float rounded_rectangle_extrusion_spacing(float width, float height);
 };
 struct FlowErrorNegativeSpacing {};

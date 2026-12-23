@@ -20,7 +20,7 @@ def verify(filename, cube):
         outside = max(0, 4 * (side - outer))
         # Precise wall with Inner/Outer uses half the sum of the two widths.
         inside = outside - 4 * (outer + inner)
-        if inside / 4 <= 0.6 * bead(inner) / 0.2:
+        if (cube and i == 99) or inside / 4 <= 0.6 * bead(inner) / 0.2:
             inside = 0
         assert len(l['inner']) == int(inside > 0)
         assert abs(l['wallLengthMM'] - (outside + inside)) < 0.0001
@@ -28,17 +28,19 @@ def verify(filename, cube):
         for polygon in l['contours'] + l['inner'] + l['outer']:
             assert all(0 <= v <= 20 and math.isfinite(v) for p in polygon for v in p)
         # Straight travel links must begin and end at material path endpoints.
-        endpoints = {tuple(p) for role in ('outer','inner','bottom','top','solid','gyroid')
+        endpoints = {tuple(p) for role in ('outer','inner','bottom','top','solid','bridge','gyroid')
                      for line in l[role] for p in (line[0],line[-1])}
         assert all(tuple(p) in endpoints and tuple(q) in endpoints and p != q for p,q in l['travel'])
         assert abs(sum(math.dist(p,q) for p,q in l['travel']) - l['travelMM']) < 1e-6
-        assert bool(l['travel']) == bool(l['inner'])
+        assert bool(l['travel']) == bool(l['inner'] or l['top'])
         # Desktop layer membership for the standard cube and pyramid.
         mixed = not cube and 3 <= i < 68
         tip = not cube and i in (86,87)
         assert bool(l['bottom']) == (i < 3)
-        assert bool(l['top']) == (cube and i >= 95)
-        assert bool(l['solid']) == (not cube and 3 <= i < 88)
+        rim = cube and i == 94
+        assert bool(l['top']) == (cube and i >= 96)
+        assert bool(l['bridge']) == (i == (95 if cube else 68))
+        assert bool(l['solid']) == (rim or (not cube and 3 <= i < 88 and i != 68))
         assert bool(l['gyroid']) == (3 <= i < (95 if cube else 68))
         inner_pitch, solid_pitch = bead(0.45)/0.2, bead(0.42)/0.2
         wall = 0.42/2 + (0.42+0.45)/2
@@ -48,15 +50,19 @@ def verify(filename, cube):
         # layers plus the shell regularization overlap bound sparse fill.
         boundary = fill_edge + (0.4 + 0.2*1.05*solid_pitch if mixed else 0)
         solid = l['bottom'] + l['top'] + l['solid']
-        if mixed or tip:
+        if rim:
+            boundary += solid_pitch
+        if mixed or tip or rim:
             loop, = l['solid']
             assert len(loop) == 5 and loop[0] == loop[-1]
-            radius = (side/2 - (no_overlap+boundary)/2 if mixed else (side/2-no_overlap)/2)
+            radius = (side/2 - (no_overlap+boundary)/2 if mixed or rim else (side/2-no_overlap)/2)
             for x,y in loop:
                 assert abs(abs(x-10)-radius) < 0.003 and abs(abs(y-10)-radius) < 0.003
             assert abs(sum(map(math.dist,loop,loop[1:])) - 8*radius) < 0.024
         elif solid:
             margin = 1.25 if i == 0 else 1.095
+            if cube and i == 99:
+                margin = 0.21 + 0.30 * solid_pitch
             if l['solid']:
                 margin = no_overlap + solid_pitch/2
             room = side - 2 * margin
@@ -73,6 +79,23 @@ def verify(filename, cube):
             assert all(abs(q-p-gap) < 0.00001 for p,q in zip(positions,positions[1:]))
             if cube:
                 assert len(positions) == intervals
+        if l['bridge']:
+            # Parallel straight passes with alternating direction, 0.4 mm
+            # nozzle plus Orca's 0.05 mm extra bridge spacing.
+            rows = l['bridge']
+            assert len(rows) > 1
+            (x,y),(u,v) = rows[0]
+            length = math.hypot(u-x,v-y)
+            dx, dy = (u-x)/length, (v-y)/length
+            last = None
+            for j, ((x,y),(u,v)) in enumerate(rows):
+                assert max(abs(c-10) for c in (x,y,u,v)) <= side/2 - fill_edge - 0.225 + 1e-5
+                assert abs((u-x)*dy - (v-y)*dx) < 0.0001
+                assert ((u-x)*dx + (v-y)*dy) * (-1)**j > 0
+                pos = x*dy - y*dx
+                if last is not None:
+                    assert abs(abs(pos-last) - 0.45) < 0.0001
+                last = pos
         reach = side/2 - boundary - inner_pitch/2
         for line in l['gyroid']:
             assert len(line) >= 2 and line[0] != line[-1]
@@ -104,7 +127,7 @@ def dataset(layers):
     return [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner']),
              l['wallLengthMM'],l['wallVolumeMM3'],path(l['gyroid'],False),
              path(l['bottom'],False),path(l['top'],False),path(l['solid'],False),
-             path(l['travel'],False),l['travelMM']] for l in layers]
+             path(l['travel'],False),l['travelMM'],path(l['bridge'],False)] for l in layers]
 
 models = {'Pyramid': dataset(verify(sys.argv[1], False))}
 if len(sys.argv) > 3:
@@ -132,6 +155,7 @@ footer{padding:18px 0;font-size:14px}#notice{min-height:36px;font-size:14px;colo
 <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
 __MODELS__
 <button data-layer="1">Bottom · 1</button><button data-layer="50">Middle · 50</button><button data-layer="100">Last · 100</button>
+<button id="beforeBridge">Before bridge</button><button id="atBridge">Internal bridge</button>
 </nav>
 <section><div class="bed">
 <svg viewBox="-2 -2 24 24" role="img" aria-label="Top view on a 1 mm grid">
@@ -144,6 +168,7 @@ __MODELS__
 <path id="top" d="__TOP__" stroke="#a2ec69"/>
 <path id="solid" d="__SOLID__" stroke="#c598ff"/>
 </g>
+<path id="bridge" d="__BRIDGE__" stroke="#ff615c" stroke-width=".15"/>
 <path id="gyroid" d="__G__" stroke="#54c8ff" stroke-width=".105" stroke-linejoin="round"/>
 <path id="outer" d="__O__" stroke="#ff9b53"/><path id="inner" d="__I__" stroke="#ffe46e"/>
 <path id="travel" stroke="white" stroke-width=".06" stroke-dasharray=".22 .16" style="display:none"/></g>
@@ -162,6 +187,7 @@ __MODELS__
 <div class="key"><i style="background:#ffe46e"></i>Inner wall</div>
 <div class="key"><i style="background:#54c8ff"></i>Gyroid · 15%<input id="showGyroid" type="checkbox" checked aria-label="Show Gyroid" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div class="key"><i id="swatch" style="background:#a2ec69"></i><span id="role">__ROLE__</span><input id="showSolid" type="checkbox" checked aria-label="Show solid lines" style="width:22px;height:22px;margin:0 0 0 auto"></div>
+<div class="key"><i style="background:#ff615c"></i>Internal bridge<input id="showBridge" type="checkbox" checked aria-label="Show internal bridge" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div class="key"><i style="height:0;border-top:3px dashed #485f72"></i>Travel · <span id="travelLength"></span><input id="showTravel" type="checkbox" aria-label="Show layer travel" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div id="notice"></div></aside></section>
 <footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall estimates exclude all infill. Dashed lines show estimated travel between all paths on this layer, including hidden paths. No collision checks. This report contains no printer commands.</footer></main>
@@ -171,7 +197,7 @@ let model='__MODEL__';
 const fmt=x=>x.toFixed(2);
 function draw(n){
  n=Math.max(1,Math.min(n,100)); slider.value=n;
- const [z,p,a,c,o,i,length,volume,gyroid,bottom,top,solid,travel,travelMM]=models[model][n-1];
+ const [z,p,a,c,o,i,length,volume,gyroid,bottom,top,solid,travel,travelMM,bridge]=models[model][n-1];
  el('model').textContent=model+'.stl';
  el('bottom').setAttribute('d',bottom);el('top').setAttribute('d',top);el('solid').setAttribute('d',solid);
  el('role').textContent=bottom?'Bottom · Monotonic':top?'Top · Monotonic line':solid?'Internal solid':'Solid fill';
@@ -181,14 +207,18 @@ function draw(n){
  el('length').textContent=fmt(length)+' mm';el('volume').textContent=volume.toFixed(3)+' mm³';
  el('travel').setAttribute('d',travel);
  el('travelLength').textContent=fmt(travelMM)+' mm';
+ el('bridge').setAttribute('d',bridge);
  el('gyroid').setAttribute('d',gyroid);
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
- el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':bottom?'Bottom shell · 3 layers':top?'Top shell · 5 layers':solid&&gyroid?'Solid band under sloping walls with Gyroid inside.':solid?'Solid core near the tip.':gyroid?'Sparse infill.':'No room for fill.';
+ el('notice').textContent=!o?'The tip is narrower than one outer wall.':bridge?'Internal bridge over Gyroid · estimated direction':model==='Cube'&&n===100?'Single outer wall on the top surface.':model==='Cube'&&n===95?'Solid rim below the bridge.':!i?'Only the outer wall fits here.':bottom?'Bottom shell · 3 layers':top?'Top shell · 5 layers':solid&&gyroid?'Solid band under sloping walls with Gyroid inside.':solid?'Solid core near the tip.':gyroid?'Sparse infill.':'No room for fill.';
 }
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=b.dataset.model;draw(model==='Cube'?100:50)});
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>draw(+b.dataset.layer));
 el('showTravel').onchange=e=>el('travel').style.display=e.target.checked?'':'none';
+el('beforeBridge').onclick=()=>draw(model==='Cube'?95:68);
+el('atBridge').onclick=()=>draw(model==='Cube'?96:69);
+el('showBridge').onchange=e=>el('bridge').style.display=e.target.checked?'':'none';
 el('showSolid').onchange=e=>el('shells').style.display=e.target.checked?'':'none';
 el('showGyroid').onchange=e=>el('gyroid').style.display=e.target.checked?'':'none';
 slider.oninput=()=>draw(+slider.value);el('prev').onclick=()=>draw(+slider.value-1);el('next').onclick=()=>draw(+slider.value+1);
@@ -199,7 +229,7 @@ values = dict(MODEL=default, MODELS=buttons, N=number, COUNT=len(models)*100,
               ROLE='Top · Monotonic line' if default == 'Cube' else 'Solid fill',
               Z=f'{initial[0]:.2f}', PZ=f'{initial[1]:.2f}', A=f'{initial[2]:.2f}',
               L=f'{initial[6]:.2f}', V=f'{initial[7]:.3f}', DATA=json.dumps(models))
-for key, idx in zip(('C','O','I','G','BOTTOM','TOP','SOLID'), (3,4,5,8,9,10,11)):
+for key, idx in zip(('C','O','I','G','BOTTOM','TOP','SOLID','BRIDGE'), (3,4,5,8,9,10,11,14)):
     values[key] = initial[idx]
 for key, value in values.items():
     html = html.replace(f'__{key}__', str(value))

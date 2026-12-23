@@ -11,6 +11,7 @@ private extension PathKind {
         case .bottomShell: return .pink
         case .topShell: return .green
         case .solidInfill: return .purple
+        case .internalBridge: return .red
         }
     }
     var title: String {
@@ -22,6 +23,7 @@ private extension PathKind {
         case .bottomShell: return "Bottom"
         case .topShell: return "Top"
         case .solidInfill: return "Solid"
+        case .internalBridge: return "Internal bridge"
         }
     }
 }

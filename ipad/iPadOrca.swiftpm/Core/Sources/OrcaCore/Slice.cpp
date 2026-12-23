@@ -5,6 +5,7 @@
 #include "GyroidLinks.hpp"
 #include <clipper2/clipper.h>
 #include <deque>
+#include <map>
 #include <numeric>
 
 struct StoredPath {
@@ -236,7 +237,7 @@ C::Paths64 polygons(const OCResult &result, size_t index, int kind) {
     return paths;
 }
 
-void add_gyroid(OCResult &result, StoredLayer &layer, const C::Paths64 &interior,
+C::Paths64 gyroid_paths(const StoredLayer &layer, const C::Paths64 &interior,
                 OrcaGyroid::Point center, double spacing, unsigned percent, OCCancel cancel) {
     const auto bounds = C::GetBounds(interior);
     auto waves = OrcaGyroid::waves({{bounds.left, bounds.top}, {bounds.right, bounds.bottom}},
@@ -259,15 +260,62 @@ void add_gyroid(OCResult &result, StoredLayer &layer, const C::Paths64 &interior
     }), segments.end());
     check_cancel(cancel);
     GyroidLinks::connect(segments, interior, spacing * units);
-    for (const auto &line : segments)
-        if (!line.empty()) store_path(result, layer, line, 3);
+    return segments;
+}
+
+// PrintObject.cpp:3635-3705. Vote perpendicular to the nearest Gyroid
+// strand at samples spaced at most 2 mm on the candidate boundary. Use
+// a bounded linear search in place of the desktop spatial index.
+double bridge_angle(const C::Paths64 &region, const C::Paths64 &anchors, size_t &budget) {
+    std::map<double, int> counted_directions;
+    const auto box = C::GetBounds(region);
+    const double fallback = box.Width() < box.Height() ? 0. : PI / 2;
+    if (anchors.empty()) return fallback;
+    // PrintObject.cpp:4033 expands the bridge candidate by one pitch
+    // before sampling. The clipped centerline area already lost half.
+    const auto sample = C::InflatePaths(region, 1.5 * Flow::bridge_extrusion_spacing(0.4f) * units,
+                                        C::JoinType::Miter, C::EndType::Polygon);
+    for (const auto &loop : sample) {
+        double accumulated = 0;
+        for (size_t j = 1; j < loop.size(); ++j) {
+            const auto a = loop[j-1], b = loop[j];
+            const double length = std::sqrt(C::DistanceSqr(a,b));
+            accumulated += length;
+            if (accumulated <= 2 * units || length == 0) continue;
+            accumulated = 0;
+            const int n = int(std::ceil(length / (2 * units)));
+            const float step = float(length / n);
+            for (int k = 0; k < n; ++k) {
+                const C::Point64 p(coord_t(a.x + (b.x-a.x)*(k*step)/length),
+                                   coord_t(a.y + (b.y-a.y)*(k*step)/length));
+                double best = std::numeric_limits<double>::max(), angle = 0;
+                for (const auto &line : anchors) {
+                    for (size_t h = 1; h < line.size(); ++h) {
+                        if (budget == 0) return fallback;
+                        --budget;
+                        const auto u = line[h-1], v = line[h];
+                        if (u == v) continue;
+                        const double d = C::DistanceSqr(p, C::GetClosestPointOnSegment(p,u,v));
+                        if (d >= best) continue;
+                        best = d;
+                        angle = std::atan2(double(v.y-u.y), double(v.x-u.x));
+                        if (angle < 0) angle += PI;
+                        if (angle >= PI) angle -= PI;
+                    }
+                }
+                ++counted_directions[angle + 0.5 * PI];
+            }
+        }
+    }
+    if (counted_directions.empty()) return fallback;
+#include "BridgeAngle.inc"
 }
 
 // Classic solid preview. Generate parallel lines at alternating 45/135 degrees,
 // clip them as open paths and order each island across the sweep direction.
-// Travel, connections between lines and bridge direction are separate stages.
+// A bridge uses its own angle per island and fixed extrusion spacing.
 void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
-               coord_t nominal, int kind, OCCancel cancel) {
+               coord_t nominal, int kind, OCCancel cancel, const C::Paths64 &anchors = {}) {
     if (regions.empty()) return;
     C::PolyTree64 tree;
     C::Clipper64 split;
@@ -275,15 +323,17 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
     if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
         throw "Could not classify solid surfaces.";
     auto &layer = result.layers[index];
-    const double sign = index % 2 ? -1. : 1.;
-    const double k = std::sqrt(0.5);
-    const auto across = [=](C::Point64 p) { return k * (p.x - sign * p.y); };
-    const auto along = [=](C::Point64 p) { return k * (sign * p.x + p.y); };
-    const auto point = [=](double a, double b) {
-        return C::Point64(std::llround(k * (a + sign * b)), std::llround(k * (b - sign * a)));
-    };
+    const bool bridge = kind == 7;
+    size_t budget = 1000000;
     for_each_island(tree, [&](const C::Paths64 &island, double) {
         check_cancel(cancel);
+        const double angle = bridge ? bridge_angle(island, anchors, budget) : (index % 2 ? 3 : 1) * PI / 4;
+        const double dx = std::cos(angle), dy = std::sin(angle);
+        const auto across = [=](C::Point64 p) { return dy*p.x - dx*p.y; };
+        const auto along = [=](C::Point64 p) { return dx*p.x + dy*p.y; };
+        const auto point = [=](double a, double b) {
+            return C::Point64(std::llround(dy*a + dx*b), std::llround(dy*b - dx*a));
+        };
         double lo = across(island.front().front()), hi = lo;
         double start = along(island.front().front()), end = start;
         for (auto p : island.front()) {
@@ -294,8 +344,9 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
         }
         const coord_t width = coord_t(std::llround(hi - lo));
         if (width <= 0) return;
-        const coord_t gap = Fill::_adjust_solid_spacing(width, nominal);
-        const double first = width < gap ? (lo + hi) / 2 : lo + (gap + EPSILON * units) / 2;
+        const coord_t gap = bridge ? nominal : Fill::_adjust_solid_spacing(width, nominal);
+        const double first = bridge ? (lo + hi - (std::max<coord_t>(1, width/gap)-1)*gap) / 2 :
+                             width < gap ? (lo + hi) / 2 : lo + (gap + EPSILON * units) / 2;
         C::Paths64 lines;
         for (double a = first; a < hi; a += gap)
             lines.push_back({point(a, start - gap), point(a, end + gap)});
@@ -312,8 +363,13 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
             return std::make_pair(std::llround((across(line.front()) - first) / gap), along(line.front()));
         };
         std::sort(segments.begin(), segments.end(), [&](const auto &a, const auto &b) { return key(a) < key(b); });
-        for (const auto &line : segments)
-            if (line.size() >= 2) store_path(result, layer, line, kind);
+        bool reverse = false;
+        for (auto &line : segments) {
+            if (line.size() < 2) continue;
+            if (bridge && reverse) std::reverse(line.begin(), line.end());
+            store_path(result, layer, line, kind);
+            reverse = !reverse;
+        }
     });
 }
 
@@ -387,34 +443,31 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
     };
     std::deque<Surface> window;
     size_t first = 0;
+    auto single_wall = [&](size_t i) { return s.solid_shells && i > 0 && i+1 == result.layers.size(); };
     auto surface = [&](size_t j) -> const Surface & {
         while (first + window.size() <= j) {
             check_cancel(cancel);
             const size_t k = first + window.size();
             const float h = float(result.layers[k].info.print_z - (k ? result.layers[k-1].info.print_z : 0.));
             auto spacing = [h](float width) { return Flow::rounded_rectangle_extrusion_spacing(width, h) * units; };
-            const double wall = spacing(k ? float(s.inner_width) : float(s.first_width));
+            const double wall = spacing(k ? float(single_wall(k) ? s.outer_width : s.inner_width) : float(s.first_width));
             const double solid = spacing(k ? 0.42f : float(s.first_width));
             // PerimeterGenerator.cpp:2096-2114, A1 Standard.
             const double overlap = (k == 0 || k+1 == result.layers.size() ? 0.25 : 0.15) * (wall + solid) / 2;
-            window.push_back({offset(polygons(result, k, 2), overlap - wall / 2), wall, solid});
+            window.push_back({offset(polygons(result, k, single_wall(k) ? 1 : 2), overlap - wall / 2), wall, solid});
         }
         return window[j-first];
     };
-    for (size_t i = 0; i < result.layers.size(); ++i) {
+    const coord_t bridge_pitch = coord_t(Flow::bridge_extrusion_spacing(0.4f) * units);
+    struct Zones {
+        C::Paths64 floor, roof, solid, sparse, bridge, anchors, rim;
+    };
+    auto classify = [&](size_t i) {
         check_cancel(cancel);
-        if (i >= bottom) { window.pop_front(); ++first; }
-        auto &layer = result.layers[i];
+        Zones z;
         const auto &current = surface(i);
-        const coord_t solid_spacing = coord_t(current.solid_spacing);
+        if (current.area.empty()) return z;
         const double base_z = i == 0 ? 0. : result.layers[i-1].info.print_z;
-        const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
-        const auto walls = polygons(result, i, 2);
-        const auto interior = offset(walls, -margin * units);
-        if (interior.empty()) continue;
-
-        // Raw sections identify exposed roofs and floors. Common fill
-        // surfaces also account for the thickness of the neighboring walls.
         auto covered = current.area;
         auto common = current.area;
         // The build plate takes priority when top and bottom overlap.
@@ -433,48 +486,138 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
             middle = intersect(middle, polygons(result, i-j, 0));
             if (j < bottom && !common.empty()) common = intersect(common, surface(i-j).area);
         }
-        if (s.solid_shells) {
-            const auto roof = intersect(interior, covered);
-            add_solid(result, i, C::Difference(roof, middle, C::FillRule::NonZero), solid_spacing, 4, cancel);
-            add_solid(result, i, C::Difference(interior, roof, C::FillRule::NonZero), solid_spacing, 5, cancel);
+        z.floor = C::Difference(covered, middle, C::FillRule::NonZero);
+        z.roof = C::Difference(current.area, covered, C::FillRule::NonZero);
+        if (middle.empty()) return z;
+        z.solid = vertical_shell(middle, common, current.solid_spacing);
+        if (s.gyroid_percent) {
+            // LayerRegion.cpp:621. Test area before subtracting half
+            // the sparse spacing. Small islands merge with the shell.
+            C::PolyTree64 tree;
+            C::Clipper64 split;
+            split.AddSubject(middle);
+            split.AddClip(z.solid);
+            if (!split.Execute(C::ClipType::Difference, C::FillRule::NonZero, tree))
+                throw "Could not classify infill regions.";
+            for_each_island(tree, [&](const C::Paths64 &region, double area) {
+                if (area > min_area) z.sparse.insert(z.sparse.end(), region.begin(), region.end());
+            });
+            z.solid = C::Difference(middle, z.sparse, C::FillRule::NonZero);
         }
-        if (!middle.empty()) {
-            auto solid = vertical_shell(middle, common, current.solid_spacing);
-            C::Paths64 sparse;
-            if (s.gyroid_percent) {
-                // LayerRegion.cpp:621. Test area before subtracting half
-                // the sparse spacing. Small islands merge with the shell.
-                C::PolyTree64 tree;
-                C::Clipper64 split;
-                split.AddSubject(middle);
-                split.AddClip(solid);
-                if (!split.Execute(C::ClipType::Difference, C::FillRule::NonZero, tree))
-                    throw "Could not classify infill regions.";
-                for_each_island(tree, [&](const C::Paths64 &region, double area) {
-                    if (area > min_area) sparse.insert(sparse.end(), region.begin(), region.end());
-                });
-                solid = C::Difference(middle, sparse, C::FillRule::NonZero);
-                auto lines = offset(sparse, -0.5 * sparse_spacing * units);
-                if (!lines.empty()) add_gyroid(result, layer, lines, center, sparse_spacing, s.gyroid_percent, cancel);
+        return z;
+    };
+
+    // PrintObject::bridge_over_infill (3290-3347, 4210-4264). Look ahead
+    // one plane so the last sparse layer can support the bridge perimeter.
+    auto prepare_bridge = [&](size_t i, Zones &lower, Zones &upper) {
+        if (lower.sparse.empty() || (upper.roof.empty() && upper.solid.empty())) return;
+        const double pitch = surface(i+1).solid_spacing;
+        auto unsupported = intersect(offset(surface(i).area, -3*pitch), lower.sparse);
+        // Exclude the reach of substantial supported areas. In particular
+        // a bridge on a ledge must not trigger another one just above it.
+        auto support = C::Difference(surface(i).area, lower.sparse, C::FillRule::NonZero);
+        support = offset(offset(support, -pitch), 4*pitch);
+        unsupported = C::Difference(unsupported, support, C::FillRule::NonZero);
+        if (unsupported.empty()) return;
+        auto dense = C::Union(upper.roof, upper.solid, C::FillRule::NonZero);
+        auto candidates = intersect(dense, unsupported);
+        C::PolyTree64 tree;
+        C::Clipper64 split;
+        split.AddSubject(candidates);
+        if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
+            throw "Could not classify internal bridges.";
+        C::Paths64 large;
+        for_each_island(tree, [&](const C::Paths64 &region, double area) {
+            if (area > 9*pitch*pitch) large.insert(large.end(), region.begin(), region.end());
+        });
+        if (large.empty()) return;
+        upper.bridge = intersect(dense, offset(large, 4*pitch));
+        upper.roof = C::Difference(upper.roof, upper.bridge, C::FillRule::NonZero);
+        upper.solid = C::Difference(upper.solid, upper.bridge, C::FillRule::NonZero);
+
+        // Sample the lower pattern before adding the support rim, as in
+        // PrintObject.cpp:3536,4003. Exclude joins close to the perimeter.
+        const auto &base = surface(i);
+        auto anchor_area = offset(lower.sparse, -0.5 * sparse_spacing * units);
+        if (!anchor_area.empty()) {
+            auto anchors = gyroid_paths(result.layers[i], anchor_area, center, sparse_spacing, s.gyroid_percent, cancel);
+            C::Clipper64 clip;
+            clip.AddOpenSubject(anchors);
+            clip.AddClip(offset(surface(i+1).area, -bridge_pitch));
+            C::Paths64 closed;
+            if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, upper.anchors))
+                throw "Could not clip bridge anchors.";
+        }
+        auto rim = C::Difference(upper.bridge, offset(upper.bridge, -pitch), C::FillRule::NonZero);
+        rim = C::Difference(intersect(rim, lower.sparse), offset(base.area, -base.solid_spacing), C::FillRule::NonZero);
+        if (!rim.empty()) {
+            lower.sparse = C::Difference(lower.sparse, rim, C::FillRule::NonZero);
+            // The one-line rim may be open on a ledge. Follow the
+            // perimeter midway between the no-overlap edge and the rim.
+            const double overlap = 0.15 * (base.wall_spacing + base.solid_spacing) / 2;
+            auto loops = offset(base.area, -0.5 * (base.solid_spacing + overlap));
+            for (auto &loop : loops) loop.push_back(loop.front());
+            C::Clipper64 clip;
+            clip.AddOpenSubject(loops);
+            clip.AddClip(rim);
+            C::Paths64 closed;
+            if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, lower.rim))
+                throw "Could not clip bridge rim.";
+        }
+    };
+
+    Zones z = classify(0);
+    for (size_t i = 0; i < result.layers.size(); ++i) {
+        check_cancel(cancel);
+        Zones next;
+        if (i+1 < result.layers.size()) {
+            next = classify(i+1);
+            prepare_bridge(i, z, next);
+        }
+        auto &layer = result.layers[i];
+        const auto &current = surface(i);
+        const auto solid_spacing = coord_t(current.solid_spacing);
+        if (s.solid_shells) {
+            const bool single = single_wall(i);
+            const auto walls = polygons(result, i, single ? 1 : 2);
+            const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
+            auto interior = offset(walls, -margin * units);
+            add_solid(result, i, intersect(interior, z.floor), solid_spacing, 4, cancel);
+            // FillRectilinear.cpp:2834, 45% overlap after half-spacing inset.
+            auto roof = single ? offset(z.roof, -0.05 * current.solid_spacing) : intersect(interior, z.roof);
+            add_solid(result, i, roof, solid_spacing, 5, cancel);
+            if (!z.bridge.empty()) {
+                add_solid(result, i, offset(z.bridge, -0.5 * bridge_pitch), bridge_pitch, 7, cancel, z.anchors);
             }
-            if (s.solid_shells && !solid.empty()) {
-                C::PolyTree64 tree;
-                C::Clipper64 split;
-                split.AddSubject(solid);
-                split.AddClip(offset(walls, -current.wall_spacing / 2));
-                if (!split.Execute(C::ClipType::Intersection, C::FillRule::NonZero, tree))
-                    throw "Could not classify internal shells.";
-                C::Paths64 scan;
-                for_each_island(tree, [&](const C::Paths64 &region, double) {
-                    check_cancel(cancel);
-                    if (!solid_ring(result, i, region, current.solid_spacing))
-                        scan.insert(scan.end(), region.begin(), region.end());
-                });
-                if (!scan.empty())
-                    add_solid(result, i, offset(scan, -current.solid_spacing / 2), solid_spacing, 6, cancel);
-            }
+        }
+        if (!z.sparse.empty()) {
+            auto lines = offset(z.sparse, -0.5 * sparse_spacing * units);
+            if (!lines.empty())
+                for (const auto &line : gyroid_paths(layer, lines, center, sparse_spacing, s.gyroid_percent, cancel))
+                    if (!line.empty()) store_path(result, layer, line, 3);
+        }
+        if (s.solid_shells)
+            for (const auto &line : z.rim)
+                if (line.size() >= 2) store_path(result, layer, line, 6);
+        if (s.solid_shells && !z.solid.empty()) {
+            C::PolyTree64 tree;
+            C::Clipper64 split;
+            split.AddSubject(z.solid);
+            split.AddClip(offset(polygons(result, i, 2), -current.wall_spacing / 2));
+            if (!split.Execute(C::ClipType::Intersection, C::FillRule::NonZero, tree))
+                throw "Could not classify internal shells.";
+            C::Paths64 scan;
+            for_each_island(tree, [&](const C::Paths64 &region, double) {
+                check_cancel(cancel);
+                if (!solid_ring(result, i, region, current.solid_spacing))
+                    scan.insert(scan.end(), region.begin(), region.end());
+            });
+            if (!scan.empty())
+                add_solid(result, i, offset(scan, -current.solid_spacing / 2), solid_spacing, 6, cancel);
         }
         layer.info.path_count = int32_t(layer.paths.size());
+        z = std::move(next);
+        if (i+1 >= bottom) { window.pop_front(); ++first; }
     }
 }
 
@@ -526,7 +669,11 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
         }
         for (int k = a; k < b; ++k) {
             check_cancel(cancel);
-            build_layer(result, lines[k-a], flat, zs[k], layers[k*2+1], layers[k*2+1] - layers[k*2], s);
+            // Classic only_one_wall_top, PerimeterGenerator.cpp:1596.
+            // Restrict this to the A1 shell preview and the final plane.
+            auto layer_settings = s;
+            if (s.solid_shells && k > 0 && k+1 == int(zs.size())) layer_settings.walls = 1;
+            build_layer(result, lines[k-a], flat, zs[k], layers[k*2+1], layers[k*2+1] - layers[k*2], layer_settings);
         }
         a = b;
     }

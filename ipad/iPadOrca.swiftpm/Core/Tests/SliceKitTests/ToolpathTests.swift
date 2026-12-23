@@ -67,7 +67,8 @@ extension SlicingTests {
             let raw = layer.paths.filter { $0.kind == .gyroid }
             if raw.isEmpty { continue }
             let ordered = plan.paths.filter { $0.kind == .gyroid }
-            let anchor = try XCTUnwrap(plan.paths.last { $0.kind == .outerWall }?.points.first)
+            let previous = try XCTUnwrap(plan.paths.last { $0.kind != .gyroid })
+            let anchor = try XCTUnwrap(previous.kind.isClosed ? previous.points.first : previous.points.last)
             func distance(_ paths: [SlicePath]) -> Double {
                 var p = anchor, total = 0.0
                 for path in paths {

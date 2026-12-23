@@ -1,5 +1,6 @@
 """Offline geometry comparison with the OrcaSlicer 2.5.4 CLI. Never sends a job."""
 import argparse
+from collections import Counter
 import json
 import math
 from pathlib import Path
@@ -13,7 +14,7 @@ PRESETS = {'machine': 'Bambu Lab A1 0.4 nozzle', 'process': '0.20mm Standard @BB
            'filament': 'Bambu PLA Basic @BBL A1'}
 ROLES = {'Inner wall': 'inner', 'Outer wall': 'outer', 'Sparse infill': 'gyroid',
          'Bottom surface': 'dense', 'Top surface': 'dense', 'Internal solid infill': 'dense',
-         'Internal Bridge': 'dense'}
+         'Internal Bridge': 'bridge'}
 
 
 def preset(kind, name):
@@ -54,7 +55,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None, sample_z=10):
+def desktop(lines, sample=None, sample_z=10, bridges=None):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -90,6 +91,8 @@ def desktop(lines, sample=None, sample_z=10):
             length = math.dist(point, end)
             if length:
                 key = ROLES[role]
+                if key == 'bridge' and bridges is not None:
+                    bridges.setdefault(z, []).append((point, end))
                 if sample is not None and z == sample_z and key in sample:
                     sample[key].append((point, end))
                 layers[z][key] = layers[z].get(key, 0) + length
@@ -101,14 +104,32 @@ def mobile(report):
     layers = {}
     for layer in report:
         lengths = {}
-        for role in ('inner', 'outer', 'gyroid', 'bottom', 'top', 'solid'):
-            key = role if role in ('inner', 'outer', 'gyroid') else 'dense'
+        for role in ('inner', 'outer', 'gyroid', 'bottom', 'top', 'solid', 'bridge'):
+            key = role if role in ('inner', 'outer', 'gyroid', 'bridge') else 'dense'
             for path in layer[role]:
                 if role in ('inner', 'outer'):
                     path = path + path[:1]
                 lengths[key] = lengths.get(key, 0) + sum(map(math.dist, path, path[1:]))
         layers[round(layer['printZ'], 4)] = lengths
     return layers
+
+
+def bridge_angles(bridges, layers):
+    # Compare the dominant direction of long strokes, ignoring short joins.
+    def direction(segments):
+        votes = Counter(round(math.degrees(math.atan2(q[1]-p[1], q[0]-p[0])), 1) % 180
+                        for p, q in segments if math.dist(p, q) > 1)
+        if not votes:
+            raise ValueError('Missing long internal bridge strokes')
+        return votes.most_common(1)[0][0]
+
+    for layer in layers:
+        z = round(layer['printZ'], 4)
+        if z in bridges:
+            a = direction(bridges[z])
+            b = direction((p, q) for path in layer['bridge'] for p, q in zip(path, path[1:]))
+            delta = min(abs(a-b), 180-abs(a-b))
+            print(f'Bridge at Z {z:g} mm, degrees {a:.1f} / {b:.1f}, difference {delta:.1f}')
 
 
 def cube_sample(sample, layer):
@@ -157,15 +178,22 @@ def pyramid_sample(sample, layer):
 
 def compare(model, reference, preview):
     print(model, 'desktop / preview')
-    for role in ('any', 'inner', 'outer', 'gyroid', 'dense'):
+    for role in ('any', 'inner', 'outer', 'gyroid', 'dense', 'bridge'):
         def measure(layers):
-            return {z: sum(row.values()) if role == 'any' else row[role]
-                    for z, row in layers.items() if row and (role == 'any' or role in row)}
+            if role == 'any':
+                return {z: sum(row.values()) for z, row in layers.items() if row}
+            if role == 'dense':
+                # Internal bridges are a subset of dense paths.
+                return {z: row.get('dense', 0) + row.get('bridge', 0) for z, row in layers.items()
+                        if 'dense' in row or 'bridge' in row}
+            return {z: row[role] for z, row in layers.items() if role in row}
         a, b = measure(reference), measure(preview)
         print(f'{role:7} layers {len(a):3} / {len(b):3}   differing Z {len(a.keys() ^ b.keys()):3}'
               f'   XY mm {sum(a.values()):8.2f} / {sum(b.values()):8.2f}')
         if role == 'any' and (not a or a.keys() != b.keys()):
             raise ValueError('Nonempty layers disagree')
+        if role in ('bridge', 'inner') and a.keys() != b.keys():
+            raise ValueError(f'{model} {role} Z levels differ, expected {sorted(a.keys() ^ b.keys())} to match')
         if model == 'Pyramid.stl' and role in ('dense', 'gyroid') and a.keys() != b.keys():
             raise ValueError('Pyramid layer membership changed for ' + role)
         if role == 'gyroid':
@@ -207,7 +235,8 @@ def run(directory, orca, check):
                         'infill_anchor = 400%', 'infill_anchor_max = 20', 'infill_wall_overlap = 15%',
                         'ensure_vertical_shell_thickness = ensure_all', 'detect_narrow_internal_solid_infill = 1',
                         'minimum_sparse_infill_area = 15', 'top_bottom_infill_wall_overlap = 25%',
-                        'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
+                        'only_one_wall_top = 1', 'internal_bridge_density = 100%', 'internal_bridge_angle = 0',
+                        'thick_internal_bridges = 1', 'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
         report = out / 'preview.json'
@@ -216,7 +245,10 @@ def run(directory, orca, check):
         layers = json.loads(report.read_text())
         if model.stem == 'Pyramid':
             sample = {'inner': [], 'dense': [], 'gyroid': []}
-        compare(model.name, desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10), mobile(layers))
+        bridges = {}
+        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges)
+        compare(model.name, reference, mobile(layers))
+        bridge_angles(bridges, layers)
         if model.stem == 'Cube':
             cube_sample(sample, layers[49])
         elif model.stem == 'Pyramid':

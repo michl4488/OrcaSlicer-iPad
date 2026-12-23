@@ -28,7 +28,7 @@ public struct Printer: Sendable {
 }
 
 public enum PathKind: Int32, CaseIterable, Sendable {
-    case contour = 0, outerWall, innerWall, gyroid, bottomShell, topShell, solidInfill
+    case contour = 0, outerWall, innerWall, gyroid, bottomShell, topShell, solidInfill, internalBridge
     public var isClosed: Bool { self == .contour || self == .outerWall || self == .innerWall }
 }
 
