@@ -1,3 +1,7 @@
+// Keep the bridge checks active in CMake Release builds.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "OrcaCore.h"
 #include <cassert>
 #include <cmath>

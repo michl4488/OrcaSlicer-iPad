@@ -12,6 +12,13 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
 2. Compare the minimum clearance for a second classic wall against the pinned source. Test a rectangle that can fit one wall but would overfill with two.
+3. For sparse infill, restrict the first comparison to standard analytic Gyroid. See the [build and dependency notes](engine/README.md) before touching the full FillGyroid translation unit.
+
+## Standalone engine · 2026-12-23
+
+The separate CMake archive now builds two whole Orca modules, repository Clipper2 and the existing mobile geometry pass. The local Linux Release build passed both CTest cases, 15 Swift tests and the 100-layer analytical check. A freestanding C caller compiled to a Mach-O arm64 object for iOS 17. This validates the C layout only. The app still uses SwiftPM.
+
+[The previous device build](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51298835146/job/158468398109) could not acquire a hosted macOS runner. The iPhoneOS library build, app link and signed launch are pending.
 
 ## Small classic loops · 2026-12-23
 

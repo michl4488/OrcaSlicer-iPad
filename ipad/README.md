@@ -46,6 +46,10 @@ The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall 
 
 For small isolated features, the classic wall preview can reduce the outer line width. It tests each island separately, subtracting its holes. The A1 0.20 mm Standard test pyramid uses a reduced outer line on layers 97 and 98. Layers 99 and 100 have contours only. This is the classic generator's narrow-loop rule with **Detect thin wall** off. Medial-axis lines and variable-width Arachne paths remain unsupported.
 
+## Standalone engine build
+
+See the [C++ build and dependency notes](engine/README.md) for running the separate library tests and targeting a physical arm64 iPad from Xcode. This experiment requires the upstream sources in the fork. The app can still be opened from the self-contained iPad folder.
+
 ## Join the project
 
 Run these commands from the ipad directory with Swift 5.9+ and C++17.

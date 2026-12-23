@@ -1,7 +1,7 @@
 // AGPL v3. Local, single-threaded geometry pass. No printer commands.
 #include "OrcaCore.h"
 #include "Geometry.hpp"
-#include "clipper2/clipper.h"
+#include <clipper2/clipper.h>
 #include <numeric>
 
 struct StoredPath {
