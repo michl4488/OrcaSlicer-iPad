@@ -124,16 +124,28 @@ void build_walls(OCResult &result, const C::Paths64 &region, double area, bool f
     const float line_width = narrow
         ? float(SCALING_FACTOR * (width - 0.5 * SMALLER_EXT_INSET_OVERLAP_TOLERANCE * spacing))
         : outer;
-    double inset = narrow ? coord_t(line_width / SCALING_FACTOR) * SCALING_FACTOR / 2. : outer / 2.;
+    const double inset = narrow ? coord_t(line_width / SCALING_FACTOR) * SCALING_FACTOR / 2. : outer / 2.;
     // Classic walls, PerimeterGenerator.cpp:1513-1518,1675 at 70c9b161.
     // Point.hpp scaled<coord_t> truncates the float distance to integer units.
     const float inner_spacing = Flow::rounded_rectangle_extrusion_spacing(inner, h);
     const float first_gap = s.precise_outer_wall && s.inner_outer_sequence
         ? 0.5f * (outer + inner)
         : 0.5f * (outer_spacing + inner_spacing);
-    const auto scaled_gap = [](float mm) { return int32_t(mm / float(SCALING_FACTOR)); };
-    for (int wall = 0; wall < s.walls && !region.empty(); ++wall) {
-        auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
+    const coord_t outer_gap = coord_t(first_gap / float(SCALING_FACTOR));
+    const coord_t inner_gap = coord_t(inner_spacing / SCALING_FACTOR);
+    const coord_t min_spacing = coord_t(inner_gap * (1 - INSET_OVERLAP_TOLERANCE));
+    // PerimeterGenerator.cpp:1693. Erode the previous loop by an extra
+    // half-clearance, then grow it back. Collapsed regions stay empty.
+    // Round once on the Clipper2 grid to keep both offsets symmetric.
+    const double half_clearance = std::round(min_spacing / 2. - 1.);
+    auto paths = C::InflatePaths(region, -inset * units, C::JoinType::Miter, C::EndType::Polygon);
+    for (int wall = 0; wall < s.walls; ++wall) {
+        if (wall > 0) {
+            const coord_t gap = wall == 1 ? outer_gap : inner_gap;
+            auto core = C::InflatePaths(paths, -(gap + half_clearance), C::JoinType::Miter, C::EndType::Polygon);
+            if (core.empty()) break;
+            paths = C::InflatePaths(core, half_clearance, C::JoinType::Miter, C::EndType::Polygon);
+        }
         if (paths.empty()) break;
         store_paths(result, paths, wall ? 2 : 1);
         // Sum before narrowing coordinates for Swift. Include the closing
@@ -148,7 +160,6 @@ void build_walls(OCResult &result, const C::Paths64 &region, double area, bool f
             info.wall_volume_mm3 += wall_length * volume_per_mm;
         }
         if (narrow) break; // Smaller loops are excluded from the next inward offset.
-        inset += scaled_gap(wall == 0 ? first_gap : inner_spacing) / units;
     }
 }
 

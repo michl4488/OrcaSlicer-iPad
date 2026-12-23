@@ -11,8 +11,11 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare the minimum clearance for a second classic wall against the pinned source. Test a rectangle that can fit one wall but would overfill with two.
-3. Compare a mobile port of the standard Gyroid wave period with [the pinned oracle](validation/gyroid.json). Check both orientations and both wave parities before clipping to interior regions.
+2. Compare a mobile port of the standard Gyroid wave period with [the pinned oracle](validation/gyroid.json). Check both orientations and both wave parities before clipping to interior regions.
+
+## Classic inner walls · 2026-12-23
+
+The geometry pass now shrinks and re-expands the previous wall as in [PerimeterGenerator.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PerimeterGenerator.cpp#L1692-L1697). Half-clearance is rounded once to avoid a one-unit shift on the Clipper grid. At 0.20 mm Standard, the A1 second wall requires about 1.534 mm of section width with Precise wall enabled. Six boundary cases check first and later layers, both spacing modes, length and volume. All 16 release tests and the 100-layer analytical check passed locally.
 
 ## Gyroid reference · 2026-12-23
 

@@ -66,6 +66,32 @@ final class SlicingTests: XCTestCase {
         }
     }
 
+    func testSecondWallClearance() throws {
+        // At 0.2 mm, minimum inner spacing is 60% of 0.407079 mm.
+        // Classic first gap changes with Precise wall. The first layer
+        // instead has two 0.50 mm lines and a 0.457079 mm flow spacing.
+        for (index, precise, limit) in [(1, true, 1.534247), (1, false, 1.448405),
+                                       (0, true, 1.774247)] {
+            for delta in [-0.001, 0.001] {
+                let width = limit + delta
+                let mesh = try Mesh(cube(.zero, width: 1, height: 1).map { $0 * Vertex(width, 10, 1) })
+                let model = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset,
+                                            preciseWall: precise)
+                let layer = try XCTUnwrap(model.layer(at: index))
+                XCTAssertEqual(layer.paths.filter { $0.kind == .outerWall }.count, 1)
+                XCTAssertEqual(layer.paths.filter { $0.kind == .innerWall }.count, delta > 0 ? 1 : 0)
+                let outer = index == 0 ? 0.50 : 0.42
+                let gap = index == 0 ? 0.50 : (precise ? 0.435 : 0.392079)
+                let perimeter = 2 * (width + 10 - 2 * outer)
+                let inner = delta > 0 ? perimeter - 8 * gap : 0
+                XCTAssertEqual(layer.wallLengthMM, perimeter + inner, accuracy: 1e-5)
+                let bead = { (w: Double) in (w - 0.2) * 0.2 + Double.pi * 0.01 }
+                let volume = perimeter * bead(outer) + inner * bead(index == 0 ? 0.50 : 0.45)
+                XCTAssertEqual(layer.wallVolumeMM3, volume, accuracy: 1e-5)
+            }
+        }
+    }
+
     func testClassicNarrowLoopThresholds() throws {
         // A1, second layer. Normal outer width 0.42 mm, scaled spacing
         // 0.377079 mm. PerimeterGenerator.cpp:1552-1557,1640-1659 uses

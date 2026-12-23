@@ -18,7 +18,10 @@ for i,l in enumerate(layers):
         outer -= 0.11 * bead(outer) / 0.2
     outside = max(0, 4 * (side - outer))
     # Precise wall with Inner/Outer uses half the sum of the two widths.
-    inside = max(0, outside - 4 * (outer + inner))
+    inside = outside - 4 * (outer + inner)
+    if inside / 4 <= 0.6 * bead(inner) / 0.2:
+        inside = 0
+    assert len(l['inner']) == int(inside > 0)
     assert abs(l['wallLengthMM'] - (outside + inside)) < 0.0001
     assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
     for polygon in l['contours'] + l['inner'] + l['outer']:
