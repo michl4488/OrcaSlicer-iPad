@@ -44,6 +44,8 @@ The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall 
 
 **Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. It does not schedule extrusion moves.
 
+For small isolated features, the classic wall preview can reduce the outer line width. It tests each island separately, subtracting its holes. The A1 0.20 mm Standard test pyramid uses a reduced outer line on layers 97 and 98. Layers 99 and 100 have contours only. This is the classic generator's narrow-loop rule with **Detect thin wall** off. Medial-axis lines and variable-width Arachne paths remain unsupported.
+
 ## Join the project
 
 Run these commands from the ipad directory with Swift 5.9+ and C++17.

@@ -174,6 +174,13 @@ std::vector<coordf_t> generate_object_layers(
     return out;
 }
 
+#line 46 "OrcaSlicer/src/libslic3r/PerimeterGenerator.cpp"
+static const double narrow_loop_length_threshold = 10;
+//BBS: when the width of expolygon is smaller than
+//ext_perimeter_width + ext_perimeter_spacing  * (1 - SMALLER_EXT_INSET_OVERLAP_TOLERANCE),
+//we think it's small detail area and will generate smaller line width for it
+static constexpr double SMALLER_EXT_INSET_OVERLAP_TOLERANCE = 0.22;
+
 #line 208 "OrcaSlicer/src/libslic3r/Flow.cpp"
 float Flow::rounded_rectangle_extrusion_spacing(float width, float height)
 {

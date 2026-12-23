@@ -102,6 +102,56 @@ void store_paths(OCResult &result, const C::Paths64 &paths, int kind) {
     }
 }
 
+void build_walls(OCResult &result, const C::Paths64 &region, double area, bool first, float h, OCSettings s) {
+    // Approximate constant-width wall centre lines for preview, not the
+    // desktop PerimeterGenerator (no gap fill, ordering, seams or extrusion).
+    const float outer = float(first ? s.first_width : s.outer_width);
+    const float inner = float(first ? s.first_width : s.inner_width);
+    // Classic generator with detect_thin_wall off, PerimeterGenerator.cpp
+    // 1552-1557 and 1640-1659. The upstream area test is per island, including
+    // its holes. Avoid the two extra offsets on islands above the area limit.
+    const float outer_spacing = Flow::rounded_rectangle_extrusion_spacing(outer, h);
+    const coord_t width = coord_t(outer / SCALING_FACTOR);
+    const coord_t spacing = coord_t(outer_spacing / SCALING_FACTOR);
+    const coord_t clearance = coord_t(spacing * (1 - SMALLER_EXT_INSET_OVERLAP_TOLERANCE));
+    const double threshold = double(width + clearance);
+    bool narrow = false;
+    if (area < threshold * (narrow_loop_length_threshold / SCALING_FACTOR)) {
+        auto core = C::InflatePaths(region, -threshold / 2., C::JoinType::Miter, C::EndType::Polygon);
+        narrow = core.empty() || C::InflatePaths(core, clearance / 2., C::JoinType::Miter,
+                                                 C::EndType::Polygon).empty();
+    }
+    const float line_width = narrow
+        ? float(SCALING_FACTOR * (width - 0.5 * SMALLER_EXT_INSET_OVERLAP_TOLERANCE * spacing))
+        : outer;
+    double inset = narrow ? coord_t(line_width / SCALING_FACTOR) * SCALING_FACTOR / 2. : outer / 2.;
+    // Classic walls, PerimeterGenerator.cpp:1513-1518,1675 at 70c9b161.
+    // Point.hpp scaled<coord_t> truncates the float distance to integer units.
+    const float inner_spacing = Flow::rounded_rectangle_extrusion_spacing(inner, h);
+    const float first_gap = s.precise_outer_wall && s.inner_outer_sequence
+        ? 0.5f * (outer + inner)
+        : 0.5f * (outer_spacing + inner_spacing);
+    const auto scaled_gap = [](float mm) { return int32_t(mm / float(SCALING_FACTOR)); };
+    for (int wall = 0; wall < s.walls && !region.empty(); ++wall) {
+        auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
+        if (paths.empty()) break;
+        store_paths(result, paths, wall ? 2 : 1);
+        // Sum before narrowing coordinates for Swift. Include the closing
+        // segment of each wall, including the walls around holes.
+        const Flow flow{wall ? inner : line_width, h};
+        const double volume_per_mm = flow.mm3_per_mm();
+        auto &info = result.layers.back().info;
+        for (const auto &path : paths) {
+            if (path.size() < 3) continue;
+            const double wall_length = C::Length(path, true) / units;
+            info.wall_length_mm += wall_length;
+            info.wall_volume_mm3 += wall_length * volume_per_mm;
+        }
+        if (narrow) break; // Smaller loops are excluded from the next inward offset.
+        inset += scaled_gap(wall == 0 ? first_gap : inner_spacing) / units;
+    }
+}
+
 void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges &flat,
                  double slice_z, double print_z, double layer_height, OCSettings s) {
     Polygons loops;
@@ -117,42 +167,28 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     }
     C::Clipper64 clip;
     clip.AddSubject(raw);
-    C::Paths64 region;
-    if (!clip.Execute(C::ClipType::Union, C::FillRule::NonZero, region))
+    C::PolyTree64 tree;
+    if (!clip.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
         throw "The polygon union failed.";
     const bool first = result.layers.empty();
-    result.layers.push_back({{slice_z, print_z, C::Area(region) / (units*units), 0, 0., 0.}, {}});
-    store_paths(result, region, 0);
+    result.layers.push_back({{slice_z, print_z, 0., 0, 0., 0.}, {}});
 
-    // Approximate constant-width wall centre lines for preview, not the
-    // desktop PerimeterGenerator (no gap fill, ordering, seams or extrusion).
-    const float h = float(layer_height);
-    const float outer = float(first ? s.first_width : s.outer_width);
-    const float inner = float(first ? s.first_width : s.inner_width);
-    double inset = outer / 2.;
-    // Classic walls, PerimeterGenerator.cpp:1513-1518,1675 at 70c9b161.
-    // Point.hpp scaled<coord_t> truncates the float distance to integer units.
-    const float inner_spacing = Flow::rounded_rectangle_extrusion_spacing(inner, h);
-    const float first_gap = s.precise_outer_wall && s.inner_outer_sequence
-        ? 0.5f * (outer + inner)
-        : 0.5f * (Flow::rounded_rectangle_extrusion_spacing(outer, h) + inner_spacing);
-    const auto scaled_gap = [](float mm) { return int32_t(mm / float(SCALING_FACTOR)); };
-    for (int wall = 0; wall < s.walls && !region.empty(); ++wall) {
-        auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
-        if (paths.empty()) break;
-        store_paths(result, paths, wall ? 2 : 1);
-        // Sum before narrowing coordinates for Swift. Include the closing
-        // segment of each wall, including the walls around holes.
-        const Flow flow{wall ? inner : outer, h};
-        const double volume_per_mm = flow.mm3_per_mm();
-        auto &info = result.layers.back().info;
-        for (const auto &path : paths) {
-            if (path.size() < 3) continue;
-            const double wall_length = C::Length(path, true) / units;
-            info.wall_length_mm += wall_length;
-            info.wall_volume_mm3 += wall_length * volume_per_mm;
+    // Direct children of an island are holes. Islands inside those holes
+    // must be tested separately, even on a layer with a large main part.
+    std::vector<const C::PolyPath64 *> islands;
+    for (const auto &node : tree) islands.push_back(node.get());
+    for (size_t i = 0; i < islands.size(); ++i) {
+        const auto &node = *islands[i];
+        C::Paths64 region;
+        region.push_back(node.Polygon());
+        for (const auto &hole : node) {
+            region.push_back(hole->Polygon());
+            for (const auto &child : *hole) islands.push_back(child.get());
         }
-        inset += scaled_gap(wall == 0 ? first_gap : inner_spacing) / units;
+        const double area = C::Area(region);
+        result.layers.back().info.area += area / (units * units);
+        store_paths(result, region, 0);
+        build_walls(result, region, area, first, float(layer_height), s);
     }
     auto &layer = result.layers.back();
     layer.info.path_count = int32_t(layer.paths.size());

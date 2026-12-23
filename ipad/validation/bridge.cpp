@@ -19,6 +19,10 @@ int main() {
     assert(r && !why && oc_count(r)==100);
     assert(std::abs(oc_layer(r,49).area - 102.01) < .0001);
     assert(oc_path(r,0,0).count==4);
+    // A reduced outer wall fits on the 0.50 mm square, but not the 0.30 mm tip.
+    assert(oc_path(r,97,1).kind == 1 && oc_layer(r,97).path_count == 2);
+    assert(std::abs(oc_layer(r,97).wall_length_mm - 0.48592) < .00001);
+    assert(oc_layer(r,98).wall_length_mm == 0);
     assert(!oc_path(r,0,-1).points && !oc_path(r,-1,0).points);
     assert(!oc_path(r,99,1).points && !oc_path(r,100,0).points);
     oc_destroy(r);

@@ -11,7 +11,15 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare the minimum feature width for a single classic wall with the pinned desktop source. Test a thin rectangular section around the cutoff.
+2. Compare the minimum clearance for a second classic wall against the pinned source. Test a rectangle that can fit one wall but would overfill with two.
+
+## Small classic loops · 2026-12-23
+
+The preview applies the [classic smaller-width rule](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PerimeterGenerator.cpp#L1640-L1659) per island, including holes. The profile generator checks that all bundled presets select the classic generator with thin-wall detection disabled. At 0.20 mm layer height, an A1 0.42 mm outer line can shrink to about 0.37852 mm for small features. This is a geometry preview. A desktop export comparison remains open.
+
+All 15 local release tests passed, including width and area cutoffs and an island nested in a hole. All 100 binary STL layers passed the analytical checks. The C bridge passed AddressSanitizer and UndefinedBehaviorSanitizer checks. On layer 98 the 0.50 mm square has a single wall measuring 0.48592 mm around its centerline.
+
+[Independent Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51298306752/job/158466636917) passed at 431f8ea5. The separate Xcode job now targets arm64 iPad hardware from an Intel macOS host. A successful Xcode build and signed launch are still required.
 
 ## Classic wall spacing · 2026-12-23
 

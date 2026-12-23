@@ -66,6 +66,49 @@ final class SlicingTests: XCTestCase {
         }
     }
 
+    func testClassicNarrowLoopThresholds() throws {
+        // A1, second layer. Normal outer width 0.42 mm, scaled spacing
+        // 0.377079 mm. PerimeterGenerator.cpp:1552-1557,1640-1659 uses
+        // a 0.71412 mm collapse threshold and an area limit of 7.1412 mm².
+        func rectangle(_ width: Double, _ length: Double) throws -> Layer {
+            let triangles = cube(.zero, width: 1, height: 1).map { $0 * Vertex(width, length, 1) }
+            return try XCTUnwrap(slice(triangles).layer(at: 1))
+        }
+        let reduced = 0.419999 - 0.11 * 0.377079
+        for (width, length, line) in [(0.379, 4.0, reduced), (0.714, 4, reduced),
+                                      (0.715, 4, 0.42), (0.40, 17.8, reduced),
+                                      (0.50, 15, 0.42)] {
+            let layer = try rectangle(width, length)
+            XCTAssertEqual(layer.paths.map(\.kind), [.contour, .outerWall])
+            let wall = try XCTUnwrap(layer.paths.last)
+            XCTAssertEqual(try XCTUnwrap(wall.points.map(\.x).min()), line / 2, accuracy: 2e-6)
+            let perimeter = 2 * (width + length - 2 * line)
+            XCTAssertEqual(layer.wallLengthMM, perimeter, accuracy: 1e-5)
+            let bead = 0.2 * (line - 0.2) + Double.pi * 0.01
+            XCTAssertEqual(layer.wallVolumeMM3, perimeter * bead, accuracy: 2e-6)
+        }
+        for layer in [try rectangle(0.378, 4), try rectangle(0.40, 17.9)] {
+            XCTAssertEqual(layer.paths.map(\.kind), [.contour])
+            XCTAssertEqual(layer.wallLengthMM, 0)
+            XCTAssertEqual(layer.wallVolumeMM3, 0)
+        }
+    }
+
+    func testNarrowIslandInsideHole() throws {
+        let shell = cube(.zero, height: 2) + cube(Vertex(5,5,0), width: 10, height: 2).reversed()
+        let island = cube(Vertex(9,9,0), width: 0.4, height: 2)
+        let model = try slice(shell + island)
+        // The small square fits a reduced 0.42 mm line, but even a reduced
+        // 0.50 mm first-layer line is too wide.
+        let first = try XCTUnwrap(model.layer(at: 0))
+        let second = try XCTUnwrap(model.layer(at: 1))
+        XCTAssertEqual(first.paths.filter { $0.kind == .outerWall }.count, 2)
+        XCTAssertEqual(second.paths.filter { $0.kind == .outerWall }.count, 3)
+        XCTAssertEqual(second.paths.filter { $0.kind == .innerWall }.count, 2)
+        XCTAssertEqual(second.area, 300.16, accuracy: 1e-5)
+        XCTAssertEqual(second.wallLengthMM, 240 + 4 * (0.40 - 0.378520), accuracy: 1e-5)
+    }
+
     func testClosedWallLengthAndFlow() throws {
         let job = try slice(cube(.zero))
         // Analytical oracle: a rectangle with two semicircular end caps.

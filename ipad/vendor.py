@@ -19,6 +19,7 @@ with (cpp / 'Orca.inc').open('w') as stream:
     for name, spans in {
         'libslic3r.h': [(312,323)],
         'Slicing.cpp': [(725,819), (912,972)],
+        'PerimeterGenerator.cpp': [(46,50)],
         'Flow.cpp': [(208,214), (226,238)],
         'TriangleMeshSlicer.cpp': [(71,412), (567,600), (1163,1292)],
     }.items():
@@ -50,6 +51,7 @@ with (target/'SliceKit/Presets.swift').open('w') as stream:
         for p in presets:
             # PrintConfig.cpp:2428,3739,11116. The pinned A1 presets all use
             # the same defaults, including the legacy wall_infill_order alias.
+            assert p['wall_generator'] == 'classic' and p['detect_thin_wall'] == '0'
             assert p.get('precise_outer_wall', '1') == '1'
             assert p.get('wall_sequence', 'inner wall/outer wall') == 'inner wall/outer wall'
             assert p.get('wall_infill_order', 'inner wall/outer wall/infill') == 'inner wall/outer wall/infill'

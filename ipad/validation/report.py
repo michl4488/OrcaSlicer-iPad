@@ -12,6 +12,10 @@ for i,l in enumerate(layers):
     outer, inner = (0.50, 0.50) if i == 0 else (0.42, 0.45)
     def bead(width):
         return 0.2 * (width - 0.2) + math.pi * 0.1**2
+    # For a square the classic two-step offset collapses at this side length.
+    clearance = 0.78 * bead(outer) / 0.2
+    if side <= outer + clearance and side**2 < (outer + clearance) * 10:
+        outer -= 0.11 * bead(outer) / 0.2
     outside = max(0, 4 * (side - outer))
     # Precise wall with Inner/Outer uses half the sum of the two widths.
     inside = max(0, outside - 4 * (outer + inner))
