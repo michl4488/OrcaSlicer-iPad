@@ -470,6 +470,7 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
         const double base_z = i == 0 ? 0. : result.layers[i-1].info.print_z;
         auto covered = current.area;
         auto common = current.area;
+        size_t above_roof = result.layers.size();
         // The build plate takes priority when top and bottom overlap.
         for (size_t j = i + 1; i > 0 && !covered.empty(); ++j) {
             if (j >= result.layers.size()) {
@@ -477,8 +478,10 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
                 break;
             }
             covered = intersect(covered, polygons(result, j, 0));
-            if (j-i >= top && result.layers[j-1].info.print_z - base_z >= 1.0 - EPSILON)
+            if (j-i >= top && result.layers[j-1].info.print_z - base_z >= 1.0 - EPSILON) {
+                above_roof = j;
                 break;
+            }
             if (!common.empty()) common = intersect(common, surface(j).area);
         }
         auto middle = i < bottom ? C::Paths64{} : covered;
@@ -489,6 +492,14 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
         z.floor = C::Difference(covered, middle, C::FillRule::NonZero);
         z.roof = C::Difference(current.area, covered, C::FillRule::NonZero);
         if (middle.empty()) return z;
+        // The contour above a ledge bounds its exposed roof, but the
+        // continuing walls also need solid support. Project their footprint
+        // only next to the ledge, before choosing Gyroid and bridge anchors.
+        if (!z.roof.empty() && above_roof < result.layers.size()) {
+            auto walls = C::Difference(middle, surface(above_roof).area, C::FillRule::NonZero);
+            auto nearby = offset(z.roof, (s.outer_width + s.inner_width) * units);
+            common = C::Difference(common, intersect(walls, nearby), C::FillRule::NonZero);
+        }
         z.solid = vertical_shell(middle, common, current.solid_spacing);
         if (s.gyroid_percent) {
             // LayerRegion.cpp:621. Test area before subtracting half

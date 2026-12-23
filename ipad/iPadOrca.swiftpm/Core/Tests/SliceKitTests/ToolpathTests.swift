@@ -48,6 +48,57 @@ extension SlicingTests {
         XCTAssertEqual(Toolpath.chain(many, from: start).map(\.points), many.map(\.points))
     }
 
+    private func assertMaterialPathsPreserved(_ layer: Layer, _ plan: Toolpath) throws {
+        var remaining = layer.paths.filter { $0.kind != .contour }
+        for path in plan.paths {
+            let match = remaining.firstIndex { candidate in
+                candidate.kind == path.kind && (candidate.points == path.points ||
+                    ((path.kind == .gyroid || path.kind == .bottomShell) &&
+                     candidate.points.elementsEqual(path.points.reversed())))
+            }
+            remaining.remove(at: try XCTUnwrap(match))
+        }
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testBridgeAndGyroidOnSeparateIslandsWithThroughHole() throws {
+        let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
+        let model = try shells(cube(.zero, height: 4) + Array(hole) + cube(Vertex(25,0,0), height: 6))
+        let layer = try XCTUnwrap(model.layer(at: 15))
+        let plan = try XCTUnwrap(layer.toolpath)
+        try assertMaterialPathsPreserved(layer, plan)
+        XCTAssertTrue(plan.paths.contains { $0.kind == .internalBridge })
+        XCTAssertTrue(plan.paths.contains { $0.kind == .gyroid })
+
+        // All material stays on one island per path. Bridge passes must
+        // split at the hole even when their endpoints lie outside it.
+        for path in plan.paths {
+            XCTAssertTrue(path.points.allSatisfy { $0.x <= 20 } || path.points.allSatisfy { $0.x >= 25 })
+            if path.kind != .internalBridge { continue }
+            XCTAssertEqual(path.points.count, 2)
+            let p = try XCTUnwrap(path.points.first)
+            let q = try XCTUnwrap(path.points.last)
+            let dx = q.x - p.x, dy = q.y - p.y
+            let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
+            XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), 4.014)
+        }
+
+        // Every discontinuity, including the jump between islands, must
+        // be represented exactly once and only as a travel move.
+        var moves = plan.travels.makeIterator()
+        for (a, b) in zip(plan.paths, plan.paths.dropFirst()) {
+            let exit = try XCTUnwrap(a.kind.isClosed ? a.points.first : a.points.last)
+            let entry = try XCTUnwrap(b.points.first)
+            if exit != entry {
+                let move = try XCTUnwrap(moves.next())
+                XCTAssertEqual(move.start, exit)
+                XCTAssertEqual(move.end, entry)
+            }
+        }
+        XCTAssertNil(moves.next())
+        XCTAssertTrue(plan.travels.contains { ($0.start.x < 22) != ($0.end.x < 22) })
+    }
+
     func testTravelPreservesOpenPathsAndHoles() throws {
         let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
         let model = try shells(cube(.zero, height: 4) + hole)
@@ -55,15 +106,7 @@ extension SlicingTests {
         for i in 0..<model.count {
             let layer = try XCTUnwrap(model.layer(at: i))
             let plan = try XCTUnwrap(layer.toolpath)
-            var remaining = layer.paths.filter { $0.kind != .contour }
-            for path in plan.paths {
-                let match = remaining.firstIndex { candidate in
-                    candidate.kind == path.kind && (candidate.points == path.points ||
-                        (!path.kind.isClosed && candidate.points.elementsEqual(path.points.reversed())))
-                }
-                remaining.remove(at: try XCTUnwrap(match))
-            }
-            XCTAssertTrue(remaining.isEmpty)
+            try assertMaterialPathsPreserved(layer, plan)
             let raw = layer.paths.filter { $0.kind == .gyroid }
             if raw.isEmpty { continue }
             let ordered = plan.paths.filter { $0.kind == .gyroid }

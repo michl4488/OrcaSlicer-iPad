@@ -11,8 +11,16 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare anchor sampling and bridge expansion at the lower step (layer 46, Z = 9.2 mm). Validate the angle and footprint before extending the single-wall rule to partial ledges.
+2. Compare the support rim and bridge endpoints on step layers 45–47 before extending the single-wall rule to partial ledges. Keep the five bridge directions within the fixture tolerance.
 3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Keep travel separate from extrusion and add island-aware ordering before printer output.
+
+## Stepped roofs and travel checks · 0.0.3
+
+The [lower step comparison](validation/DESKTOP.md#internal-bridges) now measures 54.4° against 53.1° in OrcaSlicer 2.5.4. Projecting the continuing wall next to the ledge reduced the error from 72.1° to 1.3°. The other four directions still agree to 0.1° and all 398 nonempty layer heights match. Bridge endpoints and support rims still differ. The new 2° comparison rejects the previous step output.
+
+Local Release checks passed for 31 Swift tests, 154 Gyroid reference points, 200 analytical sections, both CTest cases, the arm64 iOS C interface compile and C++ sanitizers. A two-island test with a through-hole verifies path preservation and one travel move per gap.
+
+In [run 51415027950](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51415027950), Linux passed. GitHub could not assign a hosted Mac to the unsigned job. No build steps ran. The next Mac check is `sh ipad/check-mac.sh` with full Xcode, followed by `sh ipad/engine/check.sh ipad "$(mktemp -d)"`. A signed iPad launch remains unverified.
 
 ## Internal bridges and the final wall · 0.0.3
 

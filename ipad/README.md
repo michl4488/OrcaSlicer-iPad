@@ -52,7 +52,7 @@ Select **0.20mm Standard @BBL A1** with the 0.4 mm nozzle. **Strength → Top/bo
 
 The preview uses Orca's original solid spacing adjustment and rounded rectangle flow. Its own clipping pass orders open lines across each island, alternating 45° and 135°. The A1 profile specifies Monotonic below and Monotonic line above. Both are shown as separate segments. The single-wall rule applies only on the last plane of a multi-layer model. Partial ledges, full region chaining and gap fill remain open.
 
-With Gyroid enabled, the preview identifies dense areas above sparse fill, adds a support rim where possible and draws bridge passes at 0.45 mm spacing. It estimates the direction from the underlying Gyroid using Orca's angle vote. The [desktop comparison](validation/DESKTOP.md#internal-bridges) shows a large direction error on a partial ledge. Bridge lines are clipped individually and do not yet reproduce desktop anchoring. The 1 mm minimum roof thickness can add layers when Precise Z shortens the last layers. SliceKit callers opt in with `solidShells: true`.
+With Gyroid enabled, the preview identifies dense areas above sparse fill, adds a support rim where possible and draws bridge passes at 0.45 mm spacing. It estimates the direction from the underlying Gyroid using Orca's angle vote. The [desktop comparison](validation/DESKTOP.md#internal-bridges) measures a 1.3° direction difference on the lower step. Bridge lines are clipped individually and do not yet reproduce desktop anchoring. The 1 mm minimum roof thickness can add layers when Precise Z shortens the last layers. SliceKit callers opt in with `solidShells: true`.
 
 ## Sloped walls
 

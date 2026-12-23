@@ -156,6 +156,36 @@ final class SlicingTests: XCTestCase {
         XCTAssertEqual(angle < 0 ? angle + 180 : angle, 124.1, accuracy: 1.0)
     }
 
+    func testStepBridgeProjectsContinuingWall() throws {
+        // Extrude the L-shaped profile used by desktop_compare.py along Y.
+        let front = [Vertex(0,0,0), Vertex(20,0,0), Vertex(20,0,10),
+                     Vertex(10,0,10), Vertex(10,0,20), Vertex(0,0,20)]
+        let back = front.map { $0 + Vertex(0,20,0) }
+        let faces = [0,1,3, 1,2,3, 0,3,5, 3,4,5]
+        var vertices = faces.map { front[$0] } + faces.reversed().map { back[$0] }
+        for i in front.indices {
+            let j = (i + 1) % front.count
+            vertices += [front[i], back[i], back[j], front[i], back[j], front[j]]
+        }
+        let model = try shells(vertices)
+        let layer = try XCTUnwrap(model.layer(at: 45))
+        let rows = layer.paths.filter { $0.kind == .internalBridge }
+        let waves = layer.paths.filter { $0.kind == .gyroid }
+        let leftEdge = try XCTUnwrap(rows.flatMap(\.points).map(\.x).min())
+        let rightEdge = try XCTUnwrap(waves.flatMap(\.points).map(\.x).max())
+        XCTAssertLessThan(leftEdge, 10)
+        XCTAssertLessThan(rightEdge, leftEdge)
+        // OrcaSlicer 2.5.4, A1 Standard, 15% Gyroid, Z = 9.2 mm.
+        let row = try XCTUnwrap(rows.first)
+        let a = try XCTUnwrap(row.points.first)
+        let b = try XCTUnwrap(row.points.last)
+        let angle = atan2(b.y - a.y, b.x - a.x) * 180 / CGFloat.pi
+        XCTAssertEqual(angle < 0 ? angle + 180 : angle, 53.1, accuracy: 2)
+        for i in [44, 46] {
+            XCTAssertFalse(try XCTUnwrap(model.layer(at: i)).paths.contains { $0.kind == .internalBridge })
+        }
+    }
+
     func testInternalBridgeStaysOnTheLowerIsland() throws {
         let model = try shells(cube(.zero, height: 4) + cube(Vertex(25,0,0), height: 6))
         let layer = try XCTUnwrap(model.layer(at: 15))

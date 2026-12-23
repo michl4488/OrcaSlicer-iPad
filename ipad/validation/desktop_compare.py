@@ -130,6 +130,8 @@ def bridge_angles(bridges, layers):
             b = direction((p, q) for path in layer['bridge'] for p, q in zip(path, path[1:]))
             delta = min(abs(a-b), 180-abs(a-b))
             print(f'Bridge at Z {z:g} mm, degrees {a:.1f} / {b:.1f}, difference {delta:.1f}')
+            if delta > 2.0:
+                raise ValueError(f'Bridge direction differs by more than 2 degrees at Z {z:g}')
 
 
 def cube_sample(sample, layer):

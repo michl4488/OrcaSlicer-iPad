@@ -17,24 +17,24 @@ Each pair lists desktop first and mobile second. Lengths are summed XY millimete
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Cube | 100 / 100 | 7827.08 / 7831.68 | 92 / 92 | 13023.37 / 13023.08 | 9 / 9 |
 | Pyramid | 98 / 98 | 3829.26 / 3833.77 | 65 / 65 | 3598.59 / 3593.70 | 88 / 88 |
-| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9550.34 | 15 / 15 |
+| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9546.08 | 15 / 15 |
 | Hollow | 100 / 100 | 10658.40 / 10666.67 | 92 / 92 | 11606.23 / 11611.62 | 9 / 9 |
 
 The script checks the Z sets for nonempty layers, inner walls and internal bridges on all models. For the cube it also checks Gyroid layer membership, total length within 1% and the layer 50 sample within 0.002 mm. These thresholds guard this fixture only. Other differences are reported for investigation. The last two mobile pyramid sections contain contours only. Both cube outputs have a single wall on layer 100 and an internal bridge on layer 96.
 
 ## Internal bridges
 
-For each bridge height the script reports the most frequent direction of segments longer than 1 mm, rounded to 0.1° and measured modulo 180°. Short connectors are excluded from this direction sample. The direction comparison is diagnostic.
+For each bridge height the script reports the most frequent direction of segments longer than 1 mm, rounded to 0.1° and measured modulo 180°. Short connectors are excluded from this direction sample. The comparison fails when the angular difference exceeds 2° on any of these five bridges. This regression threshold applies to these fixtures only.
 
 | Model | Layer | Z (mm) | Desktop | Preview |
 | --- | ---: | ---: | ---: | ---: |
 | Cube | 96 | 19.2 | 124.1° | 124.1° |
 | Pyramid | 69 | 13.8 | 90.0° | 90.0° |
-| Step | 46 | 9.2 | 53.1° | 125.2° |
+| Step | 46 | 9.2 | 53.1° | 54.4° |
 | Step | 96 | 19.2 | 123.4° | 123.4° |
 | Hollow | 96 | 19.2 | 126.1° | 126.1° |
 
-The preview reuses the [angle vote](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L3666-L3704) and bridge flow spacing. The mobile pass clips independent strokes and uses a bounded search for nearby Gyroid segments. It falls back to the shorter axis of the bounding box when support samples are unavailable or the search budget runs out. At the lower ledge the desktop bridge reaches farther into the adjacent sparse area. The mobile angle differs by 72.1°. The cube also has shorter bridge paths (717.62 mm versus 753.93 mm on desktop). Matching directions do not establish matching endpoints or anchoring.
+The preview reuses the [angle vote](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L3666-L3704) and bridge flow spacing. The mobile pass clips independent strokes and uses a bounded search for nearby Gyroid segments. It falls back to the shorter axis of the bounding box when support samples are unavailable or the search budget runs out. At the lower ledge the preview now projects the continuing wall footprint onto the adjacent roof before classifying sparse fill. This changes which Gyroid segments vote on the direction. At Z = 9.2 mm the angular difference fell from 72.1° at a0e2973a to 1.3°. The desktop bridge still reaches farther into the sparse area. The total bridge path length across both step bridges is 702.77 mm in the preview and 808.66 mm on desktop. The cube also has shorter bridge paths (717.62 mm versus 753.93 mm on desktop). Matching directions do not establish matching endpoints or anchoring.
 
 ## Gyroid registration and connections
 
@@ -56,7 +56,7 @@ To avoid masking differences between layers, sum the absolute Gyroid length diff
 | --- | ---: | ---: | ---: |
 | Cube | <0.01% | 0.01 mm | 4.6 |
 | Pyramid | 0.18% | 2.31 mm | 4.4 |
-| Step | 0.17% | 13.91 mm | 9.2 |
+| Step | 0.12% | 9.66 mm | 9.2 |
 | Hollow | 0.05% | 1.90 mm | 4.4 |
 
 ## Pyramid shell
