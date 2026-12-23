@@ -6,12 +6,17 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 - Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
 - The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
-- The engine currently computes sections and approximate wall centerlines. It cannot emit printable G-code.
+- The engine computes sections, estimated wall centerlines and an optional Gyroid preview. It cannot emit printable G-code.
 
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare a mobile port of the standard Gyroid wave period with [the pinned oracle](validation/gyroid.json). Check both orientations and both wave parities before clipping to interior regions.
+2. Compare clipped Gyroid paths, phase and wall clearance with a desktop export at the same density. Keep the desktop pattern set to Gyroid for that comparison.
+3. Classify solid top and bottom regions and test monotonic fill separately before ordering moves.
+
+## Gyroid preview · 2026-12-23
+
+The mobile core uses the pinned analytic wave routines with lightweight vector types. It clips open lines to a conservative interior for A1 0.4 mm Standard at 0.20 mm. The UI starts at 15% and caps density at 40% for this preview. Holes, local shell exclusions, minimum area, invalid inputs, density and unchanged wall totals have regression coverage. All 154 reference points, 18 local release tests, two CTest cases, the C bridge sanitizers and the 100-layer pyramid check passed. The test pyramid contains sparse lines on layers 4 through 70. Solid fill, line connections, extrusion ordering and desktop path equivalence remain open.
 
 ## Classic inner walls · 2026-12-23
 
@@ -19,7 +24,7 @@ The geometry pass now shrinks and re-expands the previous wall as in [PerimeterG
 
 ## Gyroid reference · 2026-12-23
 
-The [reference generator](validation/gyroid_reference.py) produced identical output with GCC and Clang using Eigen 5.0.1 and the pinned original functions. Five cases cover 15% and 30% density, with 154 sample points. See [reproduction instructions](engine/README.md#reproduce-the-gyroid-reference). This is test data only. Sparse infill is still absent from the app.
+The [reference generator](validation/gyroid_reference.py) produced identical output with GCC and Clang using Eigen 5.0.1 and the pinned original functions. Five cases cover 15% and 30% density, with 154 sample points. See [reproduction instructions](engine/README.md#reproduce-the-gyroid-reference). The fixture is independent of the mobile implementation.
 
 ## Standalone engine · 2026-12-23
 

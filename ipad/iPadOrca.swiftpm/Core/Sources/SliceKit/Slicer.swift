@@ -13,6 +13,7 @@ public struct ProcessPreset: Sendable, Hashable {
     public let name: String
     public let height, firstHeight, outer, inner, firstWidth: Double
     public let walls: Int
+    public var supportsGyroidPreview: Bool { name == "0.20mm Standard @BBL A1" }
 }
 
 public struct Printer: Sendable {
@@ -27,7 +28,7 @@ public struct Printer: Sendable {
 }
 
 public enum PathKind: Int32, CaseIterable, Sendable {
-    case contour = 0, outerWall, innerWall
+    case contour = 0, outerWall, innerWall, gyroid
 }
 
 public struct SlicePath: Sendable {
@@ -53,9 +54,15 @@ public final class SlicedModel: @unchecked Sendable {
     public let count: Int
     public let size: Vertex
     public let preset: ProcessPreset
+    public let gyroidPercent: Int
 
     public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false,
-                preciseWall: Bool = true, wallSequence: WallSequence = .innerOuter) throws {
+                preciseWall: Bool = true, wallSequence: WallSequence = .innerOuter,
+                gyroidPercent: Int = 0) throws {
+        guard (0...40).contains(gyroidPercent), gyroidPercent == 0 || preset.supportsGyroidPreview else {
+            throw SliceError(message: "Gyroid preview requires 0.20mm Standard @BBL A1 and density up to 40%.")
+        }
+        self.gyroidPercent = gyroidPercent
         guard printer.presets.contains(preset) else {
             throw SliceError(message: "Choose a process compatible with this nozzle.")
         }
@@ -72,7 +79,8 @@ public final class SlicedModel: @unchecked Sendable {
                                   outer_width: preset.outer, inner_width: preset.inner,
                                   first_width: preset.firstWidth, walls: Int32(preset.walls),
                                   precise_z_height: preciseZHeight, precise_outer_wall: preciseWall,
-                                  inner_outer_sequence: wallSequence == .innerOuter)
+                                  inner_outer_sequence: wallSequence == .innerOuter,
+                                  gyroid_percent: UInt8(gyroidPercent))
         var reason: UnsafePointer<CChar>?
         let result = vertices.withUnsafeBufferPointer {
             oc_slice($0.baseAddress, Int32($0.count), settings, { Task.isCancelled }, &reason)

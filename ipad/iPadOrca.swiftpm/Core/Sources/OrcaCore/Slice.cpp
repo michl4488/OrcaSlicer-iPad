@@ -1,6 +1,7 @@
 // AGPL v3. Local, single-threaded geometry pass. No printer commands.
 #include "OrcaCore.h"
 #include "Geometry.hpp"
+#include "Gyroid.hpp"
 #include <clipper2/clipper.h>
 #include <numeric>
 
@@ -30,6 +31,9 @@ void check_cancel(OCCancel cancel) {
 bool between(double x, double lo, double hi) { return x >= lo && x <= hi; }
 
 void validate(OCSettings s) {
+    if (s.gyroid_percent && (s.gyroid_percent > 40 || s.walls != 2 || s.height != .20 ||
+                             s.first_height != .20 || s.outer_width != .42 || s.inner_width != .45))
+        throw "Gyroid preview requires A1 0.20mm Standard and 1 to 40 percent density.";
     if (!between(s.min_height, .01, 1) || !between(s.max_height, s.min_height, 1) ||
         !between(s.first_height, s.min_height, s.max_height) || !between(s.height, s.min_height, s.max_height) ||
         !between(s.outer_width, s.height, 3) || !between(s.inner_width, s.height, 3) ||
@@ -92,14 +96,16 @@ std::vector<Vec3i32> edge_table(const indexed_triangle_set &mesh, OCCancel cance
     return ids;
 }
 
+void store_path(OCResult &result, StoredLayer &layer, const C::Path64 &path, int kind) {
+    if (result.points.size() + path.size() > 3000000) throw too_complex;
+    layer.paths.push_back({int32_t(result.points.size()), int32_t(path.size()), kind});
+    for (const auto &p : path)
+        result.points.push_back({float(p.x / units), float(p.y / units)});
+}
+
 void store_paths(OCResult &result, const C::Paths64 &paths, int kind) {
-    for (const auto &loop : paths) {
-        if (loop.size() < 3) continue;
-        if (result.points.size() + loop.size() > 3000000) throw too_complex;
-        result.layers.back().paths.push_back({int32_t(result.points.size()), int32_t(loop.size()), kind});
-        for (const auto &p : loop)
-            result.points.push_back({float(p.x / units), float(p.y / units)});
-    }
+    for (const auto &loop : paths)
+        if (loop.size() >= 3) store_path(result, result.layers.back(), loop, kind);
 }
 
 void build_walls(OCResult &result, const C::Paths64 &region, double area, bool first, float h, OCSettings s) {
@@ -163,6 +169,25 @@ void build_walls(OCResult &result, const C::Paths64 &region, double area, bool f
     }
 }
 
+template<class Visitor>
+void for_each_island(const C::PolyTree64 &tree, Visitor visit) {
+    // Direct children of an island are holes. Islands inside those holes
+    // must be tested separately, even on a layer with a large main part.
+    std::vector<const C::PolyPath64 *> islands;
+    for (const auto &node : tree) islands.push_back(node.get());
+    for (size_t i = 0; i < islands.size(); ++i) {
+        const auto &node = *islands[i];
+        C::Paths64 region;
+        region.push_back(node.Polygon());
+        for (const auto &hole : node) {
+            region.push_back(hole->Polygon());
+            for (const auto &child : *hole) islands.push_back(child.get());
+        }
+        const double area = C::Area(region);
+        visit(region, area);
+    }
+}
+
 void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges &flat,
                  double slice_z, double print_z, double layer_height, OCSettings s) {
     Polygons loops;
@@ -184,25 +209,84 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     const bool first = result.layers.empty();
     result.layers.push_back({{slice_z, print_z, 0., 0, 0., 0.}, {}});
 
-    // Direct children of an island are holes. Islands inside those holes
-    // must be tested separately, even on a layer with a large main part.
-    std::vector<const C::PolyPath64 *> islands;
-    for (const auto &node : tree) islands.push_back(node.get());
-    for (size_t i = 0; i < islands.size(); ++i) {
-        const auto &node = *islands[i];
-        C::Paths64 region;
-        region.push_back(node.Polygon());
-        for (const auto &hole : node) {
-            region.push_back(hole->Polygon());
-            for (const auto &child : *hole) islands.push_back(child.get());
-        }
-        const double area = C::Area(region);
+    for_each_island(tree, [&](const C::Paths64 &region, double area) {
         result.layers.back().info.area += area / (units * units);
         store_paths(result, region, 0);
         build_walls(result, region, area, first, float(layer_height), s);
-    }
+    });
     auto &layer = result.layers.back();
     layer.info.path_count = int32_t(layer.paths.size());
+}
+
+// Reconstruct polygons for a preview-only pass after slicing. All contours
+// retain their winding, including holes and islands inside holes.
+C::Paths64 polygons(const OCResult &result, size_t index, int kind) {
+    C::Paths64 paths;
+    for (const auto &path : result.layers[index].paths) {
+        if (path.kind != kind) continue;
+        auto &loop = paths.emplace_back();
+        loop.reserve(path.count);
+        for (int j = 0; j < path.count; ++j) {
+            const auto &p = result.points[path.start + j];
+            loop.emplace_back(std::llround(p.x * units), std::llround(p.y * units));
+        }
+    }
+    return paths;
+}
+
+void add_gyroid(OCResult &result, OCSettings s, OCCancel cancel) {
+    // A1 0.4 nozzle, 0.20 Standard, one line per wave. Reserve the first
+    // three and last five layers, including locally exposed steps.
+    constexpr size_t bottom = 3, top = 5;
+    constexpr double line_width = 0.45;
+    constexpr double min_area = 15 * units * units;
+    for (size_t i = bottom; i + top < result.layers.size(); ++i) {
+        check_cancel(cancel);
+        auto &layer = result.layers[i];
+        const double height = layer.info.print_z - result.layers[i-1].info.print_z;
+        const double spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(height));
+        // Conservative centerline margin. Desktop overlap and solid shell
+        // classification still need a separate comparison.
+        auto interior = C::InflatePaths(polygons(result, i, 2), -0.5 * (s.inner_width + line_width) * units,
+                                        C::JoinType::Miter, C::EndType::Polygon);
+        for (size_t j = i-bottom; j <= i+top && !interior.empty(); ++j) {
+            if (j != i)
+                interior = C::Intersect(interior, polygons(result, j, 0), C::FillRule::NonZero);
+        }
+        if (interior.empty() || C::Area(interior) < min_area) continue;
+        // The small-region cutoff applies independently to each island.
+        C::Clipper64 split;
+        split.AddSubject(interior);
+        C::PolyTree64 tree;
+        if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
+            throw "Could not classify Gyroid regions.";
+        interior.clear();
+        for_each_island(tree, [&](const C::Paths64 &region, double area) {
+            if (area >= min_area) interior.insert(interior.end(), region.begin(), region.end());
+        });
+        if (interior.empty()) continue;
+        const auto bounds = C::GetBounds(interior);
+        auto waves = OrcaGyroid::waves({{bounds.left, bounds.top}, {bounds.right, bounds.bottom}},
+                                       layer.info.print_z, spacing, s.gyroid_percent);
+        C::Paths64 lines;
+        for (const auto &wave : waves) {
+            auto &line = lines.emplace_back();
+            line.reserve(wave.points.size());
+            for (const auto &p : wave.points) line.emplace_back(p.x(), p.y());
+        }
+        check_cancel(cancel);
+        C::Clipper64 clip;
+        clip.AddOpenSubject(lines);
+        clip.AddClip(interior);
+        C::Paths64 closed, segments;
+        if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, segments))
+            throw "Gyroid clipping failed.";
+        for (const auto &line : segments) {
+            if (line.size() < 2 || C::Length(line, false) < 0.8 * spacing * units) continue;
+            store_path(result, layer, line, 3);
+        }
+        layer.info.path_count = int32_t(layer.paths.size());
+    }
 }
 
 void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height, OCSettings s, OCCancel cancel) {
@@ -257,6 +341,7 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
         }
         a = b;
     }
+    if (s.gyroid_percent) add_gyroid(result, s, cancel);
     if (result.points.empty()) throw "No printable cross section at these layer heights.";
 }
 } // namespace

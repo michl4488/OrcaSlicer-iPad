@@ -34,17 +34,25 @@ G-code exists yet. The SwiftUI device build still needs verification.
 3. Under **Targets → iPadOrca → Signing & Capabilities**, select your team. For personal testing you can use a Personal Team. Replace `org.example.ipadorca` with your own unique bundle identifier.
 4. Connect your iPad, trust the Mac and enable Developer Mode if prompted. Select the iPad as the run destination and press **Run** (⌘R).
 5. In **Prepare**, tap **Load test pyramid**. Keep the A1 0.4 mm nozzle and **0.20mm Standard @BBL A1** selected. Tap **Slice plate**. Rotating the camera does not change model orientation.
-6. In **Preview**, select layer 50 of 100. Expect a section height of 9.900 mm, a print height of 10.000 mm and an area of 102.010 mm². Toggle contours and wall centerlines independently. Use **Import → Import STL** to repeat the test with `Pyramid.stl`.
+6. In **Preview**, select layer 50 of 100. Expect a section height of 9.900 mm, a print height of 10.000 mm and an area of 102.010 mm². Toggle contours, wall centerlines and the cyan Gyroid lines independently. Use **Import → Import STL** to repeat the test with `Pyramid.stl`.
 
 ## Preview limits
 
 Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
 
-The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Infill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
+The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Solid fill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
 **Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. It does not schedule extrusion moves.
 
 For small isolated features, the classic wall preview can reduce the outer line width. It tests each island separately, subtracting its holes. The A1 0.20 mm Standard test pyramid uses a reduced outer line on layers 97 and 98. Layers 99 and 100 have contours only. This is the classic generator's narrow-loop rule with **Detect thin wall** off. Medial-axis lines and variable-width Arachne paths remain unsupported.
+
+## Gyroid preview
+
+For **0.20mm Standard @BBL A1** with the 0.4 mm nozzle, **Strength → Infill** offers the standard Gyroid pattern at 0–40% in five-point steps. The app and pyramid report use 15% initially. This preview overrides the desktop preset's Grid pattern without changing the preset files. Other processes remain wall-only. Set the density to zero to disable the preview. SliceKit callers opt in with `gyroidPercent`.
+
+The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It clips open lines to an estimated interior inside the second wall. It reserves three lower layers and five upper layers by intersecting nearby sections, omits regions under 15 mm² and leaves holes empty. The pyramid shows Gyroid on layers 4–70. The viewer reports wall-only volume.
+
+The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. No solid surfaces, travel moves or printable paths are generated.
 
 ## Standalone engine build
 

@@ -26,9 +26,19 @@ for i,l in enumerate(layers):
     assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
     for polygon in l['contours'] + l['inner'] + l['outer']:
         assert all(0 <= v <= 20 and math.isfinite(v) for p in polygon for v in p)
-def path(polys):
-    return ''.join('M'+' L'.join(f'{x:.5f} {y:.5f}' for x,y in loop)+' Z' for loop in polys)
-data = [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner']),l['wallLengthMM'],l['wallVolumeMM3']] for l in layers]
+    # Standard pyramid. The innermost wall center is 0.645 mm from
+    # the edge and the preview reserves another 0.45 mm for the two beads.
+    room = side - 2 * (0.645 + 0.45)
+    assert bool(l['gyroid']) == (3 <= i < 95 and room >= math.sqrt(15))
+    for line in l['gyroid']:
+        assert len(line) >= 2 and line[0] != line[-1]
+        assert all(abs(v-10) <= room/2 + 0.00001 for p in line for v in p)
+        assert sum(math.dist(x,y) for x,y in zip(line,line[1:])) >= 0.8*bead(0.45)/0.2-0.00001
+def path(polys, closed=True):
+    end = ' Z' if closed else ''
+    return ''.join('M'+' L'.join(f'{x:.5f} {y:.5f}' for x,y in loop)+end for loop in polys)
+data = [[l['sliceZ'],l['printZ'],l['area'],path(l['contours']),path(l['outer']),path(l['inner']),
+         l['wallLengthMM'],l['wallVolumeMM3'],path(l['gyroid'],False)] for l in layers]
 html = '''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iPad Orca 0.0.3 · Pyramid.stl</title>
@@ -52,6 +62,7 @@ footer{padding:18px 0;font-size:14px}#notice{min-height:36px;font-size:14px;colo
 <rect width="20" height="20" fill="url(#grid)" stroke="#8495a0" stroke-width=".04"/>
 <g transform="translate(0 20) scale(1 -1)" stroke-width=".09" fill="none">
 <path id="contour" d="__C__" fill="#204340" fill-opacity=".72" stroke="#52e4bc"/>
+<path id="gyroid" d="__G__" stroke="#54c8ff" stroke-width=".105" stroke-linejoin="round"/>
 <path id="outer" d="__O__" stroke="#ff9b53"/><path id="inner" d="__I__" stroke="#ffe46e"/></g>
 <text x="10" y="21.25" fill="#c6d9df" font-size=".66" text-anchor="middle">20 mm</text></svg></div>
 <aside><h2>Layer <span id="number">50</span> / 100</h2>
@@ -66,24 +77,27 @@ footer{padding:18px 0;font-size:14px}#notice{min-height:36px;font-size:14px;colo
 <div class="key"><i style="background:#52e4bc"></i>Contour</div>
 <div class="key"><i style="background:#ff9b53"></i>Outer wall</div>
 <div class="key"><i style="background:#ffe46e"></i>Inner wall</div>
+<div class="key"><i style="background:#54c8ff"></i>Gyroid · 15%<input id="showGyroid" type="checkbox" checked aria-label="Show Gyroid" style="width:22px;height:22px;margin:0 0 0 auto"></div>
 <div id="notice"></div></aside></section>
-<footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall centerlines are estimates. This report contains no printer commands.</footer></main>
+<footer>Local Swift and C++ test run. Grid spacing is 1 mm. Wall estimates exclude Gyroid. No solid fill or extrusion order. This report contains no printer commands.</footer></main>
 <script>
 const data=__DATA__, el=id=>document.getElementById(id), slider=el('level');
 const fmt=x=>x.toFixed(2);
 function draw(n){
  n=Math.max(1,Math.min(n,100)); slider.value=n;
- const [z,p,a,c,o,i,length,volume]=data[n-1];
+ const [z,p,a,c,o,i,length,volume,gyroid]=data[n-1];
  el('number').textContent=n; el('z').textContent=fmt(z)+' mm';el('print').textContent=fmt(p)+' mm';
  el('area').textContent=fmt(a)+' mm²';
  el('length').textContent=fmt(length)+' mm';el('volume').textContent=volume.toFixed(3)+' mm³';
+ el('gyroid').setAttribute('d',gyroid);
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
- el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':'';
+ el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':n<=3?'Bottom shell reserved.':!gyroid?'Area below the sparse infill threshold.':'';
 }
+el('showGyroid').onchange=e=>el('gyroid').style.display=e.target.checked?'':'none';
 slider.oninput=()=>draw(+slider.value);el('prev').onclick=()=>draw(+slider.value-1);el('next').onclick=()=>draw(+slider.value+1);
 draw(50);
 </script></html>'''
-html=html.replace('__L__',f'{data[49][6]:.2f}').replace('__V__',f'{data[49][7]:.3f}')
+html=html.replace('__G__',data[49][8]).replace('__L__',f'{data[49][6]:.2f}').replace('__V__',f'{data[49][7]:.3f}')
 for key,val in zip(('__C__','__O__','__I__'),data[49][3:]): html=html.replace(key,val)
 Path(sys.argv[2]).write_text(html.replace('__DATA__',json.dumps(data)))

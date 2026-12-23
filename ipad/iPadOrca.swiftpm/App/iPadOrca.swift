@@ -26,6 +26,7 @@ private struct Workspace: View {
     @State private var category = 0
     @State private var preciseZHeight = false
     @State private var preciseWall = true
+    @State private var gyroidPercent = 15
     @State private var wallSequence = WallSequence.innerOuter
 
     private var printer: Printer { a1Printers[printerIndex] }
@@ -175,6 +176,21 @@ private struct Workspace: View {
                             Text("Order affects preview spacing only. Precise wall applies to Inner/Outer.")
                                 .font(.caption)
                         }
+                    case "Infill" where categories[category] == "Strength":
+                        DisclosureGroup(group) {
+                            if preset.supportsGyroidPreview {
+                                LabeledContent("Sparse infill pattern", value: "Gyroid")
+                                Stepper("Sparse infill density: \(gyroidPercent)%", value: Binding(
+                                    get: { gyroidPercent },
+                                    set: { gyroidPercent = $0; result = nil }
+                                ), in: 0...40, step: 5)
+                                Text("Preview only. Set density to 0% to hide sparse infill.")
+                                    .font(.caption)
+                            } else {
+                                Text("Gyroid preview is available with 0.20mm Standard @BBL A1.")
+                                    .font(.caption)
+                            }
+                        }
                     case "Walls": LabeledContent("Wall loops", value: String(preset.walls))
                     default: Text(group).foregroundStyle(.secondary)
                     }
@@ -246,9 +262,10 @@ private struct Workspace: View {
         if result != nil { tab = "Preview"; return }
         let machine = printer, process = preset, precise = preciseZHeight
         let wall = preciseWall, sequence = wallSequence
+        let density = process.supportsGyroidPreview ? gyroidPercent : 0
         run("Slicing geometry…") {
             try SlicedModel(mesh: mesh, printer: machine, preset: process, preciseZHeight: precise,
-                            preciseWall: wall, wallSequence: sequence)
+                            preciseWall: wall, wallSequence: sequence, gyroidPercent: density)
         } apply: { [self] model in
             result = model
             tab = "Preview"

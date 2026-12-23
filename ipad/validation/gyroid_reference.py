@@ -73,18 +73,24 @@ def main():
     check = len(sys.argv) == 4 and sys.argv[3] == "--check"
     if len(sys.argv) != 3 and not check:
         sys.exit(__doc__)
-    eigen = Path(sys.argv[2]).resolve()
-    if not (eigen / "Eigen/Core").is_file():
-        sys.exit("Expected the Eigen 5.0.1 include directory")
+    mobile = sys.argv[1] == "--mobile"
     # Positive densities only. The caller must bypass sparse fill at zero.
     cases = [(0.15, 0.41, z) for z in (0.2, 1.8, 3.6, 5.4)] + [(0.30, 0.45, 0.8)]
-    with tempfile.TemporaryDirectory() as tmp:
-        binary = Path(tmp) / "reference"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O2",
-                        "-ffp-contract=off", "-I", str(eigen), "-x", "c++",
-                        "-", "-o", str(binary)], input=program(), text=True, check=True)
-        inputs = "".join(f"{d} {s} {z}\n" for d, s, z in cases)
-        rows = subprocess.check_output([binary], text=True, input=inputs, timeout=15).splitlines()
+    inputs = "".join(f"{d} {s} {z}\n" for d, s, z in cases)
+    if mobile:
+        if not check:
+            sys.exit("Use --mobile EXECUTABLE --check to verify the mobile implementation")
+        rows = subprocess.check_output([sys.argv[2]], text=True, input=inputs, timeout=15).splitlines()
+    else:
+        eigen = Path(sys.argv[2]).resolve()
+        if not (eigen / "Eigen/Core").is_file():
+            sys.exit("Expected the Eigen 5.0.1 include directory")
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "reference"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O2",
+                            "-ffp-contract=off", "-I", str(eigen), "-x", "c++",
+                            "-", "-o", str(binary)], input=program(), text=True, check=True)
+            rows = subprocess.check_output([binary], text=True, input=inputs, timeout=15).splitlines()
     assert len(rows) == 2 * len(cases)
     reference = []
     for i, (density, spacing, z) in enumerate(cases):

@@ -92,6 +92,67 @@ final class SlicingTests: XCTestCase {
         }
     }
 
+    func gyroid(_ vertices: [Vertex], density: Int = 15) throws -> SlicedModel {
+        try SlicedModel(mesh: Mesh(vertices), printer: printer, preset: printer.defaultPreset,
+                        gyroidPercent: density)
+    }
+
+    func testGyroidDensityAndShells() throws {
+        let vertices = cube(.zero, height: 4)
+        let empty = try gyroid(vertices, density: 0)
+        let model = try gyroid(vertices)
+        let dense = try gyroid(vertices, density: 40)
+        XCTAssertThrowsError(try gyroid(vertices, density: -1))
+        XCTAssertThrowsError(try gyroid(vertices, density: 41))
+        XCTAssertThrowsError(try SlicedModel(mesh: Mesh(vertices), printer: a1Printers[0],
+                                             preset: a1Printers[0].defaultPreset, gyroidPercent: 15))
+        var sparseCount = 0, denseCount = 0
+        for i in 0..<model.count {
+            let layer = try XCTUnwrap(model.layer(at: i))
+            let baseline = try XCTUnwrap(empty.layer(at: i))
+            let lines = layer.paths.filter { $0.kind == .gyroid }
+            XCTAssertFalse(baseline.paths.contains { $0.kind == .gyroid })
+            XCTAssertEqual(layer.wallLengthMM, baseline.wallLengthMM)
+            XCTAssertEqual(layer.wallVolumeMM3, baseline.wallVolumeMM3)
+            XCTAssertEqual(!lines.isEmpty, (3..<15).contains(i))
+            sparseCount += lines.count
+            denseCount += try XCTUnwrap(dense.layer(at: i)).paths.filter { $0.kind == .gyroid }.count
+            for line in lines {
+                XCTAssertGreaterThanOrEqual(line.points.count, 2)
+                XCTAssertNotEqual(line.points.first, line.points.last)
+                for p in line.points {
+                    XCTAssertTrue((1.0949...18.9051).contains(p.x) && (1.0949...18.9051).contains(p.y))
+                }
+            }
+        }
+        XCTAssertGreaterThan(denseCount, sparseCount)
+    }
+
+    func testGyroidClipsHolesAndSeparateIslands() throws {
+        let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
+        let small = cube(Vertex(30,0,0), width: 5, height: 4)
+        let tall = cube(Vertex(50,0,0), width: 15, height: 6)
+        let model = try gyroid(cube(.zero, height: 4) + hole + small + tall)
+        let layer = try XCTUnwrap(model.layer(at: 8))
+        let lines = layer.paths.filter { $0.kind == .gyroid }
+        XCTAssertTrue(lines.contains { $0.points[0].x < 20 })
+        XCTAssertTrue(lines.contains { $0.points[0].x > 50 })
+        for line in lines {
+            for (p, q) in zip(line.points, line.points.dropFirst()) {
+                for t in [CGFloat(0), 0.25, 0.5, 0.75, 1] {
+                    let x = p.x + (q.x - p.x) * t
+                    let y = p.y + (q.y - p.y) * t
+                    XCTAssertTrue(x < 20 || x > 50)
+                    XCTAssertFalse((5.906...14.094).contains(x) && (5.906...14.094).contains(y))
+                }
+            }
+        }
+        // The shorter island has entered its top shell. The taller one has not.
+        let top = try XCTUnwrap(model.layer(at: 17)).paths.filter { $0.kind == .gyroid }
+        XCTAssertFalse(top.isEmpty)
+        XCTAssertTrue(top.allSatisfy { $0.points.allSatisfy { $0.x > 50 } })
+    }
+
     func testClassicNarrowLoopThresholds() throws {
         // A1, second layer. Normal outer width 0.42 mm, scaled spacing
         // 0.377079 mm. PerimeterGenerator.cpp:1552-1557,1640-1659 uses

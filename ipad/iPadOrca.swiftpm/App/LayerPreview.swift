@@ -7,6 +7,7 @@ private extension PathKind {
         case .contour: return .mint
         case .outerWall: return .orange
         case .innerWall: return .yellow
+        case .gyroid: return .cyan
         }
     }
     var title: String {
@@ -14,6 +15,7 @@ private extension PathKind {
         case .contour: return "Contour"
         case .outerWall: return "Outer wall"
         case .innerWall: return "Inner wall"
+        case .gyroid: return "Gyroid"
         }
     }
 }
@@ -30,7 +32,7 @@ struct LayerPreview: View {
             Text(result.preset.name).font(.subheadline)
             if let layer = result.layer(at: index) {
                 HStack {
-                    ForEach(PathKind.allCases, id: \.self) { kind in
+                    ForEach(PathKind.allCases.filter { $0 != .gyroid || result.gyroidPercent > 0 }, id: \.self) { kind in
                         Button {
                             if !visible.insert(kind).inserted { visible.remove(kind) }
                         } label: {
@@ -51,7 +53,7 @@ struct LayerPreview: View {
                                 if i == 0 { path.move(to: point) }
                                 else { path.addLine(to: point) }
                             }
-                            path.closeSubpath()
+                            if kind != .gyroid { path.closeSubpath() }
                         }
                         if kind == .contour {
                             context.fill(path, with: .color(kind.color.opacity(0.13)), style: FillStyle(eoFill: true))
@@ -69,7 +71,9 @@ struct LayerPreview: View {
                 Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }),
                        in: 0...Double(max(result.count-1,1)), step: 1)
                     .disabled(result.count == 1).accessibilityLabel("Layer")
-                Text("Wall centerlines are estimates. No infill, supports or G-code.")
+                Text(result.gyroidPercent > 0
+                     ? "Gyroid \(result.gyroidPercent)% · Geometry preview only. No solid fill, supports or G-code."
+                     : "Wall preview only. No infill, supports or G-code.")
                     .foregroundStyle(.secondary).font(.footnote)
             }
         }.padding()

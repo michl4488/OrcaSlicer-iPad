@@ -61,7 +61,9 @@ nicht reproduziert oder behoben.
   Schnittsegmente pro Ebene, 12 Millionen insgesamt und 3 Millionen Ausgabepunkte.
 - Geschlossene Querschnitte mit Löchern und angenäherte Wandmittellinien.
   Ein schmaler Bereich kann eine Kontur ohne Wand besitzen. Keine adaptive
-  Wandbreite, Lückenfüllung, Füllung, Stützen, Nahtwahl, Fahrwege oder Extrusion.
+  Wandbreite, Lückenfüllung, massive Füllung, Stützen, Nahtwahl, Fahrwege oder Extrusion.
+  Bei **0.20mm Standard @BBL A1** zeigt **Strength → Infill** eine Gyroid-Vorschau
+  mit 0 bis 40 % Dichte. Die Testpyramide verwendet 15 %.
   Die berechnete Fläche beschreibt die Geometrie, nicht den Materialverbrauch.
 - Kein druckbarer G-Code, keine 3MF-Projekte, keine AMS- oder Cloud-Verbindung,
   kein Druckauftrag. Device, Project und Calibration sind Platzhalter.
