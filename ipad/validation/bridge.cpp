@@ -33,6 +33,13 @@ int main() {
     assert(oc_path(r,0,0).count==4);
     assert(oc_path(r,0,3).kind == 4 && oc_path(r,0,3).count == 2);
     assert(oc_path(r,49,3).kind == 3 && oc_path(r,49,3).count >= 2);
+    // Last mixed layer and first fully dense layer of the A1 pyramid.
+    assert(oc_path(r,67,3).kind == 3 && oc_path(r,67,4).kind == 6);
+    auto ring = oc_path(r,67,4);
+    assert(ring.count >= 4 && ring.points[0].x == ring.points[ring.count-1].x &&
+           ring.points[0].y == ring.points[ring.count-1].y);
+    assert(oc_path(r,68,3).kind == 6 && oc_path(r,87,3).kind == 6);
+    assert(oc_layer(r,88).path_count == 3);
     // A reduced outer wall fits on the 0.50 mm square, but not the 0.30 mm tip.
     assert(oc_path(r,97,1).kind == 1 && oc_layer(r,97).path_count == 2);
     assert(std::abs(oc_layer(r,97).wall_length_mm - 0.48592) < .00001);

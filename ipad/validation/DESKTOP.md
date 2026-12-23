@@ -11,13 +11,13 @@ The script resolves the Bambu Lab A1 0.4 nozzle, 0.20mm Standard and Bambu PLA B
 
 ## Measurements
 
-Each pair lists desktop first and mobile second. Lengths are summed XY millimeters of model paths. The desktop reader tracks positive relative extrusion on linear XY moves inside the object. Desktop lengths can include joins and seam gaps affect wall lengths. Mobile lengths include closed wall loops and open fill lines. Both exclude travel. Dense layers include any bottom, top, solid or internal bridge paths and can also contain sparse infill.
+Each pair lists desktop first and mobile second. Lengths are summed XY millimeters of model paths. The desktop reader tracks positive relative extrusion on linear XY moves inside the object. Desktop lengths can include joins and seam gaps affect wall lengths. Mobile lengths include closed wall loops and explicit fill polylines. Both exclude travel. Dense layers include any bottom, top, solid or internal bridge paths and can also contain sparse infill.
 
 | Model | Nonempty layers | Outer wall mm | Gyroid layers | Gyroid mm | Dense layers |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Cube | 100 / 100 | 7827.08 / 7831.68 | 92 / 92 | 13023.37 / 13029.89 | 9 / 8 |
-| Pyramid | 98 / 98 | 3829.26 / 3833.77 | 65 / 67 | 3598.59 / 4106.49 | 88 / 22 |
-| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9579.96 | 15 / 13 |
+| Pyramid | 98 / 98 | 3829.26 / 3833.77 | 65 / 65 | 3598.59 / 3593.70 | 88 / 88 |
+| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9563.29 | 15 / 13 |
 | Hollow | 100 / 100 | 10658.40 / 10666.67 | 92 / 92 | 11606.23 / 11620.41 | 9 / 8 |
 
 The script checks nonempty Z sets for all models. For the cube it also checks Gyroid layer membership, total length within 1% and the layer 50 sample within 0.002 mm. These thresholds guard this fixture only. Other differences are reported for investigation. The last two mobile pyramid sections contain contours only. The desktop cube has a single wall on layer 100 and an internal bridge on layer 96. The preview keeps both walls and does not classify bridges.
@@ -40,19 +40,32 @@ To avoid masking differences between layers, sum the absolute Gyroid length diff
 | Model | Absolute layer error / desktop length | Largest single-layer difference | Z (mm) |
 | --- | ---: | ---: | ---: |
 | Cube | 0.05% | 6.81 mm | 19.0 |
-| Pyramid | 14.11% | 20.95 mm | 0.8 |
-| Step | 0.47% | 14.90 mm | 9.2 |
+| Pyramid | 0.18% | 2.31 mm | 4.4 |
+| Step | 0.30% | 13.91 mm | 9.2 |
 | Hollow | 0.12% | 8.78 mm | 19.0 |
 
-The pyramid preview has two extra sparse layers and 66 fewer layers with dense paths. Its total Gyroid length now exceeds the desktop length. Inspect the projected sloping shell and the transition to dense infill before tuning the wave generator. Agreement in length does not establish identical geometry, flow or print quality.
+## Pyramid shell
+
+The mobile pass adapts the [vertical shell intersection](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L2775-L2855) and [opening and closing distances](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L3054-L3095) using Clipper2. It models the fill surfaces of four layers above and two below the current layer at standard height. A shortened roof can require more layers. Raw contours still determine exposed top and bottom areas. Sparse area testing precedes the final line-spacing inset.
+
+On layer 4 at Z = 0.8 mm, the minimum inset from the model edge is 1.059 mm for the solid band and 1.472 mm for Gyroid in both outputs, rounded to 0.001 mm. Layers 4–68 have both features. Layer 69 is the first fully dense layer above this range, and 88 is the last layer with dense paths. The script checks the sparse and dense Z sets, both layer 4 insets within 0.003 mm, and summed absolute Gyroid length differences within 1% of the desktop length.
+
+| Pyramid measurement | Desktop | Before (5c4ea8f2) | Current |
+| --- | ---: | ---: | ---: |
+| Gyroid layers | 65 | 67 | 65 |
+| Layers with dense paths | 88 | 22 | 88 |
+| Gyroid length (mm) | 3598.59 | 4106.49 | 3593.70 |
+| Dense path length (mm) | 5646.35 | 2473.31 | 5389.89 |
+
+The signed total Gyroid difference is −0.14%. The layer-wise absolute measure above is 0.18%. Dense path length remains about 4.54% short. The mobile preview approximates a narrow ring with one centerline and uses a two-bead fit check on compact tips. It does not reproduce desktop variable line widths or seam trimming. Matching layer membership does not establish print quality.
 
 ## Mobile travel regression
 
-Run `sh ipad/validation/check-core.sh` to compare the order after boundary connections with the planned order on identical mobile paths. The distance includes the link from the last wall to the first wave and links between waves. It excludes wall-to-wall, inter-layer and machine moves.
+Run `sh ipad/validation/check-core.sh` to compare the order after boundary connections with the planned order on identical mobile paths. The distance includes the link from the preceding wall or solid ring to the first wave and links between waves. It excludes wall-to-wall, inter-layer and machine moves.
 
 | Model | Before travel planning (mm) | Planned order (mm) |
 | --- | ---: | ---: |
 | Cube | 1685.82 | 878.11 |
-| Pyramid | 734.71 | 470.22 |
+| Pyramid | 668.62 | 409.87 |
 
 This measures a change in preview ordering. It does not predict printer time or compare travel against desktop Orca.

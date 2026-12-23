@@ -33,13 +33,33 @@ def verify(filename, cube):
         assert all(tuple(p) in endpoints and tuple(q) in endpoints and p != q for p,q in l['travel'])
         assert abs(sum(math.dist(p,q) for p,q in l['travel']) - l['travelMM']) < 1e-6
         assert bool(l['travel']) == bool(l['inner'])
-        # Two walls with half a bead reserved on each side of the fill boundary.
-        room = side - 2 * (1.25 if i == 0 else 1.095)
+        # Desktop layer membership for the standard cube and pyramid.
+        mixed = not cube and 3 <= i < 68
+        tip = not cube and i in (86,87)
         assert bool(l['bottom']) == (i < 3)
         assert bool(l['top']) == (cube and i >= 95)
-        assert bool(l['solid']) == (3 <= i < 95 and 0 < room < math.sqrt(15))
+        assert bool(l['solid']) == (not cube and 3 <= i < 88)
+        assert bool(l['gyroid']) == (3 <= i < (95 if cube else 68))
+        inner_pitch, solid_pitch = bead(0.45)/0.2, bead(0.42)/0.2
+        wall = 0.42/2 + (0.42+0.45)/2
+        no_overlap = wall + inner_pitch/2
+        fill_edge = no_overlap - 0.15*(inner_pitch+solid_pitch)/2
+        # The pyramid narrows 0.1 mm per side per layer. Four projected
+        # layers plus the shell regularization overlap bound sparse fill.
+        boundary = fill_edge + (0.4 + 0.2*1.05*solid_pitch if mixed else 0)
         solid = l['bottom'] + l['top'] + l['solid']
-        if solid:
+        if mixed or tip:
+            loop, = l['solid']
+            assert len(loop) == 5 and loop[0] == loop[-1]
+            radius = (side/2 - (no_overlap+boundary)/2 if mixed else (side/2-no_overlap)/2)
+            for x,y in loop:
+                assert abs(abs(x-10)-radius) < 0.003 and abs(abs(y-10)-radius) < 0.003
+            assert abs(sum(map(math.dist,loop,loop[1:])) - 8*radius) < 0.024
+        elif solid:
+            margin = 1.25 if i == 0 else 1.095
+            if l['solid']:
+                margin = no_overlap + solid_pitch/2
+            room = side - 2 * margin
             sign = (-1)**i
             positions = []
             for (x,y),(u,v) in solid:
@@ -53,23 +73,23 @@ def verify(filename, cube):
             assert all(abs(q-p-gap) < 0.00001 for p,q in zip(positions,positions[1:]))
             if cube:
                 assert len(positions) == intervals
-        assert bool(l['gyroid']) == (3 <= i < 95 and room >= math.sqrt(15))
-        sparse_gap = bead(0.45)/0.2 - 0.15 * (bead(0.45)+bead(0.42))/0.4
-        reach = side/2 - (0.42/2 + (0.42+0.45)/2 + sparse_gap)
-        if not cube:
-            reach = min(reach, side/2 - 0.5)  # 1 mm total width lost over five layers
+        reach = side/2 - boundary - inner_pitch/2
         for line in l['gyroid']:
             assert len(line) >= 2 and line[0] != line[-1]
             assert all(abs(v-10) <= reach + 0.00001 for p in line for v in p)
             assert sum(math.dist(x,y) for x,y in zip(line,line[1:])) >= 0.8*bead(0.45)/0.2-0.00001
-    # On these square sections the last wall ends at the outer seam.
-    # Compare against the same waves in their original clipping order.
+    # Compare identical waves starting after the last wall or solid ring.
+    # Exclude travel to that ring from both measurements.
     raw = planned = 0
     for layer in layers:
         if not layer['gyroid']:
             continue
         anchor = layer['outer'][0][0]
-        planned += layer['travelMM'] - math.dist(layer['inner'][0][0], anchor)
+        lead = math.dist(layer['inner'][0][0], anchor)
+        for ring in layer['solid']:
+            lead += math.dist(anchor, ring[0])
+            anchor = ring[-1]
+        planned += layer['travelMM'] - lead
         for wave in layer['gyroid']:
             raw += math.dist(anchor, wave[0])
             anchor = wave[-1]
@@ -164,7 +184,7 @@ function draw(n){
  el('gyroid').setAttribute('d',gyroid);
  el('contour').setAttribute('d',c);el('inner').setAttribute('d',i);el('outer').setAttribute('d',o);
  el('prev').disabled=n===1;el('next').disabled=n===100;
- el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':bottom?'Bottom shell · 3 layers':top?'Top shell · 5 layers':solid?'Solid fill below 15 mm².':gyroid?'Sparse infill.':'No room for fill.';
+ el('notice').textContent=!o?'The tip is narrower than one outer wall.':!i?'Only the outer wall fits here.':bottom?'Bottom shell · 3 layers':top?'Top shell · 5 layers':solid&&gyroid?'Solid band under sloping walls with Gyroid inside.':solid?'Solid core near the tip.':gyroid?'Sparse infill.':'No room for fill.';
 }
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=b.dataset.model;draw(model==='Cube'?100:50)});
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>draw(+b.dataset.layer));

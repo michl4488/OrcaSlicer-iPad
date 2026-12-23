@@ -54,7 +54,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None):
+def desktop(lines, sample=None, sample_z=10):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -90,7 +90,7 @@ def desktop(lines, sample=None):
             length = math.dist(point, end)
             if length:
                 key = ROLES[role]
-                if sample is not None and z == 10 and key in sample:
+                if sample is not None and z == sample_z and key in sample:
                     sample[key].append((point, end))
                 layers[z][key] = layers[z].get(key, 0) + length
         point = end
@@ -138,6 +138,23 @@ def cube_sample(sample, layer):
         raise ValueError('Cube Gyroid registration differs by more than 0.002 mm')
 
 
+def pyramid_sample(sample, layer):
+    # At Z = 0.8 the first sparse layer also carries a solid band. Derive
+    # the center from the inner wall so plate translation is irrelevant.
+    def measure(points):
+        center = [(min(axis) + max(axis))/2 for axis in zip(*points['inner'])]
+        def inset(role):
+            radius = max(max(abs(x-center[0]), abs(y-center[1])) for x,y in points[role])
+            return (20 - layer['sliceZ'])/2 - radius
+        return inset('dense'), inset('gyroid')
+    a = measure({role: [p for pair in lines for p in pair] for role, lines in sample.items()})
+    b = measure({role: [p for path in layer[key] for p in path] for role, key in
+                 [('inner', 'inner'), ('dense', 'solid'), ('gyroid', 'gyroid')]})
+    print(f'Layer 4, minimum inset (mm), solid {a[0]:.3f} / {b[0]:.3f}, Gyroid {a[1]:.3f} / {b[1]:.3f}')
+    if any(abs(x-y) > 0.003 for x,y in zip(a,b)):
+        raise ValueError('Pyramid band or Gyroid inset differs by more than 0.003 mm')
+
+
 def compare(model, reference, preview):
     print(model, 'desktop / preview')
     for role in ('any', 'inner', 'outer', 'gyroid', 'dense'):
@@ -149,6 +166,8 @@ def compare(model, reference, preview):
               f'   XY mm {sum(a.values()):8.2f} / {sum(b.values()):8.2f}')
         if role == 'any' and (not a or a.keys() != b.keys()):
             raise ValueError('Nonempty layers disagree')
+        if model == 'Pyramid.stl' and role in ('dense', 'gyroid') and a.keys() != b.keys():
+            raise ValueError('Pyramid layer membership changed for ' + role)
         if role == 'gyroid':
             if not a or not b:
                 raise ValueError('Missing Gyroid paths')
@@ -158,6 +177,8 @@ def compare(model, reference, preview):
             peak = max(errors, key=errors.get)
             print(f'        summed absolute layer error {sum(errors.values())/sum(a.values()):.2%},'
                   f' peak {errors[peak]:.2f} mm at Z {peak:g}')
+            if model == 'Pyramid.stl' and sum(errors.values()) > 0.01 * sum(a.values()):
+                raise ValueError('Pyramid Gyroid absolute layer error exceeds 1%')
             if model == 'Cube.stl' and (a.keys() != b.keys() or
                                        abs(sum(a.values())-sum(b.values())) > 0.01 * sum(a.values())):
                 raise ValueError('Cube Gyroid layer set changed or total length differs by more than 1%')
@@ -184,6 +205,8 @@ def run(directory, orca, check):
                         'filament_settings_id = "' + PRESETS['filament'] + '"', 'sparse_infill_density = 15%',
                         'sparse_infill_pattern = gyroid', 'wall_generator = classic', 'precise_outer_wall = 1',
                         'infill_anchor = 400%', 'infill_anchor_max = 20', 'infill_wall_overlap = 15%',
+                        'ensure_vertical_shell_thickness = ensure_all', 'detect_narrow_internal_solid_infill = 1',
+                        'minimum_sparse_infill_area = 15', 'top_bottom_infill_wall_overlap = 25%',
                         'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
@@ -191,9 +214,13 @@ def run(directory, orca, check):
         subprocess.run([check, model, report], check=True, stdout=subprocess.DEVNULL)
         sample = {'inner': [], 'outer': [], 'gyroid': []}
         layers = json.loads(report.read_text())
-        compare(model.name, desktop(code, sample), mobile(layers))
+        if model.stem == 'Pyramid':
+            sample = {'inner': [], 'dense': [], 'gyroid': []}
+        compare(model.name, desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10), mobile(layers))
         if model.stem == 'Cube':
             cube_sample(sample, layers[49])
+        elif model.stem == 'Pyramid':
+            pyramid_sample(sample, layers[3])
 
 
 if __name__ == '__main__':

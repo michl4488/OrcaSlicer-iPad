@@ -11,8 +11,14 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare the pyramid's sloping solid regions at Z = 0.8 mm and its last two sparse layers. Reproduce the desktop transition between solid and sparse fill before further Gyroid tuning.
-3. Investigate one-wall top surfaces, the internal bridge and the last sparse layer at Z = 19 mm on the cube. Keep travel separate from extrusion and add island-aware ordering before printer output.
+2. Inspect the cube transition at Z = 19 mm, the internal bridge at 19.2 mm and the single-wall roof on layer 100. Verify the step and hollow model before changing the general roof rule.
+3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Keep travel separate from extrusion and add island-aware ordering before printer output.
+
+## Sloped solid regions · 0.0.3
+
+The A1 preview now projects neighboring fill surfaces under sloping walls and merges small sparse regions into the solid band. The [desktop comparison](validation/DESKTOP.md#pyramid-shell) matches all 65 pyramid Gyroid layers and all 88 layers containing dense paths. Total Gyroid length differs by −0.14% from OrcaSlicer 2.5.4 on Linux. Dense path length is still 4.54% shorter. Narrow rings and compact tips use approximate centerlines.
+
+Local Release checks passed for 27 Swift tests, 154 Gyroid reference points, 200 analytical sections, both CTest cases, the arm64 iOS C interface compile and C++ address and undefined behavior sanitizers. Regression tests cover the first layer of thin parts, mixed layers, zero sparse density, separate islands and the last dense layer. All 398 nonempty layer heights still match across four desktop exports. Xcode compilation and a signed iPad launch remain pending. The app produces no G-code.
 
 ## Gyroid placement and contour connections · 0.0.3
 

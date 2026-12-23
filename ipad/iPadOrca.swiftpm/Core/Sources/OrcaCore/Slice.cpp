@@ -4,6 +4,7 @@
 #include "Gyroid.hpp"
 #include "GyroidLinks.hpp"
 #include <clipper2/clipper.h>
+#include <deque>
 #include <numeric>
 
 struct StoredPath {
@@ -316,77 +317,161 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
     });
 }
 
-// A surface is exposed where an adjacent section is missing. Propagating
-// this test through contiguous sections also captures local ledges and holes.
+// PrintObject::discover_vertical_shells at 70c9b161. Remove shell strips
+// narrower than 0.65 spacings, close small gaps and add a small overlap.
+C::Paths64 vertical_shell(const C::Paths64 &middle, const C::Paths64 &common, double spacing) {
+    auto band = C::Difference(middle, common, C::FillRule::NonZero);
+    if (band.empty()) return {};
+    const double pitch = 1.05 * spacing;
+    const double opening = 0.5 * 0.65 * pitch, closing = 0.5 * 1.2 * pitch;
+    auto offset = [](const C::Paths64 &paths, double by) {
+        return C::InflatePaths(paths, by, C::JoinType::Square, C::EndType::Polygon);
+    };
+    band = offset(band, -opening);
+    band = offset(band, opening + closing);
+    band = offset(band, 0.2 * pitch - closing);
+    return C::Intersect(middle, band, C::FillRule::NonZero);
+}
+
+// FillConcentricInternal works on surfaces with the wall overlap removed.
+// Approximate a single narrow ring by its midline. Reject a centerline
+// that leaves the band or cuts across a hole. Other regions use scan lines.
+bool solid_ring(OCResult &result, size_t index, const C::Paths64 &region, double spacing) {
+    double width;
+    if (region.size() == 2) {
+        const double perimeter = C::Length(region[0], true) + C::Length(region[1], true);
+        width = 2 * C::Area(region) / perimeter;
+        if (width < 0.65 * spacing || width > 1.5 * spacing) return false;
+    } else if (region.size() == 1) {
+        // Compact tips: estimate one concentric line. The variable-width
+        // generator uses 0.85 nozzle diameters as its minimum bead width
+        // (FillConcentricInternal.cpp:48). Opposite sides need two beads.
+        constexpr double min_bead = 0.85 * 0.4 * units;
+        const auto bounds = C::GetBounds(region);
+        const double span = std::max(bounds.Width(), bounds.Height());
+        if (span < 2 * min_bead) return true; // too small even for a loop
+        if (span > 3 * spacing || std::min(bounds.Width(), bounds.Height()) < 2 * min_bead) return false;
+        width = 0.5 * std::min(bounds.Width(), bounds.Height());
+    } else {
+        return false;
+    }
+    auto center = C::InflatePaths({region[0]}, -width / 2, C::JoinType::Miter, C::EndType::Polygon);
+    if (center.size() != 1 || center.front().size() < 3) return false;
+    auto &loop = center.front();
+    loop.push_back(loop.front());
+    C::Clipper64 clip;
+    clip.AddOpenSubject(center);
+    clip.AddClip(region);
+    C::Paths64 closed, outside;
+    if (!clip.Execute(C::ClipType::Difference, C::FillRule::NonZero, closed, outside) || !outside.empty())
+        return false;
+    store_path(result, result.layers[index], loop, 6);
+    return true;
+}
+
 void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel cancel) {
     constexpr size_t bottom = 3, top = 5;
     constexpr double line_width = 0.45, min_area = 15 * units * units;
+    const double sparse_spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(s.height));
+    auto offset = [](const C::Paths64 &paths, double by) {
+        return C::InflatePaths(paths, by, C::JoinType::Miter, C::EndType::Polygon);
+    };
+    auto intersect = [](const C::Paths64 &a, const C::Paths64 &b) {
+        return C::Intersect(a, b, C::FillRule::NonZero);
+    };
+    // Only keep the nearby layers in memory. A fill surface is the area
+    // inside the last wall before the final half-spacing toolpath inset.
+    struct Surface {
+        C::Paths64 area;
+        double wall_spacing, solid_spacing;
+    };
+    std::deque<Surface> window;
+    size_t first = 0;
+    auto surface = [&](size_t j) -> const Surface & {
+        while (first + window.size() <= j) {
+            check_cancel(cancel);
+            const size_t k = first + window.size();
+            const float h = float(result.layers[k].info.print_z - (k ? result.layers[k-1].info.print_z : 0.));
+            auto spacing = [h](float width) { return Flow::rounded_rectangle_extrusion_spacing(width, h) * units; };
+            const double wall = spacing(k ? float(s.inner_width) : float(s.first_width));
+            const double solid = spacing(k ? 0.42f : float(s.first_width));
+            // PerimeterGenerator.cpp:2096-2114, A1 Standard.
+            const double overlap = (k == 0 || k+1 == result.layers.size() ? 0.25 : 0.15) * (wall + solid) / 2;
+            window.push_back({offset(polygons(result, k, 2), overlap - wall / 2), wall, solid});
+        }
+        return window[j-first];
+    };
     for (size_t i = 0; i < result.layers.size(); ++i) {
         check_cancel(cancel);
+        if (i >= bottom) { window.pop_front(); ++first; }
         auto &layer = result.layers[i];
+        const auto &current = surface(i);
+        const coord_t solid_spacing = coord_t(current.solid_spacing);
         const double base_z = i == 0 ? 0. : result.layers[i-1].info.print_z;
-        const double height = layer.info.print_z - base_z;
-        const double spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(height));
-        const coord_t solid_spacing = coord_t(Flow::rounded_rectangle_extrusion_spacing(
-            i == 0 ? float(s.first_width) : 0.42f, float(height)) * units);
-        // Classify small regions and solid shells with the original margin.
-        // Only sparse lines use the A1 infill-wall overlap below.
         const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
         const auto walls = polygons(result, i, 2);
-        auto interior = C::InflatePaths(walls, -margin * units,
-                                        C::JoinType::Miter, C::EndType::Polygon);
+        const auto interior = offset(walls, -margin * units);
         if (interior.empty()) continue;
-        // PerimeterGenerator.cpp:2096-2114 uses half the inner-wall spacing
-        // minus a fraction of the inner/solid spacing. FillBase.cpp:139
-        // then offsets by half the sparse spacing. Sparse spacing follows
-        // nominal layer height (Fill.cpp:1231) even with Precise Z.
-        const double sparse_spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(s.height));
-        const double overlap = 0.15 * (spacing * units + solid_spacing) / 2;
-        const double inset = 0.5 * (spacing + sparse_spacing) * units - overlap;
-        const bool extend = i >= bottom && s.gyroid_percent;
-        auto covered = extend ? C::InflatePaths(walls, -inset, C::JoinType::Miter, C::EndType::Polygon)
-                              : interior;
+
+        // Raw sections identify exposed roofs and floors. Common fill
+        // surfaces also account for the thickness of the neighboring walls.
+        auto covered = current.area;
+        auto common = current.area;
+        // The build plate takes priority when top and bottom overlap.
         for (size_t j = i + 1; i > 0 && !covered.empty(); ++j) {
             if (j >= result.layers.size()) {
                 covered.clear();
                 break;
             }
-            covered = C::Intersect(covered, polygons(result, j, 0), C::FillRule::NonZero);
-            // Keep at least 1 mm even when Precise Z shortens the final layers.
-            if (j - i >= top && result.layers[j-1].info.print_z - base_z >= 1.0 - EPSILON)
+            covered = intersect(covered, polygons(result, j, 0));
+            if (j-i >= top && result.layers[j-1].info.print_z - base_z >= 1.0 - EPSILON)
                 break;
+            if (!common.empty()) common = intersect(common, surface(j).area);
         }
-        // In a thin part give the build plate priority on layer one, then
-        // the roof. Never generate two sets of lines over the same region.
         auto middle = i < bottom ? C::Paths64{} : covered;
-        for (size_t j = 1; j <= bottom && !middle.empty(); ++j)
-            middle = C::Intersect(middle, polygons(result, i-j, 0), C::FillRule::NonZero);
-        // Retain the larger projected mask so extending to the wall never
-        // extends into a ledge, a projected hole or a solid shell.
-        auto sparse_limit = extend ? std::move(middle) : C::Paths64{};
-        if (extend) {
-            middle = C::Intersect(interior, sparse_limit, C::FillRule::NonZero);
-            covered = C::Intersect(interior, covered, C::FillRule::NonZero);
+        for (size_t j = 1; j <= bottom && !middle.empty(); ++j) {
+            middle = intersect(middle, polygons(result, i-j, 0));
+            if (j < bottom && !common.empty()) common = intersect(common, surface(i-j).area);
         }
         if (s.solid_shells) {
-            add_solid(result, i, C::Difference(covered, middle, C::FillRule::NonZero), solid_spacing, 4, cancel);
-            add_solid(result, i, C::Difference(interior, covered, C::FillRule::NonZero), solid_spacing, 5, cancel);
+            const auto roof = intersect(interior, covered);
+            add_solid(result, i, C::Difference(roof, middle, C::FillRule::NonZero), solid_spacing, 4, cancel);
+            add_solid(result, i, C::Difference(interior, roof, C::FillRule::NonZero), solid_spacing, 5, cancel);
         }
-        if (s.gyroid_percent && !middle.empty()) {
-            C::Clipper64 split;
-            split.AddSubject(middle);
-            C::PolyTree64 tree;
-            if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
-                throw "Could not classify infill regions.";
+        if (!middle.empty()) {
+            auto solid = vertical_shell(middle, common, current.solid_spacing);
             C::Paths64 sparse;
-            for_each_island(tree, [&](const C::Paths64 &region, double area) {
-                if (area >= min_area) sparse.insert(sparse.end(), region.begin(), region.end());
-                else if (s.solid_shells) add_solid(result, i, region, solid_spacing, 6, cancel);
-            });
-            if (!sparse.empty()) {
-                auto extended = C::InflatePaths(sparse, margin * units - inset, C::JoinType::Miter, C::EndType::Polygon);
-                sparse = C::Intersect(extended, sparse_limit, C::FillRule::NonZero);
-                if (!sparse.empty()) add_gyroid(result, layer, sparse, center, sparse_spacing, s.gyroid_percent, cancel);
+            if (s.gyroid_percent) {
+                // LayerRegion.cpp:621. Test area before subtracting half
+                // the sparse spacing. Small islands merge with the shell.
+                C::PolyTree64 tree;
+                C::Clipper64 split;
+                split.AddSubject(middle);
+                split.AddClip(solid);
+                if (!split.Execute(C::ClipType::Difference, C::FillRule::NonZero, tree))
+                    throw "Could not classify infill regions.";
+                for_each_island(tree, [&](const C::Paths64 &region, double area) {
+                    if (area > min_area) sparse.insert(sparse.end(), region.begin(), region.end());
+                });
+                solid = C::Difference(middle, sparse, C::FillRule::NonZero);
+                auto lines = offset(sparse, -0.5 * sparse_spacing * units);
+                if (!lines.empty()) add_gyroid(result, layer, lines, center, sparse_spacing, s.gyroid_percent, cancel);
+            }
+            if (s.solid_shells && !solid.empty()) {
+                C::PolyTree64 tree;
+                C::Clipper64 split;
+                split.AddSubject(solid);
+                split.AddClip(offset(walls, -current.wall_spacing / 2));
+                if (!split.Execute(C::ClipType::Intersection, C::FillRule::NonZero, tree))
+                    throw "Could not classify internal shells.";
+                C::Paths64 scan;
+                for_each_island(tree, [&](const C::Paths64 &region, double) {
+                    check_cancel(cancel);
+                    if (!solid_ring(result, i, region, current.solid_spacing))
+                        scan.insert(scan.end(), region.begin(), region.end());
+                });
+                if (!scan.empty())
+                    add_solid(result, i, offset(scan, -current.solid_spacing / 2), solid_spacing, 6, cancel);
             }
         }
         layer.info.path_count = int32_t(layer.paths.size());

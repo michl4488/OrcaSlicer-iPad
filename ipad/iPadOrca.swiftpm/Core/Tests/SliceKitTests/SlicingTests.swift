@@ -187,6 +187,54 @@ final class SlicingTests: XCTestCase {
         }
     }
 
+    func testSlopedShellAndSparseTransition() throws {
+        // Desktop A1 reference: mixed layers 4...68, fully dense from
+        // layer 69 to 88, no infill above the last concentric tip path.
+        let model = try shells(Mesh.pyramid().points)
+        for n in 4...100 {
+            let layer = try XCTUnwrap(model.layer(at: n-1))
+            let solid = layer.paths.filter { $0.kind == .solidInfill }
+            let sparse = layer.paths.filter { $0.kind == .gyroid }
+            XCTAssertEqual(!solid.isEmpty, n <= 88, "Layer \(n)")
+            XCTAssertEqual(!sparse.isEmpty, n <= 68, "Layer \(n)")
+            if n <= 68 {
+                let loop = try XCTUnwrap(solid.first?.points)
+                XCTAssertEqual(solid.count, 1)
+                XCTAssertEqual(loop.first, loop.last)
+                let halfSide = (20 - layer.sliceZ) / 2
+                for p in loop {
+                    let inset = halfSide - max(abs(p.x-10), abs(p.y-10))
+                    XCTAssertEqual(inset, 1.059, accuracy: 0.003)
+                }
+                let radius = try XCTUnwrap(sparse.flatMap(\.points).map { max(abs($0.x-10), abs($0.y-10)) }.max())
+                XCTAssertGreaterThanOrEqual(halfSide - radius, 1.472 - 0.001)
+                if n == 4 || n == 68 {
+                    XCTAssertEqual(halfSide - radius, 1.472, accuracy: 0.001)
+                }
+            }
+        }
+    }
+
+    func testSlopedShellStaysLocalWithoutSparseFill() throws {
+        let vertices = try Mesh.pyramid().points + cube(Vertex(25,0,0))
+        let model = try shells(vertices, density: 0)
+        let layer = try XCTUnwrap(model.layer(at: 49))
+        XCTAssertFalse(layer.paths.contains { $0.kind == .gyroid })
+        let solids = layer.paths.filter { $0.kind == .solidInfill }
+        XCTAssertEqual(solids.count, 1)
+        XCTAssertTrue(solids.flatMap(\.points).allSatisfy { $0.x < 20 })
+        // A sparse-only request still respects the space reserved for the shell.
+        let sparseOnly = try gyroid(vertices)
+        let preview = try XCTUnwrap(sparseOnly.layer(at: 49))
+        XCTAssertFalse(preview.paths.contains { $0.kind == .solidInfill })
+        let points = preview.paths.filter { $0.kind == .gyroid }.flatMap(\.points)
+        XCTAssertTrue(points.contains { $0.x < 20 })
+        XCTAssertTrue(points.contains { $0.x > 25 })
+        for p in points where p.x < 20 {
+            XCTAssertLessThanOrEqual(max(abs(p.x-10), abs(p.y-10)), 3.579)
+        }
+    }
+
     func testGyroidDensityAndShells() throws {
         let vertices = cube(.zero, height: 4)
         let empty = try gyroid(vertices, density: 0)
