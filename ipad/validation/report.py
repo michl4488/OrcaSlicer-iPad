@@ -13,7 +13,8 @@ for i,l in enumerate(layers):
     def bead(width):
         return 0.2 * (width - 0.2) + math.pi * 0.1**2
     outside = max(0, 4 * (side - outer))
-    inside = max(0, outside - 4 * (bead(outer) + bead(inner)) / 0.2)
+    # Precise wall with Inner/Outer uses half the sum of the two widths.
+    inside = max(0, outside - 4 * (outer + inner))
     assert abs(l['wallLengthMM'] - (outside + inside)) < 0.0001
     assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
     for polygon in l['contours'] + l['inner'] + l['outer']:

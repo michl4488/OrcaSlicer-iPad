@@ -45,7 +45,25 @@ final class SlicingTests: XCTestCase {
         XCTAssertEqual(first.paths[1].points.map(\.x).min()!, 0.25, accuracy: 1e-5)
         let second = try XCTUnwrap(job.layer(at: 1))
         XCTAssertEqual(second.paths[1].points.map(\.x).min()!, 0.21, accuracy: 1e-5)
-        XCTAssertEqual(second.paths[2].points.map(\.x).min()!, 0.21+0.435-0.2*(1-Double.pi/4), accuracy: 1e-5)
+        XCTAssertEqual(second.paths[2].points.map(\.x).min()!, 0.21+0.435, accuracy: 1e-5)
+    }
+
+    func testPreciseWallSequenceAndFallback() throws {
+        let mesh = try Mesh(cube(.zero, height: 1))
+        for order in WallSequence.allCases {
+            for precise in [false, true] {
+                let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset,
+                                          preciseWall: precise, wallSequence: order)
+                let layer = try XCTUnwrap(job.layer(at: 1))
+                let outer = try XCTUnwrap(layer.paths[1].points.map(\.x).min())
+                let inner = try XCTUnwrap(layer.paths[2].points.map(\.x).min())
+                // Classic PerimeterGenerator, 0.42/0.45 widths at 0.20 mm height.
+                let gap = precise && order == .innerOuter ? 0.435 : 0.392079
+                XCTAssertEqual(outer, 0.21, accuracy: 1e-7)
+                XCTAssertEqual(inner - outer, gap, accuracy: 1e-7)
+                XCTAssertEqual(layer.wallLengthMM, 8 * (19.58 - gap), accuracy: 1e-6)
+            }
+        }
     }
 
     func testClosedWallLengthAndFlow() throws {
@@ -53,14 +71,14 @@ final class SlicingTests: XCTestCase {
         // Analytical oracle: a rectangle with two semicircular end caps.
         func area(_ width: Double) -> Double { (width - 0.2) * 0.2 + Double.pi * 0.01 }
         let first = try XCTUnwrap(job.layer(at: 0))
-        let firstSpacing = area(0.5) / 0.2
+        let firstSpacing = 0.5
         let firstLength = 4 * (19.5 + 19.5 - 2 * firstSpacing)
         XCTAssertEqual(first.wallLengthMM, firstLength, accuracy: 1e-5)
         XCTAssertEqual(first.wallVolumeMM3, firstLength * area(0.5), accuracy: 1e-5)
 
         let second = try XCTUnwrap(job.layer(at: 1))
         let outer = 4 * (20.0 - 0.42)
-        let inner = outer - 4 * (area(0.42) + area(0.45)) / 0.2
+        let inner = outer - 4 * (0.42 + 0.45)
         XCTAssertEqual(second.wallLengthMM, outer + inner, accuracy: 1e-5)
         XCTAssertEqual(second.wallVolumeMM3, outer * area(0.42) + inner * area(0.45), accuracy: 1e-5)
         let tip = try XCTUnwrap(slice(Mesh.pyramid().points).layer(at: 99))
@@ -110,7 +128,7 @@ final class SlicingTests: XCTestCase {
                 let outer = 0.42 - h * (1 - Double.pi / 4)
                 let inner = 0.45 - h * (1 - Double.pi / 4)
                 let length = 4 * (20.0 - 0.42)
-                let expected = h * (length * outer + (length - 4 * (outer + inner)) * inner)
+                let expected = h * (length * outer + (length - 4 * (0.42 + 0.45)) * inner)
                 XCTAssertEqual(layer.wallVolumeMM3, expected, accuracy: 1e-5)
             }
         }
@@ -136,6 +154,12 @@ final class SlicingTests: XCTestCase {
                 XCTAssertEqual(first.printZ, preset.firstHeight, accuracy: 1e-6)
                 XCTAssertEqual(second.printZ, preset.firstHeight + preset.height, accuracy: 1e-6)
                 XCTAssertEqual(second.paths.count, 1+preset.walls)
+                let offsets = try second.paths.dropFirst().map { try XCTUnwrap($0.points.map(\.x).min()) }
+                XCTAssertEqual(offsets[1] - offsets[0], (preset.outer + preset.inner) / 2, accuracy: 2e-6)
+                let spacing = preset.inner - preset.height * (1 - Double.pi / 4)
+                for i in 2..<offsets.count {
+                    XCTAssertEqual(offsets[i] - offsets[i-1], spacing, accuracy: 2e-6)
+                }
             }
         }
     }

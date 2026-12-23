@@ -48,6 +48,11 @@ with (target/'SliceKit/Presets.swift').open('w') as stream:
         print('    Printer(name: %s, minHeight: %s, maxHeight: %s, defaultName: %s, presets: [' % (
             json.dumps(m['name']), m['min_layer_height'][0], m['max_layer_height'][0], json.dumps(default)),file=stream)
         for p in presets:
+            # PrintConfig.cpp:2428,3739,11116. The pinned A1 presets all use
+            # the same defaults, including the legacy wall_infill_order alias.
+            assert p.get('precise_outer_wall', '1') == '1'
+            assert p.get('wall_sequence', 'inner wall/outer wall') == 'inner wall/outer wall'
+            assert p.get('wall_infill_order', 'inner wall/outer wall/infill') == 'inner wall/outer wall/infill'
             print('        ProcessPreset(name: %s, height: %s, firstHeight: %s, outer: %s, inner: %s, firstWidth: %s, walls: %s),' % (
                 json.dumps(p['name']), p['layer_height'], p['initial_layer_print_height'], p['outer_wall_line_width'],
                 p['inner_wall_line_width'],p['initial_layer_line_width'], p['wall_loops']),file=stream)

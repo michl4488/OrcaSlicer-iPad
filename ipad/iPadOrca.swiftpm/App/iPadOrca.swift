@@ -25,6 +25,8 @@ private struct Workspace: View {
     @State private var tab = "Prepare"
     @State private var category = 0
     @State private var preciseZHeight = false
+    @State private var preciseWall = true
+    @State private var wallSequence = WallSequence.innerOuter
 
     private var printer: Printer { a1Printers[printerIndex] }
     private var busy: Bool { operation != nil }
@@ -151,10 +153,27 @@ private struct Workspace: View {
                         }
                     case "Precision":
                         DisclosureGroup(group) {
+                            Toggle("Precise wall", isOn: Binding(
+                                get: { preciseWall },
+                                set: { preciseWall = $0; result = nil }
+                            )).disabled(wallSequence != .innerOuter)
                             Toggle("Precise Z height", isOn: Binding(
                                 get: { preciseZHeight },
                                 set: { preciseZHeight = $0; result = nil }
                             ))
+                        }
+                    case "Walls and surfaces":
+                        DisclosureGroup(group) {
+                            Picker("Walls printing order", selection: Binding(
+                                get: { wallSequence },
+                                set: { wallSequence = $0; result = nil }
+                            )) {
+                                ForEach(WallSequence.allCases, id: \.self) { order in
+                                    Text(order.rawValue).tag(order)
+                                }
+                            }
+                            Text("Order affects preview spacing only. Precise wall applies to Inner/Outer.")
+                                .font(.caption)
                         }
                     case "Walls": LabeledContent("Wall loops", value: String(preset.walls))
                     default: Text(group).foregroundStyle(.secondary)
@@ -226,8 +245,10 @@ private struct Workspace: View {
         guard let mesh else { return }
         if result != nil { tab = "Preview"; return }
         let machine = printer, process = preset, precise = preciseZHeight
+        let wall = preciseWall, sequence = wallSequence
         run("Slicing geometry…") {
-            try SlicedModel(mesh: mesh, printer: machine, preset: process, preciseZHeight: precise)
+            try SlicedModel(mesh: mesh, printer: machine, preset: process, preciseZHeight: precise,
+                            preciseWall: wall, wallSequence: sequence)
         } apply: { [self] model in
             result = model
             tab = "Preview"

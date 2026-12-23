@@ -11,7 +11,13 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Compare outer-to-inner spacing with the original PerimeterGenerator, including the wall sequence condition for precise_outer_wall.
+2. Compare the minimum feature width for a single classic wall with the pinned desktop source. Test a thin rectangular section around the cutoff.
+
+## Classic wall spacing · 2026-12-23
+
+The preview follows [PerimeterGenerator.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PerimeterGenerator.cpp#L1513-L1518) for the first gap. With the A1 0.20 mm Standard process, Precise wall and Inner/Outer give a 0.435 mm centerline gap on layer two. The other five combinations of sequence and toggle give 0.392079 mm. Further inner walls retain normal flow spacing. The preview does not plan print order.
+
+All 13 Linux release tests passed, including spacing across 29 A1 presets. The 100-layer STL report and C bridge sanitizer checks passed. Layer 50 now estimates 73.96 mm of walls and 5.789 mm³ of wall material. [The previous macOS job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51226882207) was cancelled. Device compilation remains unverified.
 
 ## Wall flow checkpoint
 

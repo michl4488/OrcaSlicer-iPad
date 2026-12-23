@@ -42,6 +42,8 @@ Use a closed, consistently oriented binary or simple ASCII STL in millimeters. T
 
 The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Infill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
+**Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. It does not schedule extrusion moves.
+
 ## Join the project
 
 Run these commands from the ipad directory with Swift 5.9+ and C++17.

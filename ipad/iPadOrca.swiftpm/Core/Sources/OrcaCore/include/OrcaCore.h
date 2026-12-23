@@ -14,6 +14,7 @@ typedef struct {
     double outer_width, inner_width, first_width;
     int32_t walls;
     bool precise_z_height;
+    bool precise_outer_wall, inner_outer_sequence;
 } OCSettings;
 
 typedef struct { float x, y; } OCPoint;

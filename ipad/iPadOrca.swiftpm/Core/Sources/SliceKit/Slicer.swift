@@ -2,6 +2,13 @@
 import Foundation
 import OrcaCore
 
+// Used only for the classic spacing rule. Preview paths have no print order.
+public enum WallSequence: String, CaseIterable, Sendable {
+    case innerOuter = "Inner/Outer"
+    case outerInner = "Outer/Inner"
+    case innerOuterInner = "Inner/Outer/Inner"
+}
+
 public struct ProcessPreset: Sendable, Hashable {
     public let name: String
     public let height, firstHeight, outer, inner, firstWidth: Double
@@ -47,7 +54,8 @@ public final class SlicedModel: @unchecked Sendable {
     public let size: Vertex
     public let preset: ProcessPreset
 
-    public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false) throws {
+    public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false,
+                preciseWall: Bool = true, wallSequence: WallSequence = .innerOuter) throws {
         guard printer.presets.contains(preset) else {
             throw SliceError(message: "Choose a process compatible with this nozzle.")
         }
@@ -63,7 +71,8 @@ public final class SlicedModel: @unchecked Sendable {
                                   min_height: printer.minHeight, max_height: printer.maxHeight,
                                   outer_width: preset.outer, inner_width: preset.inner,
                                   first_width: preset.firstWidth, walls: Int32(preset.walls),
-                                  precise_z_height: preciseZHeight)
+                                  precise_z_height: preciseZHeight, precise_outer_wall: preciseWall,
+                                  inner_outer_sequence: wallSequence == .innerOuter)
         var reason: UnsafePointer<CChar>?
         let result = vertices.withUnsafeBufferPointer {
             oc_slice($0.baseAddress, Int32($0.count), settings, { Task.isCancelled }, &reason)

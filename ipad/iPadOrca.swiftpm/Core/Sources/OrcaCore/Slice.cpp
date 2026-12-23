@@ -130,8 +130,13 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     const float outer = float(first ? s.first_width : s.outer_width);
     const float inner = float(first ? s.first_width : s.inner_width);
     double inset = outer / 2.;
-    double spacing = Flow::rounded_rectangle_extrusion_spacing(outer, h);
-    const double next = Flow::rounded_rectangle_extrusion_spacing(inner, h);
+    // Classic walls, PerimeterGenerator.cpp:1513-1518,1675 at 70c9b161.
+    // Point.hpp scaled<coord_t> truncates the float distance to integer units.
+    const float inner_spacing = Flow::rounded_rectangle_extrusion_spacing(inner, h);
+    const float first_gap = s.precise_outer_wall && s.inner_outer_sequence
+        ? 0.5f * (outer + inner)
+        : 0.5f * (Flow::rounded_rectangle_extrusion_spacing(outer, h) + inner_spacing);
+    const auto scaled_gap = [](float mm) { return int32_t(mm / float(SCALING_FACTOR)); };
     for (int wall = 0; wall < s.walls && !region.empty(); ++wall) {
         auto paths = C::InflatePaths(region, -inset*units, C::JoinType::Miter, C::EndType::Polygon);
         if (paths.empty()) break;
@@ -147,8 +152,7 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
             info.wall_length_mm += wall_length;
             info.wall_volume_mm3 += wall_length * volume_per_mm;
         }
-        inset += (spacing + next) / 2.;
-        spacing = next;
+        inset += scaled_gap(wall == 0 ? first_gap : inner_spacing) / units;
     }
     auto &layer = result.layers.back();
     layer.info.path_count = int32_t(layer.paths.size());
