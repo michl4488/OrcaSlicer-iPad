@@ -20,6 +20,7 @@ with (cpp / 'Orca.inc').open('w') as stream:
         'libslic3r.h': [(95,95), (312,323)],
         'Slicing.cpp': [(725,819), (912,972)],
         'PerimeterGenerator.cpp': [(46,50)],
+        'Fill/FillBase.cpp': [(408,424)],
         'Flow.cpp': [(208,214), (226,238)],
         'TriangleMeshSlicer.cpp': [(71,412), (567,600), (1163,1292)],
     }.items():
@@ -53,6 +54,10 @@ with (target/'SliceKit/Presets.swift').open('w') as stream:
             # the same defaults, including the legacy wall_infill_order alias.
             if p['name'] == '0.20mm Standard @BBL A1':
                 # Gyroid preview assumptions for this process only.
+                assert p['top_surface_pattern'] == 'monotonicline' and p['bottom_surface_pattern'] == 'monotonic'
+                assert p['top_shell_thickness'] == '1.0' and p['bottom_shell_thickness'] == '0'
+                assert p['internal_solid_infill_line_width'] == p['top_surface_line_width'] == '0.42'
+                assert p['initial_layer_infill_line_width'] == '0.5'
                 assert p['infill_direction'] == '45' and p['sparse_infill_line_width'] == '0.45'
                 assert p['bottom_shell_layers'] == '3' and p['top_shell_layers'] == '5'
                 assert p['minimum_sparse_infill_area'] == '15' and p['wall_loops'] == '2'

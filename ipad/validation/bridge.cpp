@@ -13,7 +13,7 @@ static bool interrupt() { return ++polls >= 6; }
 int main() {
     const OCVertex a{0,0,0}, b{20,0,0}, c{20,20,0}, d{0,20,0}, tip{10,10,20};
     OCVertex v[]{a,c,b, a,d,c, a,b,tip, b,c,tip, c,d,tip, d,a,tip};
-    OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2,false,true,true,15};
+    OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2,false,true,true,15,true};
     const char *why = nullptr;
     assert(!oc_slice(v,18,settings,interrupt,&why) && why && polls == 6);
     assert(!oc_slice(nullptr,18,settings,nullptr,&why) && why);
@@ -23,6 +23,7 @@ int main() {
     assert(r && !why && oc_count(r)==100);
     assert(std::abs(oc_layer(r,49).area - 102.01) < .0001);
     assert(oc_path(r,0,0).count==4);
+    assert(oc_path(r,0,3).kind == 4 && oc_path(r,0,3).count == 2);
     assert(oc_path(r,49,3).kind == 3 && oc_path(r,49,3).count >= 2);
     // A reduced outer wall fits on the 0.50 mm square, but not the 0.30 mm tip.
     assert(oc_path(r,97,1).kind == 1 && oc_layer(r,97).path_count == 2);

@@ -29,6 +29,10 @@ struct SlicingParameters {
     double object_print_z_height() const { return object_height; }
 };
 
+struct Fill {
+    static coord_t _adjust_solid_spacing(coord_t width, coord_t distance);
+};
+
 struct FlowErrorNegativeFlow {};
 struct Flow {
     float m_width, m_height;

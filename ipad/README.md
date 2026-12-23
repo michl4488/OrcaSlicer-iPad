@@ -40,11 +40,17 @@ G-code exists yet. The SwiftUI device build still needs verification.
 
 Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
 
-The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Solid fill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
+The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
 **Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. It does not schedule extrusion moves.
 
 For small isolated features, the classic wall preview can reduce the outer line width. It tests each island separately, subtracting its holes. The A1 0.20 mm Standard test pyramid uses a reduced outer line on layers 97 and 98. Layers 99 and 100 have contours only. This is the classic generator's narrow-loop rule with **Detect thin wall** off. Medial-axis lines and variable-width Arachne paths remain unsupported.
+
+## Solid surfaces
+
+Select **0.20mm Standard @BBL A1** with the 0.4 mm nozzle. **Strength → Top/bottom shells** shows the profile values. Import **Cube.stl** and slice the plate. On the 20 mm cube, layers 1–3 show the bottom in pink, 4–95 show Gyroid at the default 15%, and 96–100 show the top in green. Tap the legend to hide or show lines. Setting sparse density to zero keeps the shells. Small internal areas below 15 mm² use purple solid lines when sparse fill is enabled.
+
+The preview uses Orca's original solid spacing adjustment and rounded rectangle flow. Its own clipping pass orders open lines across each island, alternating 45° and 135°. The A1 profile specifies Monotonic below and Monotonic line above. Both are shown as separate segments. The preview does not implement Orca's region chaining, bridge angles, one-wall top surfaces or gap fill. Shells are limited to the interior inside the second wall. The 1 mm minimum roof thickness can add layers when Precise Z shortens the last layers. SliceKit callers opt in with `solidShells: true`.
 
 ## Gyroid preview
 
@@ -52,7 +58,7 @@ For **0.20mm Standard @BBL A1** with the 0.4 mm nozzle, **Strength → Infill** 
 
 The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It clips open lines to an estimated interior inside the second wall. It reserves three lower layers and five upper layers by intersecting nearby sections, omits regions under 15 mm² and leaves holes empty. The pyramid shows Gyroid on layers 4–70. The viewer reports wall-only volume.
 
-The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. No solid surfaces, travel moves or printable paths are generated.
+The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. No travel moves or printable paths are generated.
 
 ## Standalone engine build
 
@@ -95,9 +101,10 @@ by default. This initial prototype and documentation were AI-assisted.
 Run from the ipad directory. The JSON output overwrites the specified file.
 
     swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Pyramid.stl pyramid.json
-    python3 validation/report.py pyramid.json iPadOrca-Test.html
+    swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Cube.stl cube.json
+    python3 validation/report.py pyramid.json iPadOrca-Test.html cube.json
 
-Open the report locally in a JavaScript-enabled browser. The report checks all 100 pyramid sections against A(z) = (20 − z)². Without JavaScript the page shows layer 50. The command-line tool accepts other STL files, but the report script expects this test pyramid. Run `sh validation/check-cpp.sh` for the C bridge and sanitizer checks.
+Open the report locally in a JavaScript-enabled browser. The report checks all 100 pyramid sections against A(z) = (20 − z)². The cube check also verifies shell layers, spacing and direction. Without JavaScript the combined report shows cube layer 100. The report script accepts the pyramid JSON and optional cube JSON. The CLI accepts other STL files. Run `sh validation/check-cpp.sh` for the C bridge and sanitizer checks.
 
 ## Contributions and licensing
 
@@ -107,6 +114,6 @@ The modified port is licensed under GNU AGPL v3 (LICENSE.txt). The included Clip
 
 ## Build checks
 
-Run `sh validation/check-core.sh` from the ipad directory on Linux or macOS with Swift, Python 3 and a C++17 compiler. This checks the Xcode target against the flat App directory, verifies local SliceKit references, parses the app sources, runs release tests and checks all 100 slices of the binary pyramid. Type checking SwiftUI still requires Xcode. Set IPAD_BUILD_DIR to a dedicated scratch directory to reuse compiled objects.
+Run `sh validation/check-core.sh` from the ipad directory on Linux or macOS with Swift, Python 3 and a C++17 compiler. This checks the Xcode target against the flat App directory, verifies local SliceKit references, parses the app sources, runs release tests and checks all 200 sections of the binary pyramid and cube. Type checking SwiftUI still requires Xcode. Set IPAD_BUILD_DIR to a dedicated scratch directory to reuse compiled objects.
 
 On a Mac with full Xcode, `sh check-mac.sh` also builds an unsigned device app. The iPad Orca workflow runs this script on a standard Intel macOS host targeting arm64 iPad hardware. An independent Ubuntu job checks the core and project references even when no Mac is available. A successful build still requires a separate signed test on physical hardware before 0.1.0.

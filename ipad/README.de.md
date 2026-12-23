@@ -61,9 +61,12 @@ nicht reproduziert oder behoben.
   Schnittsegmente pro Ebene, 12 Millionen insgesamt und 3 Millionen Ausgabepunkte.
 - Geschlossene Querschnitte mit Löchern und angenäherte Wandmittellinien.
   Ein schmaler Bereich kann eine Kontur ohne Wand besitzen. Keine adaptive
-  Wandbreite, Lückenfüllung, massive Füllung, Stützen, Nahtwahl, Fahrwege oder Extrusion.
+  Wandbreite, Lückenfüllung, Stützen, Nahtwahl, Fahrwege oder Extrusion.
   Bei **0.20mm Standard @BBL A1** zeigt **Strength → Infill** eine Gyroid-Vorschau
   mit 0 bis 40 % Dichte. Die Testpyramide verwendet 15 %.
+  **Strength → Top/bottom shells** zeigt die Profilwerte. Bei **Cube.stl**
+  sind Schicht 1–3 unten und 96–100 oben massiv gefüllt. Die Vorschau zeigt
+  offene Linien ohne Verbindungen und ohne Druckreihenfolge.
   Die berechnete Fläche beschreibt die Geometrie, nicht den Materialverbrauch.
 - Kein druckbarer G-Code, keine 3MF-Projekte, keine AMS- oder Cloud-Verbindung,
   kein Druckauftrag. Device, Project und Calibration sind Platzhalter.
@@ -74,16 +77,17 @@ nicht reproduziert oder behoben.
 
 ## Reproduzierbare Tests
 
-Die Datei iPadOrca-Test.html stellt die 100 vorberechneten Schichten der
-Pyramide ohne Netzwerkzugriff dar. Wenn eine Dateivorschau JavaScript
-blockiert, ist nur Schicht 50 sichtbar. In einem Browser mit JavaScript
+Die Datei iPadOrca-Test.html stellt je 100 vorberechnete Schichten von
+Würfel und Pyramide ohne Netzwerkzugriff dar. Wenn eine Dateivorschau JavaScript
+blockiert, ist nur Schicht 100 des Würfels sichtbar. In einem Browser mit JavaScript
 lässt sich der Regler bewegen.
 
 Im entpackten Ordner mit Swift 5.9 oder neuer und einem C++17-Compiler
 
     swift test --package-path iPadOrca.swiftpm/Core -c release -j 2
     swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Pyramid.stl pyramid.json
-    python3 validation/report.py pyramid.json iPadOrca-Test.html
+    swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck Cube.stl cube.json
+    python3 validation/report.py pyramid.json iPadOrca-Test.html cube.json
 
 Der letzte Befehl überprüft alle Querschnitte der 20-mm-Pyramide anhand
 der Formel A(z) = (20 − z)². Schicht 1 ergibt 396,01 mm² und Schicht 100
@@ -91,7 +95,7 @@ ergibt 0,01 mm². Schicht 100 ist zu schmal für die erste Wand.
 
 iPadOrcaCheck akzeptiert auch eigene STL-Pfade. Der optionale zweite Pfad
 erhält die Schichtdaten als JSON und wird überschrieben. Das HTML-Skript
-ist speziell für die Testpyramide ausgelegt.
+ist für die Testpyramide und den Testwürfel ausgelegt.
 
 Die XCTest-Fälle prüfen unter anderem Hohlräume, getrennte Körper,
 koplanare Kanten, wandabhängige Versätze, alle A1-Prozesse, beide STL-Formate,

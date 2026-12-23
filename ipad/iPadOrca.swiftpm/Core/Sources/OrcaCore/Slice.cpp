@@ -31,9 +31,9 @@ void check_cancel(OCCancel cancel) {
 bool between(double x, double lo, double hi) { return x >= lo && x <= hi; }
 
 void validate(OCSettings s) {
-    if (s.gyroid_percent && (s.gyroid_percent > 40 || s.walls != 2 || s.height != .20 ||
+    if ((s.solid_shells || s.gyroid_percent) && (s.gyroid_percent > 40 || s.walls != 2 || s.height != .20 ||
                              s.first_height != .20 || s.outer_width != .42 || s.inner_width != .45))
-        throw "Gyroid preview requires A1 0.20mm Standard and 1 to 40 percent density.";
+        throw "Fill preview requires A1 0.20mm Standard and up to 40 percent sparse density.";
     if (!between(s.min_height, .01, 1) || !between(s.max_height, s.min_height, 1) ||
         !between(s.first_height, s.min_height, s.max_height) || !between(s.height, s.min_height, s.max_height) ||
         !between(s.outer_width, s.height, 3) || !between(s.inner_width, s.height, 3) ||
@@ -234,56 +234,134 @@ C::Paths64 polygons(const OCResult &result, size_t index, int kind) {
     return paths;
 }
 
-void add_gyroid(OCResult &result, OCSettings s, OCCancel cancel) {
-    // A1 0.4 nozzle, 0.20 Standard, one line per wave. Reserve the first
-    // three and last five layers, including locally exposed steps.
-    constexpr size_t bottom = 3, top = 5;
-    constexpr double line_width = 0.45;
-    constexpr double min_area = 15 * units * units;
-    for (size_t i = bottom; i + top < result.layers.size(); ++i) {
+void add_gyroid(OCResult &result, StoredLayer &layer, const C::Paths64 &interior,
+                double spacing, unsigned percent, OCCancel cancel) {
+    const auto bounds = C::GetBounds(interior);
+    auto waves = OrcaGyroid::waves({{bounds.left, bounds.top}, {bounds.right, bounds.bottom}},
+                                   layer.info.print_z, spacing, percent);
+    C::Paths64 lines;
+    for (const auto &wave : waves) {
+        auto &line = lines.emplace_back();
+        line.reserve(wave.points.size());
+        for (const auto &p : wave.points) line.emplace_back(p.x(), p.y());
+    }
+    check_cancel(cancel);
+    C::Clipper64 clip;
+    clip.AddOpenSubject(lines);
+    clip.AddClip(interior);
+    C::Paths64 closed, segments;
+    if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, segments))
+        throw "Gyroid clipping failed.";
+    for (const auto &line : segments) {
+        if (line.size() < 2 || C::Length(line, false) < 0.8 * spacing * units) continue;
+        store_path(result, layer, line, 3);
+    }
+}
+
+// Classic solid preview. Generate parallel lines at alternating 45/135 degrees,
+// clip them as open paths and order each island across the sweep direction.
+// Travel, connections between lines and bridge direction are separate stages.
+void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
+               coord_t nominal, int kind, OCCancel cancel) {
+    if (regions.empty()) return;
+    C::PolyTree64 tree;
+    C::Clipper64 split;
+    split.AddSubject(regions);
+    if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
+        throw "Could not classify solid surfaces.";
+    auto &layer = result.layers[index];
+    const double sign = index % 2 ? -1. : 1.;
+    const double k = std::sqrt(0.5);
+    const auto across = [=](C::Point64 p) { return k * (p.x - sign * p.y); };
+    const auto along = [=](C::Point64 p) { return k * (sign * p.x + p.y); };
+    const auto point = [=](double a, double b) {
+        return C::Point64(std::llround(k * (a + sign * b)), std::llround(k * (b - sign * a)));
+    };
+    for_each_island(tree, [&](const C::Paths64 &island, double) {
         check_cancel(cancel);
-        auto &layer = result.layers[i];
-        const double height = layer.info.print_z - result.layers[i-1].info.print_z;
-        const double spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(height));
-        // Conservative centerline margin. Desktop overlap and solid shell
-        // classification still need a separate comparison.
-        auto interior = C::InflatePaths(polygons(result, i, 2), -0.5 * (s.inner_width + line_width) * units,
-                                        C::JoinType::Miter, C::EndType::Polygon);
-        for (size_t j = i-bottom; j <= i+top && !interior.empty(); ++j) {
-            if (j != i)
-                interior = C::Intersect(interior, polygons(result, j, 0), C::FillRule::NonZero);
+        double lo = across(island.front().front()), hi = lo;
+        double start = along(island.front().front()), end = start;
+        for (auto p : island.front()) {
+            lo = std::min(lo, across(p));
+            hi = std::max(hi, across(p));
+            start = std::min(start, along(p));
+            end = std::max(end, along(p));
         }
-        if (interior.empty() || C::Area(interior) < min_area) continue;
-        // The small-region cutoff applies independently to each island.
-        C::Clipper64 split;
-        split.AddSubject(interior);
-        C::PolyTree64 tree;
-        if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
-            throw "Could not classify Gyroid regions.";
-        interior.clear();
-        for_each_island(tree, [&](const C::Paths64 &region, double area) {
-            if (area >= min_area) interior.insert(interior.end(), region.begin(), region.end());
-        });
-        if (interior.empty()) continue;
-        const auto bounds = C::GetBounds(interior);
-        auto waves = OrcaGyroid::waves({{bounds.left, bounds.top}, {bounds.right, bounds.bottom}},
-                                       layer.info.print_z, spacing, s.gyroid_percent);
+        const coord_t width = coord_t(std::llround(hi - lo));
+        if (width <= 0) return;
+        const coord_t gap = Fill::_adjust_solid_spacing(width, nominal);
+        const double first = width < gap ? (lo + hi) / 2 : lo + (gap + EPSILON * units) / 2;
         C::Paths64 lines;
-        for (const auto &wave : waves) {
-            auto &line = lines.emplace_back();
-            line.reserve(wave.points.size());
-            for (const auto &p : wave.points) line.emplace_back(p.x(), p.y());
-        }
-        check_cancel(cancel);
+        for (double a = first; a < hi; a += gap)
+            lines.push_back({point(a, start - gap), point(a, end + gap)});
         C::Clipper64 clip;
         clip.AddOpenSubject(lines);
-        clip.AddClip(interior);
+        clip.AddClip(island);
         C::Paths64 closed, segments;
         if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, segments))
-            throw "Gyroid clipping failed.";
-        for (const auto &line : segments) {
-            if (line.size() < 2 || C::Length(line, false) < 0.8 * spacing * units) continue;
-            store_path(result, layer, line, 3);
+            throw "Could not clip solid lines.";
+        // Clipping can reverse a segment or split one row at a hole.
+        for (auto &line : segments)
+            if (along(line.front()) > along(line.back())) std::reverse(line.begin(), line.end());
+        auto key = [&](const C::Path64 &line) {
+            return std::make_pair(std::llround((across(line.front()) - first) / gap), along(line.front()));
+        };
+        std::sort(segments.begin(), segments.end(), [&](const auto &a, const auto &b) { return key(a) < key(b); });
+        for (const auto &line : segments)
+            if (line.size() >= 2) store_path(result, layer, line, kind);
+    });
+}
+
+// A surface is exposed where an adjacent section is missing. Propagating
+// this test through contiguous sections also captures local ledges and holes.
+void add_fill(OCResult &result, OCSettings s, OCCancel cancel) {
+    constexpr size_t bottom = 3, top = 5;
+    constexpr double line_width = 0.45, min_area = 15 * units * units;
+    for (size_t i = 0; i < result.layers.size(); ++i) {
+        check_cancel(cancel);
+        auto &layer = result.layers[i];
+        const double base_z = i == 0 ? 0. : result.layers[i-1].info.print_z;
+        const double height = layer.info.print_z - base_z;
+        const double spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(height));
+        const coord_t solid_spacing = coord_t(Flow::rounded_rectangle_extrusion_spacing(
+            i == 0 ? float(s.first_width) : 0.42f, float(height)) * units);
+        // Keep the conservative wall margin used in the sparse preview.
+        const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
+        auto interior = C::InflatePaths(polygons(result, i, 2), -margin * units,
+                                        C::JoinType::Miter, C::EndType::Polygon);
+        if (interior.empty()) continue;
+        auto covered = interior;
+        for (size_t j = i + 1; i > 0 && !covered.empty(); ++j) {
+            if (j >= result.layers.size()) {
+                covered.clear();
+                break;
+            }
+            covered = C::Intersect(covered, polygons(result, j, 0), C::FillRule::NonZero);
+            // Keep at least 1 mm even when Precise Z shortens the final layers.
+            if (j - i >= top && result.layers[j-1].info.print_z - base_z >= 1.0 - EPSILON)
+                break;
+        }
+        // In a thin part give the build plate priority on layer one, then
+        // the roof. Never generate two sets of lines over the same region.
+        auto middle = i < bottom ? C::Paths64{} : covered;
+        for (size_t j = 1; j <= bottom && !middle.empty(); ++j)
+            middle = C::Intersect(middle, polygons(result, i-j, 0), C::FillRule::NonZero);
+        if (s.solid_shells) {
+            add_solid(result, i, C::Difference(covered, middle, C::FillRule::NonZero), solid_spacing, 4, cancel);
+            add_solid(result, i, C::Difference(interior, covered, C::FillRule::NonZero), solid_spacing, 5, cancel);
+        }
+        if (s.gyroid_percent && !middle.empty()) {
+            C::Clipper64 split;
+            split.AddSubject(middle);
+            C::PolyTree64 tree;
+            if (!split.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
+                throw "Could not classify infill regions.";
+            C::Paths64 sparse;
+            for_each_island(tree, [&](const C::Paths64 &region, double area) {
+                if (area >= min_area) sparse.insert(sparse.end(), region.begin(), region.end());
+                else if (s.solid_shells) add_solid(result, i, region, solid_spacing, 6, cancel);
+            });
+            if (!sparse.empty()) add_gyroid(result, layer, sparse, spacing, s.gyroid_percent, cancel);
         }
         layer.info.path_count = int32_t(layer.paths.size());
     }
@@ -341,7 +419,7 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
         }
         a = b;
     }
-    if (s.gyroid_percent) add_gyroid(result, s, cancel);
+    if (s.gyroid_percent || s.solid_shells) add_fill(result, s, cancel);
     if (result.points.empty()) throw "No printable cross section at these layer heights.";
 }
 } // namespace

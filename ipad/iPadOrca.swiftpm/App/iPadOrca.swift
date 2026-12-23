@@ -176,6 +176,16 @@ private struct Workspace: View {
                             Text("Order affects preview spacing only. Precise wall applies to Inner/Outer.")
                                 .font(.caption)
                         }
+                    case "Top/bottom shells" where preset.supportsFillPreview:
+                        DisclosureGroup(group) {
+                            LabeledContent("Top surface pattern", value: "Monotonic line")
+                            LabeledContent("Top shell layers", value: "5")
+                            LabeledContent("Top shell thickness", value: "1 mm")
+                            LabeledContent("Bottom surface pattern", value: "Monotonic")
+                            LabeledContent("Bottom shell layers", value: "3")
+                            Text("Preview shows open lines. Connections and travel are not calculated.")
+                                .font(.caption)
+                        }
                     case "Infill" where categories[category] == "Strength":
                         DisclosureGroup(group) {
                             if preset.supportsGyroidPreview {
@@ -265,7 +275,8 @@ private struct Workspace: View {
         let density = process.supportsGyroidPreview ? gyroidPercent : 0
         run("Slicing geometry…") {
             try SlicedModel(mesh: mesh, printer: machine, preset: process, preciseZHeight: precise,
-                            preciseWall: wall, wallSequence: sequence, gyroidPercent: density)
+                            preciseWall: wall, wallSequence: sequence, gyroidPercent: density,
+                            solidShells: process.supportsFillPreview)
         } apply: { [self] model in
             result = model
             tab = "Preview"

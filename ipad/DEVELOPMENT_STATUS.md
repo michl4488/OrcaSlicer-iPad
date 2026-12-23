@@ -6,13 +6,19 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 - Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
 - The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
-- The engine computes sections, estimated wall centerlines and an optional Gyroid preview. It cannot emit printable G-code.
+- The engine computes sections, estimated wall centerlines, solid shell lines and an optional Gyroid preview. It cannot emit printable G-code.
 
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
 2. Compare clipped Gyroid paths, phase and wall clearance with a desktop export at the same density. Keep the desktop pattern set to Gyroid for that comparison.
-3. Classify solid top and bottom regions and test monotonic fill separately before ordering moves.
+3. Compare the projected shells with a desktop export for a cube, a stepped model and a hollow part. Check one-wall top surfaces, line connections, bridge direction and wall overlap before ordering moves.
+
+## Solid shell preview · 0.0.3
+
+The A1 0.4 mm Standard preview uses [Orca’s solid spacing adjustment](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillBase.cpp#L408-L424) with a mobile projection and clipping pass. It distinguishes bottom, top and internal solid lines. It reserves three bottom layers and at least five top layers with a 1 mm minimum. The mobile pass outputs open segments. Full desktop monotonic chaining and equivalence remain unverified.
+
+Local checks passed for 21 Swift tests, both CTest cases, 154 Gyroid reference points, the C bridge sanitizers and 200 analytical section checks. The new cube fixture shows bottom on layers 1–3 and top on 96–100. Tests cover a through-hole, a step, short stacks, reduced layer heights and zero sparse density. Xcode and physical device checks remain pending.
 
 ## Gyroid preview · 2026-12-23
 

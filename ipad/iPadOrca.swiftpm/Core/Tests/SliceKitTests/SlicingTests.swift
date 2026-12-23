@@ -97,6 +97,96 @@ final class SlicingTests: XCTestCase {
                         gyroidPercent: density)
     }
 
+    func shells(_ vertices: [Vertex], density: Int = 15, precise: Bool = false) throws -> SlicedModel {
+        try SlicedModel(mesh: Mesh(vertices), printer: printer, preset: printer.defaultPreset,
+                        preciseZHeight: precise, gyroidPercent: density, solidShells: true)
+    }
+
+    func testSolidShellsAndSpacing() throws {
+        let model = try shells(cube(.zero, height: 4))
+        for i in 0..<20 {
+            let layer = try XCTUnwrap(model.layer(at: i))
+            let bottom = layer.paths.filter { $0.kind == .bottomShell }
+            let top = layer.paths.filter { $0.kind == .topShell }
+            XCTAssertEqual(!bottom.isEmpty, i < 3)
+            XCTAssertEqual(!top.isEmpty, i >= 15)
+            XCTAssertEqual(layer.paths.contains { $0.kind == .gyroid }, (3..<15).contains(i))
+            let rows = bottom + top
+            if rows.isEmpty { continue }
+            let sign: CGFloat = i.isMultiple(of: 2) ? 1 : -1
+            let lower: CGFloat = i == 0 ? 1.25 : 1.095
+            let span = (20 - 2 * lower) * sqrt(2.0)
+            let nominal: CGFloat = (i == 0 ? 0.50 : 0.42) - 0.2 * (1 - .pi / 4)
+            let intervals = floor(span / nominal)
+            XCTAssertEqual(rows.count, Int(intervals))
+            var previous: CGFloat?
+            for row in rows {
+                XCTAssertFalse(row.kind.isClosed)
+                XCTAssertEqual(row.points.count, 2)
+                let p = try XCTUnwrap(row.points.first)
+                let q = try XCTUnwrap(row.points.last)
+                for v in [p.x, p.y, q.x, q.y] {
+                    XCTAssertTrue(v >= lower - 0.00001 && v <= 20 - lower + 0.00001)
+                }
+                XCTAssertGreaterThan(q.y, p.y)
+                XCTAssertEqual(q.x - p.x, sign * (q.y - p.y), accuracy: 0.00001)
+                let position = (p.x - sign * p.y) / sqrt(2.0)
+                if let previous {
+                    XCTAssertEqual(position - previous, span / intervals, accuracy: 0.00001)
+                }
+                previous = position
+            }
+        }
+    }
+
+    func testShellsSurviveZeroInfillAndDoNotDoubleFillThinParts() throws {
+        let model = try shells(cube(.zero, height: 0.6), density: 0)
+        XCTAssertEqual(model.count, 3)
+        for i in 0..<model.count {
+            let layer = try XCTUnwrap(model.layer(at: i))
+            let kinds = Set(layer.paths.filter { !$0.kind.isClosed }.map(\.kind))
+            XCTAssertEqual(kinds, [i == 0 ? .bottomShell : .topShell])
+        }
+        let tall = try shells(cube(.zero, height: 4), density: 0)
+        XCTAssertTrue(try XCTUnwrap(tall.layer(at: 8)).paths.allSatisfy { $0.kind.isClosed })
+        XCTAssertTrue(try XCTUnwrap(tall.layer(at: 19)).paths.contains { $0.kind == .topShell })
+        let shorter = try shells(cube(.zero, height: 3.94), density: 0, precise: true)
+        // The last five layers cover only 0.94 mm. Include one more for the 1 mm roof.
+        XCTAssertTrue(try XCTUnwrap(shorter.layer(at: 14)).paths.contains { $0.kind == .topShell })
+        XCTAssertFalse(try XCTUnwrap(shorter.layer(at: 13)).paths.contains { $0.kind == .topShell })
+    }
+
+    func testSolidShellsRespectHolesAndLocalRoofs() throws {
+        let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
+        let hollow = try shells(cube(.zero, height: 4) + hole)
+        for i in [0, 19] {
+            let rows = try XCTUnwrap(hollow.layer(at: i)).paths.filter { !$0.kind.isClosed }
+            XCTAssertFalse(rows.isEmpty)
+            for row in rows {
+                let p = try XCTUnwrap(row.points.first)
+                let q = try XCTUnwrap(row.points.last)
+                // Closest point on the segment to the center of the square hole.
+                let dx = q.x - p.x, dy = q.y - p.y
+                let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
+                XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), 4.0949)
+            }
+        }
+        let step = try shells(cube(.zero, height: 2) + cube(Vertex(5,5,2), width: 10, height: 2))
+        let ledge = try XCTUnwrap(step.layer(at: 9))
+        let roof = ledge.paths.filter { $0.kind == .topShell }
+        let sparse = ledge.paths.filter { $0.kind == .gyroid }
+        XCTAssertFalse(roof.isEmpty)
+        XCTAssertFalse(sparse.isEmpty)
+        for line in sparse {
+            XCTAssertTrue(line.points.allSatisfy { (5...15).contains($0.x) && (5...15).contains($0.y) })
+        }
+        for row in roof {
+            let p = try XCTUnwrap(row.points.first)
+            let q = try XCTUnwrap(row.points.last)
+            XCTAssertFalse((5.001...14.999).contains((p.x+q.x)/2) && (5.001...14.999).contains((p.y+q.y)/2))
+        }
+    }
+
     func testGyroidDensityAndShells() throws {
         let vertices = cube(.zero, height: 4)
         let empty = try gyroid(vertices, density: 0)

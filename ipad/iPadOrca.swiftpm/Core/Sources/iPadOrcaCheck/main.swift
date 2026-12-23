@@ -7,7 +7,7 @@ struct ReportLayer: Encodable {
     let index: Int
     let sliceZ, printZ, area: Double
     let wallLengthMM, wallVolumeMM3: Double
-    let contours, outer, inner, gyroid: [[CGPoint]]
+    let contours, outer, inner, gyroid, bottom, top, solid: [[CGPoint]]
     init(index: Int, layer: Layer) {
         self.index = index + 1
         sliceZ = layer.sliceZ
@@ -22,6 +22,9 @@ struct ReportLayer: Encodable {
         outer = loops(.outerWall)
         inner = loops(.innerWall)
         gyroid = loops(.gyroid)
+        bottom = loops(.bottomShell)
+        top = loops(.topShell)
+        solid = loops(.solidInfill)
     }
 }
 
@@ -29,7 +32,7 @@ do {
     let args = CommandLine.arguments
     let mesh = try args.count > 1 ? Mesh.read(URL(fileURLWithPath: args[1])) : Mesh.pyramid()
     let printer = a1Printers[1]
-    let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15)
+    let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15, solidShells: true)
     print("\(printer.name) · \(job.preset.name)")
     print("\(mesh.triangleCount) triangles · \(job.count) layers")
     let report = (0..<job.count).compactMap { i in job.layer(at: i).map { ReportLayer(index: i, layer: $0) } }

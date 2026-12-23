@@ -184,6 +184,25 @@ static const double narrow_loop_length_threshold = 10;
 //we think it's small detail area and will generate smaller line width for it
 static constexpr double SMALLER_EXT_INSET_OVERLAP_TOLERANCE = 0.22;
 
+#line 408 "OrcaSlicer/src/libslic3r/Fill/FillBase.cpp"
+coord_t Fill::_adjust_solid_spacing(const coord_t width, const coord_t distance)
+{
+    assert(width >= 0);
+    assert(distance > 0);
+    // floor(width / distance)
+    const auto  number_of_intervals = coord_t((width - EPSILON) / distance);
+    coord_t     distance_new        = (number_of_intervals == 0) ?
+        distance :
+        coord_t((width - EPSILON) / number_of_intervals);
+    const coordf_t factor = coordf_t(distance_new) / coordf_t(distance);
+    assert(factor > 1. - 1e-5);
+    // How much could the extrusion width be increased? By 20%.
+    const coordf_t factor_max = 1.2;
+    if (factor > factor_max)
+        distance_new = coord_t(floor((coordf_t(distance) * factor_max + 0.5)));
+    return distance_new;
+}
+
 #line 208 "OrcaSlicer/src/libslic3r/Flow.cpp"
 float Flow::rounded_rectangle_extrusion_spacing(float width, float height)
 {

@@ -15,14 +15,17 @@ typedef struct {
     int32_t walls;
     bool precise_z_height;
     bool precise_outer_wall, inner_outer_sequence;
-    uint8_t gyroid_percent; // 0 disables the optional A1 Standard preview.
+    uint8_t gyroid_percent; // 0 disables only sparse infill.
+    bool solid_shells;
 } OCSettings;
 
 typedef struct { float x, y; } OCPoint;
 typedef struct {
     const OCPoint *points;
     int32_t count;
-    int32_t kind; // 0 = contour, 1 = outer wall, 2 = inner wall (closed), 3 = open Gyroid line.
+    // Closed: 0 contour, 1 outer wall, 2 inner wall.
+    // Open: 3 Gyroid, 4 bottom, 5 top, 6 internal solid.
+    int32_t kind;
 } OCPath;
 typedef struct {
     double slice_z, print_z, area;

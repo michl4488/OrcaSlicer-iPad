@@ -8,6 +8,9 @@ private extension PathKind {
         case .outerWall: return .orange
         case .innerWall: return .yellow
         case .gyroid: return .cyan
+        case .bottomShell: return .pink
+        case .topShell: return .green
+        case .solidInfill: return .purple
         }
     }
     var title: String {
@@ -16,6 +19,9 @@ private extension PathKind {
         case .outerWall: return "Outer wall"
         case .innerWall: return "Inner wall"
         case .gyroid: return "Gyroid"
+        case .bottomShell: return "Bottom"
+        case .topShell: return "Top"
+        case .solidInfill: return "Solid"
         }
     }
 }
@@ -31,8 +37,10 @@ struct LayerPreview: View {
             Text(name).font(.headline).lineLimit(1)
             Text(result.preset.name).font(.subheadline)
             if let layer = result.layer(at: index) {
-                HStack {
-                    ForEach(PathKind.allCases.filter { $0 != .gyroid || result.gyroidPercent > 0 }, id: \.self) { kind in
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 135))], spacing: 8) {
+                    ForEach(PathKind.allCases.filter { kind in
+                        layer.paths.contains { $0.kind == kind }
+                    }, id: \.self) { kind in
                         Button {
                             if !visible.insert(kind).inserted { visible.remove(kind) }
                         } label: {
@@ -40,8 +48,8 @@ struct LayerPreview: View {
                         }.tint(kind.color)
                     }
                 }
-                .padding(12)
-                .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: Capsule())
+                .padding(8)
+                .background(Color(red: 0.04, green: 0.10, blue: 0.16), in: RoundedRectangle(cornerRadius: 16))
                 Canvas { context, size in
                     let scale = 0.9 * min(size.width/result.size.x, size.height/result.size.y)
                     for kind in PathKind.allCases where visible.contains(kind) {
@@ -53,7 +61,7 @@ struct LayerPreview: View {
                                 if i == 0 { path.move(to: point) }
                                 else { path.addLine(to: point) }
                             }
-                            if kind != .gyroid { path.closeSubpath() }
+                            if kind.isClosed { path.closeSubpath() }
                         }
                         if kind == .contour {
                             context.fill(path, with: .color(kind.color.opacity(0.13)), style: FillStyle(eoFill: true))
@@ -71,8 +79,8 @@ struct LayerPreview: View {
                 Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }),
                        in: 0...Double(max(result.count-1,1)), step: 1)
                     .disabled(result.count == 1).accessibilityLabel("Layer")
-                Text(result.gyroidPercent > 0
-                     ? "Gyroid \(result.gyroidPercent)% · Geometry preview only. No solid fill, supports or G-code."
+                Text(result.solidShells
+                     ? "Solid shells · Gyroid \(result.gyroidPercent)% · Preview only, no G-code."
                      : "Wall preview only. No infill, supports or G-code.")
                     .foregroundStyle(.secondary).font(.footnote)
             }
