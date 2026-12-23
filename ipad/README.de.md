@@ -55,8 +55,9 @@ nicht reproduziert oder behoben.
   Filament-, Temperatur- und sonstige Prozesseinstellungen werden nicht angewandt.
 - Die Z-Koordinaten beziehen sich auf die Modellunterkante. Die Schnittebene
   liegt in der Schichtmitte. Die Druckhöhe bezeichnet die Schichtoberkante.
-  Die letzte Schicht wird nach dem regulären Orca-Höhenverfahren ohne
-  präzise Z-Anpassung bestimmt. Grenzen des Testbuilds sind 100.000 mögliche
+  Unter **Quality → Precision** passt **Precise Z height** die letzten
+  Schichten wenn möglich an die Modellhöhe an. Die Option ist anfangs aus.
+  Die Schätzung des Wandvolumens berücksichtigt die jeweilige Schichtdicke. Grenzen des Testbuilds sind 100.000 mögliche
   Schnittsegmente pro Ebene, 12 Millionen insgesamt und 3 Millionen Ausgabepunkte.
 - Geschlossene Querschnitte mit Löchern und angenäherte Wandmittellinien.
   Ein schmaler Bereich kann eine Kontur ohne Wand besitzen. Keine adaptive
@@ -90,7 +91,7 @@ iPadOrcaCheck akzeptiert auch eigene STL-Pfade. Der optionale zweite Pfad
 erhält die Schichtdaten als JSON und wird überschrieben. Das HTML-Skript
 ist speziell für die Testpyramide ausgelegt.
 
-Die neun XCTest-Fälle prüfen unter anderem Hohlräume, getrennte Körper,
+Die XCTest-Fälle prüfen unter anderem Hohlräume, getrennte Körper,
 koplanare Kanten, wandabhängige Versätze, alle A1-Prozesse, beide STL-Formate,
 ungültige Netze sowie einen Hohlzylinder mit 160 Schichten in mehreren
 Berechnungsblöcken. Zusätzlich prüft `sh validation/check-cpp.sh` die
@@ -104,7 +105,7 @@ von den OrcaSlicer-Mitwirkenden und den vorgelagerten Projekten.
 
 - vendor.py extrahiert in Orca.inc die C++-Routinen für die Schichtplanung
   aus Slicing.cpp, die Schnitt- und Verbindungsroutinen aus TriangleMeshSlicer.cpp,
-  die Linienabstandsformel aus Flow.cpp und Hilfsfunktionen aus libslic3r.h.
+  die Abstands- und Volumenformeln aus Flow.cpp und Hilfsfunktionen aus libslic3r.h.
   Der Lock-Guard verwendet die C++-Standardbibliothek. Geometry.hpp stellt
   kleine Werttypen für diese Funktionen bereit und fängt fehlgeschlagene
   Annahmen als Fehler ab. Die Transformation ist die Identität.

@@ -24,6 +24,7 @@ private struct Workspace: View {
     @State private var errorText = ""
     @State private var tab = "Prepare"
     @State private var category = 0
+    @State private var preciseZHeight = false
 
     private var printer: Printer { a1Printers[printerIndex] }
     private var busy: Bool { operation != nil }
@@ -148,6 +149,13 @@ private struct Workspace: View {
                             LabeledContent("Outer wall", value: mm(preset.outer))
                             LabeledContent("Inner wall", value: mm(preset.inner))
                         }
+                    case "Precision":
+                        DisclosureGroup(group) {
+                            Toggle("Precise Z height", isOn: Binding(
+                                get: { preciseZHeight },
+                                set: { preciseZHeight = $0; result = nil }
+                            ))
+                        }
                     case "Walls": LabeledContent("Wall loops", value: String(preset.walls))
                     default: Text(group).foregroundStyle(.secondary)
                     }
@@ -217,9 +225,9 @@ private struct Workspace: View {
     private func slice() {
         guard let mesh else { return }
         if result != nil { tab = "Preview"; return }
-        let machine = printer, process = preset
+        let machine = printer, process = preset, precise = preciseZHeight
         run("Slicing geometry…") {
-            try SlicedModel(mesh: mesh, printer: machine, preset: process)
+            try SlicedModel(mesh: mesh, printer: machine, preset: process, preciseZHeight: precise)
         } apply: { [self] model in
             result = model
             tab = "Preview"

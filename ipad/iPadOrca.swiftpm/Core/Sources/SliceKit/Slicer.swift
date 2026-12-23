@@ -47,7 +47,7 @@ public final class SlicedModel: @unchecked Sendable {
     public let size: Vertex
     public let preset: ProcessPreset
 
-    public init(mesh: Mesh, printer: Printer, preset: ProcessPreset) throws {
+    public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false) throws {
         guard printer.presets.contains(preset) else {
             throw SliceError(message: "Choose a process compatible with this nozzle.")
         }
@@ -62,7 +62,8 @@ public final class SlicedModel: @unchecked Sendable {
         let settings = OCSettings(height: preset.height, first_height: preset.firstHeight,
                                   min_height: printer.minHeight, max_height: printer.maxHeight,
                                   outer_width: preset.outer, inner_width: preset.inner,
-                                  first_width: preset.firstWidth, walls: Int32(preset.walls))
+                                  first_width: preset.firstWidth, walls: Int32(preset.walls),
+                                  precise_z_height: preciseZHeight)
         var reason: UnsafePointer<CChar>?
         let result = vertices.withUnsafeBufferPointer {
             oc_slice($0.baseAddress, Int32($0.count), settings, { Task.isCancelled }, &reason)

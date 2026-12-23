@@ -40,7 +40,7 @@ G-code exists yet. The SwiftUI device build still needs verification.
 
 Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
 
-The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Area describes geometry, not material consumption. Very narrow sections may contain no wall. Infill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
+The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Infill, supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
 ## Join the project
 

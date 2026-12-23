@@ -13,6 +13,7 @@ typedef struct {
     double height, first_height, min_height, max_height;
     double outer_width, inner_width, first_width;
     int32_t walls;
+    bool precise_z_height;
 } OCSettings;
 
 typedef struct { float x, y; } OCPoint;

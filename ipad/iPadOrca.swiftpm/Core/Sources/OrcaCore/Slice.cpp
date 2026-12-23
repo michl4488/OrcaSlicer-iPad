@@ -103,7 +103,7 @@ void store_paths(OCResult &result, const C::Paths64 &paths, int kind) {
 }
 
 void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges &flat,
-                 double slice_z, double print_z, OCSettings s) {
+                 double slice_z, double print_z, double layer_height, OCSettings s) {
     Polygons loops;
     std::vector<OpenPolyline> open;
     chain_lines_by_triangle_connectivity(lines, flat, loops, open);
@@ -126,7 +126,7 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
 
     // Approximate constant-width wall centre lines for preview, not the
     // desktop PerimeterGenerator (no gap fill, ordering, seams or extrusion).
-    const float h = float(first ? s.first_height : s.height);
+    const float h = float(layer_height);
     const float outer = float(first ? s.first_width : s.outer_width);
     const float inner = float(first ? s.first_width : s.inner_width);
     double inset = outer / 2.;
@@ -158,7 +158,7 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
     const auto ids = edge_table(mesh, cancel);
     const auto flat = coplanar_edges(mesh, ids, Transform3d{});
     SlicingParameters params{s.first_height, s.min_height, s.max_height, height};
-    const auto layers = generate_object_layers(params, {0, s.height, height, s.height}, false);
+    const auto layers = generate_object_layers(params, {0, s.height, height, s.height}, s.precise_z_height);
     std::vector<float> zs;
     for (size_t i = 0; i < layers.size(); i+=2)
         zs.push_back(float((layers[i] + layers[i+1]) / 2.));
@@ -202,7 +202,7 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
         }
         for (int k = a; k < b; ++k) {
             check_cancel(cancel);
-            build_layer(result, lines[k-a], flat, zs[k], layers[k*2+1], s);
+            build_layer(result, lines[k-a], flat, zs[k], layers[k*2+1], layers[k*2+1] - layers[k*2], s);
         }
         a = b;
     }

@@ -86,6 +86,43 @@ final class SlicingTests: XCTestCase {
         XCTAssertEqual(job.layer(at: 2)?.area, 400)
     }
 
+    func testPreciseZHeightChangesOnlyLastFiveLayersAndTheirFlow() throws {
+        for height in [1.94, 2.06] {
+            let shape = try Mesh(cube(.zero, height: height))
+            let standard = try SlicedModel(mesh: shape, printer: printer, preset: printer.defaultPreset)
+            let precise = try SlicedModel(mesh: shape, printer: printer, preset: printer.defaultPreset,
+                                          preciseZHeight: true)
+            XCTAssertEqual(standard.count, 10)
+            XCTAssertEqual(precise.count, 10)
+            XCTAssertEqual(try XCTUnwrap(standard.layer(at: 9)).printZ, 2, accuracy: 1e-6)
+            let h = (height - 1) / 5
+            for i in 0..<10 {
+                let layer = try XCTUnwrap(precise.layer(at: i))
+                if i < 5 {
+                    let before = try XCTUnwrap(standard.layer(at: i))
+                    XCTAssertEqual(layer.printZ, before.printZ)
+                    XCTAssertEqual(layer.wallVolumeMM3, before.wallVolumeMM3)
+                    continue
+                }
+                let top = 1 + Double(i - 4) * h
+                XCTAssertEqual(layer.printZ, top, accuracy: 1e-6)
+                XCTAssertEqual(layer.sliceZ, top - h/2, accuracy: 1e-6)
+                let outer = 0.42 - h * (1 - Double.pi / 4)
+                let inner = 0.45 - h * (1 - Double.pi / 4)
+                let length = 4 * (20.0 - 0.42)
+                let expected = h * (length * outer + (length - 4 * (outer + inner)) * inner)
+                XCTAssertEqual(layer.wallVolumeMM3, expected, accuracy: 1e-5)
+            }
+        }
+    }
+
+    func testPreciseZFallsBackForShortStacks() throws {
+        let job = try SlicedModel(mesh: Mesh(cube(.zero, height: 0.64)), printer: printer,
+                                  preset: printer.defaultPreset, preciseZHeight: true)
+        XCTAssertEqual(job.count, 3)
+        XCTAssertEqual(try XCTUnwrap(job.layer(at: 2)).printZ, 0.6, accuracy: 1e-6)
+    }
+
     func testAllA1Profiles() throws {
         XCTAssertEqual(a1Printers.count, 4)
         XCTAssertEqual(a1Printers.flatMap(\.presets).count, 29)

@@ -9,7 +9,7 @@ static bool interrupt() { return ++polls >= 6; }
 int main() {
     const OCVertex a{0,0,0}, b{20,0,0}, c{20,20,0}, d{0,20,0}, tip{10,10,20};
     OCVertex v[]{a,c,b, a,d,c, a,b,tip, b,c,tip, c,d,tip, d,a,tip};
-    OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2};
+    OCSettings settings{.20,.20,.08,.28,.42,.45,.50,2,false};
     const char *why = nullptr;
     assert(!oc_slice(v,18,settings,interrupt,&why) && why && polls == 6);
     assert(!oc_slice(nullptr,18,settings,nullptr,&why) && why);
