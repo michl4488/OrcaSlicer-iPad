@@ -196,7 +196,17 @@ final class SlicingTests: XCTestCase {
         XCTAssertThrowsError(try gyroid(vertices, density: 41))
         XCTAssertThrowsError(try SlicedModel(mesh: Mesh(vertices), printer: a1Printers[0],
                                              preset: a1Printers[0].defaultPreset, gyroidPercent: 15))
-        var sparseCount = 0, denseCount = 0
+        // Joining adjacent waves changes path count independently of density.
+        func length(_ paths: [SlicePath]) -> Double {
+            var total = 0.0
+            for line in paths where line.kind == .gyroid {
+                for (a,b) in zip(line.points, line.points.dropFirst()) {
+                    total += hypot(a.x-b.x, a.y-b.y)
+                }
+            }
+            return total
+        }
+        var sparseLength = 0.0, denseLength = 0.0
         for i in 0..<model.count {
             let layer = try XCTUnwrap(model.layer(at: i))
             let baseline = try XCTUnwrap(empty.layer(at: i))
@@ -205,17 +215,47 @@ final class SlicingTests: XCTestCase {
             XCTAssertEqual(layer.wallLengthMM, baseline.wallLengthMM)
             XCTAssertEqual(layer.wallVolumeMM3, baseline.wallVolumeMM3)
             XCTAssertEqual(!lines.isEmpty, (3..<15).contains(i))
-            sparseCount += lines.count
-            denseCount += try XCTUnwrap(dense.layer(at: i)).paths.filter { $0.kind == .gyroid }.count
+            sparseLength += length(lines)
+            denseLength += length(try XCTUnwrap(dense.layer(at: i)).paths)
             for line in lines {
                 XCTAssertGreaterThanOrEqual(line.points.count, 2)
                 XCTAssertNotEqual(line.points.first, line.points.last)
                 for p in line.points {
-                    XCTAssertTrue((1.0949...18.9051).contains(p.x) && (1.0949...18.9051).contains(p.y))
+                    XCTAssertTrue((0.9932...19.0068).contains(p.x) && (0.9932...19.0068).contains(p.y))
                 }
             }
         }
-        XCTAssertGreaterThan(denseCount, sparseCount)
+        XCTAssertGreaterThan(denseLength, sparseLength)
+    }
+
+    func testGyroidDesktopCubeRegistration() throws {
+        // OrcaSlicer 2.5.4, A1 Standard 15%, validation/DESKTOP.md.
+        let model = try gyroid(cube(.zero))
+        let layer = try XCTUnwrap(model.layer(at: 49))
+        let waves = layer.paths.filter { $0.kind == .gyroid }
+        XCTAssertEqual(waves.count, 1)
+        let points = try XCTUnwrap(waves.first?.points)
+        let left = try XCTUnwrap(points.map(\.x).min())
+        let inner = try XCTUnwrap(layer.paths.first { $0.kind == .innerWall }?.points.map(\.x).min())
+        XCTAssertEqual(left - inner, 0.348, accuracy: 0.001)
+        var crossings: [CGFloat] = []
+        for (a,b) in zip(points, points.dropFirst()) where min(a.x,b.x) <= 10 && max(a.x,b.x) > 10 {
+            let y = a.y + (b.y-a.y) * (10-a.x) / (b.x-a.x)
+            if abs(y-10) < 8 { crossings.append(y-10) }
+        }
+        let reference: [CGFloat] = [-7.615, -3.006, -0.627, 3.982, 6.362]
+        XCTAssertEqual(crossings.count, reference.count)
+        for (y, expected) in zip(crossings.sorted(), reference) {
+            XCTAssertEqual(y, expected, accuracy: 0.002)
+        }
+        // The hooks follow the boundary around corners instead of taking
+        // a diagonal shortcut. Either traversal direction is acceptable.
+        for x in [CGFloat(0.993268), 19.006732] {
+            XCTAssertTrue(points.contains { abs($0.x-x) < 0.00001 && abs($0.y-19.006732) < 0.00001 })
+        }
+        let moved = try gyroid(cube(Vertex(17, -23, 5)))
+        let shifted = try XCTUnwrap(moved.layer(at: 49))
+        XCTAssertEqual(shifted.paths.filter { $0.kind == .gyroid }.map(\.points), waves.map(\.points))
     }
 
     func testGyroidClipsHolesAndSeparateIslands() throws {
@@ -233,7 +273,7 @@ final class SlicingTests: XCTestCase {
                     let x = p.x + (q.x - p.x) * t
                     let y = p.y + (q.y - p.y) * t
                     XCTAssertTrue(x < 20 || x > 50)
-                    XCTAssertFalse((5.906...14.094).contains(x) && (5.906...14.094).contains(y))
+                    XCTAssertFalse((6.007...13.993).contains(x) && (6.007...13.993).contains(y))
                 }
             }
         }

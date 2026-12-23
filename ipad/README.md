@@ -56,9 +56,9 @@ The preview uses Orca's original solid spacing adjustment and rounded rectangle 
 
 For **0.20mm Standard @BBL A1** with the 0.4 mm nozzle, **Strength → Infill** offers the standard Gyroid pattern at 0–40% in five-point steps. The app and pyramid report use 15% initially. This preview overrides the desktop preset's Grid pattern without changing the preset files. Other processes remain wall-only. Set the density to zero to disable the preview. SliceKit callers opt in with `gyroidPercent`.
 
-The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It clips open lines to an estimated interior inside the second wall. It reserves three lower layers and five upper layers by intersecting nearby sections, omits regions under 15 mm² and leaves holes empty. The pyramid shows Gyroid on layers 4–70. The viewer reports wall-only volume.
+The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It aligns waves to a common grid centered on the model, with the A1 preset’s 15% infill-wall overlap. It reserves three lower layers and five upper layers by intersecting nearby sections, omits regions under 15 mm² and leaves holes empty. The pyramid shows Gyroid on layers 4–70. The viewer reports wall-only volume.
 
-The 154-point comparison tests individual wave periods. Full desktop parity still needs a comparison of pattern phase, overlap, shell classification and line connections. See the [desktop comparison](validation/DESKTOP.md) for measurements and remaining differences.
+Adjacent wave ends can join along the same contour. The mobile implementation follows corners and checks clearance from trimmed wave segments, with a 20 mm join limit and end anchors up to four line spacings. Large layers keep separate waves when the estimated search work exceeds the preview budget. This is a subset of [Orca’s boundary algorithm](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillBase.cpp#L1744-L2099). The 154-point comparison tests individual wave periods. A separate cube regression checks wall clearance and five crossings. Sloped solid regions remain approximate. See the [desktop comparison](validation/DESKTOP.md) for measurements and remaining differences.
 
 ## Layer travel
 
@@ -66,7 +66,7 @@ Select **Preview → Travel** on a two-wall preset. White dashed lines connect t
 
 The plan excludes contours and preserves wall winding. With two walls, **Inner/Outer/Inner** uses inner first on layer one and outer first thereafter. Bottom lines can reverse, while top lines keep their direction. The preview groups paths by role across the layer. It does not choose seams or account for obstacles, island order, retraction, or moves between layers. Dashed lines may cross holes. They never add material.
 
-For Gyroid the planner uses Orca’s [exact chaining routine](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/ShortestPath.cpp#L101-L139) in groups of up to eight, starting from the preceding path. It keeps clipping order above 64 paths or if the combined route would be longer. The result is a preview, with no printable output.
+For Gyroid the planner uses Orca’s [exact chaining routine](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/ShortestPath.cpp#L101-L139) in groups of up to eight, starting from the preceding path. It keeps the existing order above 64 paths or if the combined route would be longer. The result is a preview, with no printable output.
 
 ## Standalone engine build
 

@@ -58,6 +58,7 @@ with (target/'SliceKit/Presets.swift').open('w') as stream:
                 assert p['top_shell_thickness'] == '1.0' and p['bottom_shell_thickness'] == '0'
                 assert p['internal_solid_infill_line_width'] == p['top_surface_line_width'] == '0.42'
                 assert p['initial_layer_infill_line_width'] == '0.5'
+                assert p['infill_wall_overlap'] == '15%' and p['fill_multiline'] == '1'
                 assert p['infill_direction'] == '45' and p['sparse_infill_line_width'] == '0.45'
                 assert p['bottom_shell_layers'] == '3' and p['top_shell_layers'] == '5'
                 assert p['minimum_sparse_infill_area'] == '15' and p['wall_loops'] == '2'
@@ -81,6 +82,7 @@ with (cpp / 'Gyroid.inc').open('w') as stream:
         for line in lines[first-1:last]:
             print(line.rstrip(), file=stream)
     emit('libslic3r.h', 300, 304)
+    emit('Point.hpp', 716, 729)
     print('struct FillGyroid {', file=stream)
     emit('Fill/FillGyroid.hpp', 27, 33)
     print('};', file=stream)

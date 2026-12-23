@@ -11,8 +11,14 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
-2. Match the desktop Gyroid origin, wall overlap and boundary connections. Compare the cube at layer 50 before and after each change.
-3. Investigate sloped solid regions on the pyramid, one-wall top surfaces and bridge direction. Keep travel separate from extrusion and add island-aware ordering before considering printer output.
+2. Compare the pyramid's sloping solid regions at Z = 0.8 mm and its last two sparse layers. Reproduce the desktop transition between solid and sparse fill before further Gyroid tuning.
+3. Investigate one-wall top surfaces, the internal bridge and the last sparse layer at Z = 19 mm on the cube. Keep travel separate from extrusion and add island-aware ordering before printer output.
+
+## Gyroid placement and contour connections · 0.0.3
+
+The model-centered grid, A1 wall overlap, contour joins and limited anchors reduced the cube’s total Gyroid length difference from about 22% to 0.05%. At Z = 10 mm, the 0.348 mm left wall clearance matches and the five sampled crossings agree within 0.001 mm after rounding. The [four-model comparison](validation/DESKTOP.md) still shows excess sparse fill on the pyramid (+14.11% in length). The mobile connector uses a bounded search and does not implement every desktop connection rule.
+
+Local checks passed for 25 Swift tests, 154 reference points, synthetic contour and clearance tests, 200 analytical sections, both CTest cases, the arm64 iOS C interface compile and C++ address and undefined behavior sanitizers. The offline viewer controls passed on 200 layer views. The 398 nonempty layer heights still match desktop OrcaSlicer 2.5.4 on Linux. Xcode and signed device testing remain pending. No mobile G-code output.
 
 ## Desktop comparison and layer travel · 0.0.3
 

@@ -54,9 +54,13 @@ def verify(filename, cube):
             if cube:
                 assert len(positions) == intervals
         assert bool(l['gyroid']) == (3 <= i < 95 and room >= math.sqrt(15))
+        sparse_gap = bead(0.45)/0.2 - 0.15 * (bead(0.45)+bead(0.42))/0.4
+        reach = side/2 - (0.42/2 + (0.42+0.45)/2 + sparse_gap)
+        if not cube:
+            reach = min(reach, side/2 - 0.5)  # 1 mm total width lost over five layers
         for line in l['gyroid']:
             assert len(line) >= 2 and line[0] != line[-1]
-            assert all(abs(v-10) <= room/2 + 0.00001 for p in line for v in p)
+            assert all(abs(v-10) <= reach + 0.00001 for p in line for v in p)
             assert sum(math.dist(x,y) for x,y in zip(line,line[1:])) >= 0.8*bead(0.45)/0.2-0.00001
     # On these square sections the last wall ends at the outer seam.
     # Compare against the same waves in their original clipping order.

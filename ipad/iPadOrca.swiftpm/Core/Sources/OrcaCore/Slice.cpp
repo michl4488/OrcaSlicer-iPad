@@ -2,6 +2,7 @@
 #include "OrcaCore.h"
 #include "Geometry.hpp"
 #include "Gyroid.hpp"
+#include "GyroidLinks.hpp"
 #include <clipper2/clipper.h>
 #include <numeric>
 
@@ -235,10 +236,10 @@ C::Paths64 polygons(const OCResult &result, size_t index, int kind) {
 }
 
 void add_gyroid(OCResult &result, StoredLayer &layer, const C::Paths64 &interior,
-                double spacing, unsigned percent, OCCancel cancel) {
+                OrcaGyroid::Point center, double spacing, unsigned percent, OCCancel cancel) {
     const auto bounds = C::GetBounds(interior);
     auto waves = OrcaGyroid::waves({{bounds.left, bounds.top}, {bounds.right, bounds.bottom}},
-                                   layer.info.print_z, spacing, percent);
+                                   center, layer.info.print_z, spacing, percent);
     C::Paths64 lines;
     for (const auto &wave : waves) {
         auto &line = lines.emplace_back();
@@ -252,10 +253,13 @@ void add_gyroid(OCResult &result, StoredLayer &layer, const C::Paths64 &interior
     C::Paths64 closed, segments;
     if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, segments))
         throw "Gyroid clipping failed.";
-    for (const auto &line : segments) {
-        if (line.size() < 2 || C::Length(line, false) < 0.8 * spacing * units) continue;
-        store_path(result, layer, line, 3);
-    }
+    segments.erase(std::remove_if(segments.begin(), segments.end(), [&](const auto &line) {
+        return line.size() < 2 || C::Length(line, false) < 0.8 * spacing * units;
+    }), segments.end());
+    check_cancel(cancel);
+    GyroidLinks::connect(segments, interior, spacing * units);
+    for (const auto &line : segments)
+        if (!line.empty()) store_path(result, layer, line, 3);
 }
 
 // Classic solid preview. Generate parallel lines at alternating 45/135 degrees,
@@ -314,7 +318,7 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
 
 // A surface is exposed where an adjacent section is missing. Propagating
 // this test through contiguous sections also captures local ledges and holes.
-void add_fill(OCResult &result, OCSettings s, OCCancel cancel) {
+void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel cancel) {
     constexpr size_t bottom = 3, top = 5;
     constexpr double line_width = 0.45, min_area = 15 * units * units;
     for (size_t i = 0; i < result.layers.size(); ++i) {
@@ -325,12 +329,23 @@ void add_fill(OCResult &result, OCSettings s, OCCancel cancel) {
         const double spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(height));
         const coord_t solid_spacing = coord_t(Flow::rounded_rectangle_extrusion_spacing(
             i == 0 ? float(s.first_width) : 0.42f, float(height)) * units);
-        // Keep the conservative wall margin used in the sparse preview.
+        // Classify small regions and solid shells with the original margin.
+        // Only sparse lines use the A1 infill-wall overlap below.
         const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
-        auto interior = C::InflatePaths(polygons(result, i, 2), -margin * units,
+        const auto walls = polygons(result, i, 2);
+        auto interior = C::InflatePaths(walls, -margin * units,
                                         C::JoinType::Miter, C::EndType::Polygon);
         if (interior.empty()) continue;
-        auto covered = interior;
+        // PerimeterGenerator.cpp:2096-2114 uses half the inner-wall spacing
+        // minus a fraction of the inner/solid spacing. FillBase.cpp:139
+        // then offsets by half the sparse spacing. Sparse spacing follows
+        // nominal layer height (Fill.cpp:1231) even with Precise Z.
+        const double sparse_spacing = Flow::rounded_rectangle_extrusion_spacing(line_width, float(s.height));
+        const double overlap = 0.15 * (spacing * units + solid_spacing) / 2;
+        const double inset = 0.5 * (spacing + sparse_spacing) * units - overlap;
+        const bool extend = i >= bottom && s.gyroid_percent;
+        auto covered = extend ? C::InflatePaths(walls, -inset, C::JoinType::Miter, C::EndType::Polygon)
+                              : interior;
         for (size_t j = i + 1; i > 0 && !covered.empty(); ++j) {
             if (j >= result.layers.size()) {
                 covered.clear();
@@ -346,6 +361,13 @@ void add_fill(OCResult &result, OCSettings s, OCCancel cancel) {
         auto middle = i < bottom ? C::Paths64{} : covered;
         for (size_t j = 1; j <= bottom && !middle.empty(); ++j)
             middle = C::Intersect(middle, polygons(result, i-j, 0), C::FillRule::NonZero);
+        // Retain the larger projected mask so extending to the wall never
+        // extends into a ledge, a projected hole or a solid shell.
+        auto sparse_limit = extend ? std::move(middle) : C::Paths64{};
+        if (extend) {
+            middle = C::Intersect(interior, sparse_limit, C::FillRule::NonZero);
+            covered = C::Intersect(interior, covered, C::FillRule::NonZero);
+        }
         if (s.solid_shells) {
             add_solid(result, i, C::Difference(covered, middle, C::FillRule::NonZero), solid_spacing, 4, cancel);
             add_solid(result, i, C::Difference(interior, covered, C::FillRule::NonZero), solid_spacing, 5, cancel);
@@ -361,7 +383,11 @@ void add_fill(OCResult &result, OCSettings s, OCCancel cancel) {
                 if (area >= min_area) sparse.insert(sparse.end(), region.begin(), region.end());
                 else if (s.solid_shells) add_solid(result, i, region, solid_spacing, 6, cancel);
             });
-            if (!sparse.empty()) add_gyroid(result, layer, sparse, spacing, s.gyroid_percent, cancel);
+            if (!sparse.empty()) {
+                auto extended = C::InflatePaths(sparse, margin * units - inset, C::JoinType::Miter, C::EndType::Polygon);
+                sparse = C::Intersect(extended, sparse_limit, C::FillRule::NonZero);
+                if (!sparse.empty()) add_gyroid(result, layer, sparse, center, sparse_spacing, s.gyroid_percent, cancel);
+            }
         }
         layer.info.path_count = int32_t(layer.paths.size());
     }
@@ -419,7 +445,14 @@ void slice_all(OCResult &result, const indexed_triangle_set &mesh, double height
         }
         a = b;
     }
-    if (s.gyroid_percent || s.solid_shells) add_fill(result, s, cancel);
+    if (s.gyroid_percent || s.solid_shells) {
+        const auto bounds = std::minmax_element(mesh.vertices.begin(), mesh.vertices.end(),
+            [](const Vec3f &a, const Vec3f &b) { return a.y() < b.y(); });
+        // index_vertices sorts by x, then y and z.
+        const auto midpoint = [](double a, double b) { return std::llround(0.5 * (a + b) * units); };
+        add_fill(result, s, {midpoint(mesh.vertices.front().x(), mesh.vertices.back().x()),
+                             midpoint(bounds.first->y(), bounds.second->y())}, cancel);
+    }
     if (result.points.empty()) throw "No printable cross section at these layer heights.";
 }
 } // namespace

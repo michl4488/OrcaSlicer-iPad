@@ -131,7 +131,11 @@ def cube_sample(sample, layer):
     mobile_segments = {k: [(a, b) for line in layer[k] for a, b in zip(line, line[1:])]
                        for k in sample}
     print('Layer 50, left inner wall to sparse X extent (mm), centerline crossings (mm from center)')
-    print('Desktop', measure(sample), 'preview', measure(mobile_segments))
+    a, b = measure(sample), measure(mobile_segments)
+    print('Desktop', a, 'preview', b)
+    if (len(a[1]) != 5 or len(b[1]) != 5 or abs(a[0]-b[0]) > 0.002 or
+            any(abs(x-y) > 0.002 for x,y in zip(a[1], b[1]))):
+        raise ValueError('Cube Gyroid registration differs by more than 0.002 mm')
 
 
 def compare(model, reference, preview):
@@ -145,6 +149,18 @@ def compare(model, reference, preview):
               f'   XY mm {sum(a.values()):8.2f} / {sum(b.values()):8.2f}')
         if role == 'any' and (not a or a.keys() != b.keys()):
             raise ValueError('Nonempty layers disagree')
+        if role == 'gyroid':
+            if not a or not b:
+                raise ValueError('Missing Gyroid paths')
+            # Include missing layers and avoid cancellation between shorter
+            # and longer layers in the error summary.
+            errors = {z: abs(a.get(z, 0) - b.get(z, 0)) for z in a.keys() | b.keys()}
+            peak = max(errors, key=errors.get)
+            print(f'        summed absolute layer error {sum(errors.values())/sum(a.values()):.2%},'
+                  f' peak {errors[peak]:.2f} mm at Z {peak:g}')
+            if model == 'Cube.stl' and (a.keys() != b.keys() or
+                                       abs(sum(a.values())-sum(b.values())) > 0.01 * sum(a.values())):
+                raise ValueError('Cube Gyroid layer set changed or total length differs by more than 1%')
 
 
 def run(directory, orca, check):
@@ -167,7 +183,8 @@ def run(directory, orca, check):
         for setting in ['printer_settings_id = ' + PRESETS['machine'], 'print_settings_id = ' + PRESETS['process'],
                         'filament_settings_id = "' + PRESETS['filament'] + '"', 'sparse_infill_density = 15%',
                         'sparse_infill_pattern = gyroid', 'wall_generator = classic', 'precise_outer_wall = 1',
-                        'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
+                        'infill_anchor = 400%', 'infill_anchor_max = 20', 'infill_wall_overlap = 15%',
+                        'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
         report = out / 'preview.json'

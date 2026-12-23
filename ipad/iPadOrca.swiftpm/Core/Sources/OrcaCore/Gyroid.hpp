@@ -44,17 +44,22 @@ struct Polyline {
 using Polylines = std::vector<Polyline>;
 #include "Gyroid.inc"
 
-// Normalized model coordinates have a common lower bound at zero.
-// Use the same grid origin for all islands, including disconnected ones.
-inline Polylines waves(BoundingBox box, double print_z, double spacing, unsigned percent) {
+// PrintObject.cpp centers the mesh in XY. Keep this origin fixed even
+// when the section narrows or splits. The A1 45 degree angle cancels
+// FillGyroid::CorrectionAngle, so no additional rotation is needed.
+inline Polylines waves(BoundingBox box, Point center, double print_z, double spacing, unsigned percent) {
     if (!percent) return {};
     if (percent > 40 || spacing < 0.3 || spacing > 0.6 || !std::isfinite(spacing))
         throw "Unsupported Gyroid preview parameters.";
     const double adjusted = (percent / 100.) * FillGyroid::DensityAdjust;
+    // FillGyroid.cpp:334-338, applied in object space before padding.
+    const coord_t distance = coord_t(scale_(spacing) / adjusted);
+    const coord_t period = coord_t(2 * M_PI * distance);
+    const Point aligned = align_to_grid(box.min - center, Point(period, period));
     const coord_t shift = coord_t(10 * scale_(spacing));
     const coord_t margin = coord_t(scale_(spacing));
     box.min = box.min - Point(margin, margin);
     box.max = box.max - Point(-margin, -margin);
-    return make_gyroid_waves(scale_(print_z), adjusted, spacing, box, Point(-shift, -shift));
+    return make_gyroid_waves(scale_(print_z), adjusted, spacing, box, aligned - Point(shift-center.x(), shift-center.y()));
 }
 } // namespace OrcaGyroid
