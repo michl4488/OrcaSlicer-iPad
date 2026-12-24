@@ -6,9 +6,7 @@ Offline-Testbericht und ein Projekt für Xcode. Es enthält keine signierte App.
 
 ## Versionsziele
 
-0.0.3 ist der dritte Prototyp. Für 0.1.0 muss die native App auf einem echten
-iPad starten und ein Modell in Prepare zur Ansicht laden können. G-Code
-und Druckerzugriff sind dafür keine Voraussetzung.
+0.0.3 ist der dritte Prototyp. Die [englische Roadmap](ROADMAP.md) beschreibt die Voraussetzungen für 0.1.0.
 
 Das Ziel ist herstellerübergreifende FDM/FFF-Unterstützung mit eigenen
 Druckerprofilen. Der A1 dient als erstes Testgerät. Die feste 256-mm-Grenze

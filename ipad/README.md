@@ -6,9 +6,7 @@ This is an independent AGPL v3 port. The desktop application remains unchanged.
 ## Release criteria and printer support
 
 - 0.0.x covers experimental prototypes. Current version 0.0.3, build 3.
-- 0.1.0 requires a verified native launch on a physical iPad and a usable
-  Prepare screen with a model that can be loaded and inspected. Record the
-  device, OS and build tested. No export or printer connection is required.
+- [0.1.0](ROADMAP.md) requires offline G-code export and a successful physical print on a Bambu Lab A1 using Bambu PLA Basic. A signed launch is an intermediate checkpoint.
 
 Aim for vendor-independent FDM/FFF support including custom printer profiles.
 The A1 is the first reference machine. The prototype still hardcodes its

@@ -2,7 +2,7 @@
 
 ## 0.0.3 · Engineering preview
 
-The first device milestone (0.1.0) requires a signed launch on a physical iPad and loading and inspecting a model. An unsigned build alone does not qualify.
+The [0.1.0 roadmap](ROADMAP.md) requires a successful A1 print from G-code generated offline on the iPad. A signed launch is the first device checkpoint.
 
 - Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
 - The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
