@@ -55,7 +55,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None, sample_z=10, bridges=None):
+def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -91,6 +91,9 @@ def desktop(lines, sample=None, sample_z=10, bridges=None):
             length = math.dist(point, end)
             if length:
                 key = ROLES[role]
+                if ledge is not None and z in (9, 9.2, 9.4, 9.8, 10):
+                    feature = 'solid' if role == 'Internal solid infill' else key
+                    ledge.setdefault(z, {}).setdefault(feature, []).append((point, end))
                 if key == 'bridge' and bridges is not None:
                     bridges.setdefault(z, []).append((point, end))
                 if sample is not None and z == sample_z and key in sample:
@@ -178,6 +181,51 @@ def pyramid_sample(sample, layer):
         raise ValueError('Pyramid band or Gyroid inset differs by more than 0.003 mm')
 
 
+def step_sample(samples, layers):
+    # Use the full-width outer wall to remove the desktop bed translation.
+    # The continued half of the model is on the left of X=10 mm.
+    def bounds(paths):
+        xs = [p[0] for path in paths for p in path]
+        return min(xs), max(xs)
+
+    def measure(n, role):
+        ref = samples[round(n * 0.2, 4)]
+        left, right = bounds(ref['outer'])
+        center = (left + right) / 2
+        a = [x - center + 10 for x in bounds(ref[role])]
+        b = bounds(layers[n-1][role])
+        return a, b
+
+    rim = measure(45, 'solid')
+    bridge = measure(46, 'bridge')
+    sparse = measure(46, 'gyroid')
+    after = measure(47, 'gyroid')
+    for label, values in [('rim', rim), ('bridge', bridge), ('sparse', sparse),
+                          ('sparse above', after)]:
+        print('Step', label, 'X bounds (mm)', ' / '.join(
+            f'{a:.3f}..{b:.3f}' for a, b in values))
+    if any(layers[i-1]['bridge'] for i in (45, 47)):
+        raise ValueError('Unexpected bridge immediately below or above the ledge bridge')
+    for i in (0, 1):
+        # Diagonal anchored strokes can overlap the sparse X projection on
+        # desktop. Test actual mobile separation and compare projections.
+        if not (rim[i][0] <= bridge[i][0] < 10 and abs(rim[i][1]-bridge[i][1]) < 0.05):
+            raise ValueError('Bridge extends past the ledge support rim')
+        if after[i][1] >= 10:
+            raise ValueError('Sparse fill enters the exposed roof')
+    if sparse[1][1] >= bridge[1][0] or abs(after[0][1]-after[1][1]) > 0.01:
+        raise ValueError('Unexpected Gyroid boundary at the ledge')
+    # A closed wall clipped into arbitrary open segments would be closed
+    # again by the mobile path ABI. Record the reference before changing it.
+    for n in (49, 50):
+        a, b = measure(n, 'inner')
+        print(f'Step layer {n} right inner wall X (mm) {a[1]:.3f} / {b[1]:.3f}')
+        if abs(a[1] - (19.355 if n == 49 else 9.376)) > 0.01:
+            raise ValueError('Desktop partial top wall reference changed')
+        if not 9 < b[1] < 20 or abs(a[0] - b[0]) > 0.01:
+            raise ValueError('Missing continuing inner wall')
+
+
 def compare(model, reference, preview):
     print(model, 'desktop / preview')
     for role in ('any', 'inner', 'outer', 'gyroid', 'dense', 'bridge'):
@@ -248,9 +296,12 @@ def run(directory, orca, check):
         if model.stem == 'Pyramid':
             sample = {'inner': [], 'dense': [], 'gyroid': []}
         bridges = {}
-        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges)
+        ledge = {} if model.stem == "Step" else None
+        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge)
         compare(model.name, reference, mobile(layers))
         bridge_angles(bridges, layers)
+        if ledge is not None:
+            step_sample(ledge, layers)
         if model.stem == 'Cube':
             cube_sample(sample, layers[49])
         elif model.stem == 'Pyramid':

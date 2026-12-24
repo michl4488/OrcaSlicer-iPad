@@ -13,7 +13,9 @@ struct ReportLayer: Encodable {
     let contours, outer, inner, gyroid, bottom, top, solid, bridge: [[CGPoint]]
     let travel: [[CGPoint]]
     let travelMM: Double
-    init(index: Int, layer: Layer, plan: Toolpath) {
+    let estimatedMaterial: MaterialEstimate
+    init(index: Int, layer: Layer, plan: Toolpath, estimate: MaterialEstimate) {
+        estimatedMaterial = estimate
         travel = plan.travels.map { [$0.start, $0.end] }
         travelMM = plan.travelMM
         self.index = index + 1
@@ -43,9 +45,12 @@ do {
     let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15, solidShells: true)
     print("\(printer.name) · \(job.preset.name)")
     print("\(mesh.triangleCount) triangles · \(job.count) layers")
-    let report = (0..<job.count).compactMap { i -> ReportLayer? in
-        guard let layer = job.layer(at: i), let plan = layer.toolpath else { return nil }
-        return ReportLayer(index: i, layer: layer, plan: plan)
+    let report = try (0..<job.count).map { i -> ReportLayer in
+        guard let layer = job.layer(at: i), let plan = layer.toolpath,
+              let estimate = job.materialEstimate(at: i) else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        return ReportLayer(index: i, layer: layer, plan: plan, estimate: estimate)
     }
     for i in Set([0, (job.count-1)/2, job.count-1]).sorted() {
         let l = report[i]

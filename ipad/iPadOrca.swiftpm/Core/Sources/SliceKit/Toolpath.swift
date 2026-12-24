@@ -46,10 +46,53 @@ public struct Toolpath: Sendable {
         } else {
             ordered += waves
         }
+        // Keep the first wall group and all fill fixed. Reorder at most
+        // eight closed loops of the second kind by the original exact
+        // chain solver, accounting for the transition to the first fill.
+        let firstCount = groups[walls[0]]?.count ?? 0
+        let secondCount = groups[walls[1]]?.count ?? 0
+        if firstCount > 0 && (2...8).contains(secondCount),
+           let loops = groups[walls[1]], Self.separateIslands(loops) {
+            let range = firstCount..<(firstCount + secondCount)
+            let group = loops
+            let start = ordered[firstCount-1].exit
+            let next = range.upperBound < ordered.count ? ordered[range.upperBound].entry : nil
+            let candidate = Self.chain(group, from: start)
+            func distance(_ order: [SlicePath]) -> Double {
+                var current = start, length = 0.0
+                for path in order {
+                    length += Travel(start: current, end: path.entry).lengthMM
+                    current = path.exit
+                }
+                return length + Travel(start: current, end: next ?? current).lengthMM
+            }
+            if distance(candidate) < distance(group) {
+                ordered.replaceSubrange(range, with: candidate)
+            }
+        }
         paths = ordered
         travels = zip(ordered, ordered.dropFirst()).compactMap { a, b in
             a.exit == b.entry ? nil : Travel(start: a.exit, end: b.entry)
         }
+    }
+
+    // Conservative island test. Nested loops (including holes) and
+    // overlapping bounds retain their original wall and fill transitions.
+    private static func separateIslands(_ loops: [SlicePath]) -> Bool {
+        var boxes: [CGRect] = []
+        for loop in loops {
+            var lo = loop.entry, hi = loop.entry
+            for p in loop.points {
+                lo.x = min(lo.x, p.x)
+                lo.y = min(lo.y, p.y)
+                hi.x = max(hi.x, p.x)
+                hi.y = max(hi.y, p.y)
+            }
+            let box = CGRect(x: lo.x, y: lo.y, width: hi.x-lo.x, height: hi.y-lo.y)
+            if boxes.contains(where: { $0.intersects(box) }) { return false }
+            boxes.append(box)
+        }
+        return true
     }
 
     // Exhaustive subset search is exponential. Bound both the group size
@@ -66,7 +109,7 @@ public struct Toolpath: Sendable {
             else { return waves }
             for step in steps {
                 let path = waves[offset + Int(step.index)]
-                result.append(step.reversed ? path.flipped : path)
+                result.append(step.reversed && !path.kind.isClosed ? path.flipped : path)
             }
         }
         func cost(_ paths: [SlicePath]) -> Double {

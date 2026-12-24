@@ -129,3 +129,19 @@ public final class SlicedModel: @unchecked Sendable {
         }
     }
 }
+
+extension SlicedModel {
+    /// Nominal volume of generated paths only. Travel and contours have no material.
+    public func materialEstimate(at index: Int, filamentDiameterMM: Double? = nil) -> MaterialEstimate? {
+        guard (0..<count).contains(index) else { return nil }
+        return withExtendedLifetime(self) {
+            var volumes: [String: Double] = [:]
+            for kind in PathKind.allCases where kind != .contour {
+                let value = oc_volume_mm3(handle, Int32(index), kind.rawValue)
+                guard value.isFinite, value >= 0 else { return nil }
+                volumes[String(describing: kind)] = value
+            }
+            return MaterialEstimate(volumes: volumes, diameter: filamentDiameterMM)
+        }
+    }
+}

@@ -14,6 +14,8 @@ struct StoredPath {
 struct StoredLayer {
     OCLayer info;
     std::vector<StoredPath> paths;
+    float height;
+    std::array<double, 8> volume_mm3{};
 };
 struct OCResult {
     std::vector<StoredLayer> layers;
@@ -102,6 +104,16 @@ std::vector<Vec3i32> edge_table(const indexed_triangle_set &mesh, OCCancel cance
 void store_path(OCResult &result, StoredLayer &layer, const C::Path64 &path, int kind) {
     if (result.points.size() + path.size() > 3000000) throw too_complex;
     layer.paths.push_back({int32_t(result.points.size()), int32_t(path.size()), kind});
+    if (kind >= 3) {
+        // A1 Standard only. Flow.cpp:226-238 and LayerRegion.cpp:58-77.
+        // Thick internal bridges use a round 0.4 mm strand at unit flow.
+        // Fill paths already include any return segment around a ring.
+        const bool first = &layer == &result.layers.front();
+        const bool bridge = kind == 7;
+        const float width = bridge ? 0.40f : first ? 0.50f : kind == 3 ? 0.45f : 0.42f;
+        const Flow flow{width, bridge ? width : layer.height, bridge};
+        layer.volume_mm3[kind] += (C::Length(path, false) / units) * flow.mm3_per_mm();
+    }
     for (const auto &p : path)
         result.points.push_back({float(p.x / units), float(p.y / units)});
 }
@@ -166,7 +178,9 @@ void build_walls(OCResult &result, const C::Paths64 &region, double area, bool f
             if (path.size() < 3) continue;
             const double wall_length = C::Length(path, true) / units;
             info.wall_length_mm += wall_length;
-            info.wall_volume_mm3 += wall_length * volume_per_mm;
+            const double volume = wall_length * volume_per_mm;
+            info.wall_volume_mm3 += volume;
+            result.layers.back().volume_mm3[wall ? 2 : 1] += volume;
         }
         if (narrow) break; // Smaller loops are excluded from the next inward offset.
     }
@@ -210,7 +224,7 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     if (!clip.Execute(C::ClipType::Union, C::FillRule::NonZero, tree))
         throw "The polygon union failed.";
     const bool first = result.layers.empty();
-    result.layers.push_back({{slice_z, print_z, 0., 0, 0., 0.}, {}});
+    result.layers.push_back({{slice_z, print_z, 0., 0, 0., 0.}, {}, float(layer_height)});
 
     for_each_island(tree, [&](const C::Paths64 &region, double area) {
         result.layers.back().info.area += area / (units * units);
@@ -721,6 +735,10 @@ OCResult *oc_slice(const OCVertex *vertices, int32_t count, OCSettings s, OCCanc
 int32_t oc_count(const OCResult *r) { return r ? int32_t(r->layers.size()) : 0; }
 OCLayer oc_layer(const OCResult *r, int32_t i) {
     return i >= 0 && i < oc_count(r) ? r->layers[i].info : OCLayer{};
+}
+double oc_volume_mm3(const OCResult *r, int32_t i, int32_t kind) {
+    if (i < 0 || i >= oc_count(r) || kind < 1 || kind > 7) return -1.;
+    return r->layers[i].volume_mm3[kind];
 }
 OCPath oc_path(const OCResult *r, int32_t i, int32_t j) {
     if (j < 0 || j >= oc_layer(r,i).path_count) return {};

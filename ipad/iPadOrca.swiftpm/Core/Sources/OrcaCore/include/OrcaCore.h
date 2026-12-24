@@ -49,6 +49,9 @@ OCResult *oc_slice(const OCVertex *vertices, int32_t count, OCSettings settings,
 // Read-only. Path points remain valid until oc_destroy.
 int32_t oc_count(const OCResult *result);
 OCLayer oc_layer(const OCResult *result, int32_t layer);
+// Estimated model material for a path kind (1..7). Returns -1 for invalid
+// queries, including non-material contours. Travel never enters this sum.
+double oc_volume_mm3(const OCResult *result, int32_t layer, int32_t kind);
 OCPath oc_path(const OCResult *result, int32_t layer, int32_t path);
 void oc_destroy(OCResult *result);
 

@@ -10,9 +10,20 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 ## Next checks
 
-1. Check the next macOS run for a completed unsigned Xcode build. Resolve build failures before testing on hardware.
+1. Confirm the archive architecture check on macOS and record a signed physical iPad launch separately.
 2. Compare the support rim and bridge endpoints on step layers 45–47 before extending the single-wall rule to partial ledges. Keep the five bridge directions within the fixture tolerance.
-3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Keep travel separate from extrusion and add island-aware ordering before printer output.
+3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Validate island ordering on larger plates before printer output.
+
+## Package A · Stepped roofs, travel and material · 0.0.3
+
+The [Apple job for 6b46793d](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51446790505/job/158977865828) passed all 32 Swift tests and built the unsigned app and static archive. Only the lipo argument order failed. The archive now precedes `-verify_arch arm64`. A local stub verified the argument order, pending a real Mac check.
+
+1. Added [support rim and bridge bounds](validation/DESKTOP.md#step-support-and-partial-roof) on layers 45–47, including a check for spurious bridges.
+2. Captured the partial roof reference. The second wall on layer 50 still spans the ledge. Changing that closed loop needs a corresponding fill boundary.
+3. Reordered disjoint wall loops using the original chain solver. Two test gaps together reduced travel from 239.14 to 161.23 mm. Nested loops retain the old order.
+4. Reused the pinned Flow::mm3_per_mm for normal and round internal bridge sections.
+5. Added per-layer nominal cubic millimeters by role to SliceKit and the JSON checker. Missing filament diameter leaves length unavailable.
+6. Checked independent bead areas, zero and 15% Gyroid cubes and travel-only gaps. Linux Release passed 34 Swift tests, 154 Gyroid points, 200 analytical sections, both CTest cases and the arm64 iOS C interface compile. All 398 nonempty heights and the five bridge angle tolerances passed against desktop 2.5.4.
 
 ## Apple geometry imports · 0.0.3
 

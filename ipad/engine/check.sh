@@ -24,7 +24,7 @@ case "$1" in
             -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
         cmake --build "$build" --target iPadOrcaEngine --config Release --parallel 2
         archive="$build/archive/libiPadOrcaEngine.a"
-        xcrun lipo -verify_arch arm64 "$archive"
+        xcrun lipo "$archive" -verify_arch arm64
         echo "Verified arm64 archive at $archive"
         ;;
     *) echo "Expected host or ipad" >&2; exit 2 ;;

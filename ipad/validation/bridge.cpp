@@ -29,6 +29,9 @@ int main() {
     assert(!oc_slice(v,18,settings,nullptr,nullptr));
     auto *r = oc_slice(v,18,settings,nullptr,&why);
     assert(r && !why && oc_count(r)==100);
+    assert(oc_volume_mm3(nullptr,0,1) < 0 && oc_volume_mm3(r,100,1) < 0);
+    assert(oc_volume_mm3(r,0,0) < 0 && oc_volume_mm3(r,0,8) < 0);
+    assert(oc_volume_mm3(r,0,7) == 0 && oc_volume_mm3(r,68,7) > 0);
     assert(std::abs(oc_layer(r,49).area - 102.01) < .0001);
     assert(oc_path(r,0,0).count==4);
     assert(oc_path(r,0,3).kind == 4 && oc_path(r,0,3).count == 2);

@@ -84,3 +84,16 @@ Run `sh ipad/validation/check-core.sh` to compare the order after boundary conne
 | Pyramid | 668.62 | 409.87 |
 
 This measures a change in preview ordering. It does not predict printer time or compare travel against desktop Orca.
+
+## Step support and partial roof
+
+The step comparison aligns the 20 mm square by its outer wall. X bounds in mm show the reach of model paths. Overlap in X alone does not establish a physical intersection.
+
+| Layer and role | Desktop | Preview |
+| --- | ---: | ---: |
+| 45 support rim | 6.854–18.992 | 9.131–18.992 |
+| 46 internal bridge | 6.999–18.985 | 9.356–18.985 |
+| 46 Gyroid | 0.993–8.325 | 0.993–8.928 |
+| 47 Gyroid | 0.993–8.928 | 0.993–8.928 |
+
+The left bridge endpoint still falls 2.357 mm short of the reference. The desktop right inner wall changes from X = 19.355 on layer 49 to 9.376 on layer 50. The preview keeps X = 19.355 on both. The pinned PerimeterGenerator::split_exposed_surfaces changes the inner region and the top fill together. Removing a wall segment alone would leave an incorrect closing chord in the current closed-loop representation.
