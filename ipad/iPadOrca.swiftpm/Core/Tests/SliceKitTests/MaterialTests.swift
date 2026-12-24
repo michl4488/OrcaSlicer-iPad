@@ -80,3 +80,67 @@ extension SlicingTests {
         XCTAssertLessThan(planned, raw)
     }
 }
+
+extension SlicingTests {
+    func testMaterialTotalsRequireCommonDiameter() throws {
+        let job = try shells(cube(.zero, height: 4))
+        let layers = try (0..<job.count).map {
+            try XCTUnwrap(job.materialEstimate(at: $0, filamentDiameterMM: 1.75))
+        }
+        let total = try XCTUnwrap(MaterialEstimate.combined(layers))
+        XCTAssertTrue(total.missingInputs.isEmpty)
+        let volume = layers.reduce(0.0) { $0 + $1.modelVolumeMM3 }
+        XCTAssertEqual(total.modelVolumeMM3, volume, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(total.filamentLengthMM), volume / (0.875 * 0.875 * Double.pi), accuracy: 1e-8)
+        XCTAssertNil(MaterialEstimate.combined([]))
+        for diameter: Double? in [nil, 0, -1, .nan, .infinity, 2.85] {
+            let other = try XCTUnwrap(job.materialEstimate(at: 0, filamentDiameterMM: diameter))
+            let mixed = try XCTUnwrap(MaterialEstimate.combined([layers[1], other, layers[2]]))
+            XCTAssertNil(mixed.filamentLengthMM)
+            XCTAssertEqual(mixed.missingInputs, ["filamentDiameterMM"])
+            XCTAssertEqual(mixed.modelVolumeMM3, layers[0...2].reduce(0.0) { $0 + $1.modelVolumeMM3 }, accuracy: 1e-8)
+        }
+    }
+
+    func testPreciseZFillVolumeAndThickBridge() throws {
+        let short = try shells(cube(.zero, height: 3.94), precise: true)
+        let top = try XCTUnwrap(short.layer(at: 19))
+        let before = try XCTUnwrap(short.layer(at: 18))
+        let h = top.printZ - before.printZ
+        XCTAssertEqual(h, 0.188, accuracy: 1e-6)
+        let cap = try XCTUnwrap(short.materialEstimate(at: 19))
+        let section = h * (0.42 - h) + Double.pi * h * h / 4
+        let fill = length(top.paths, .topShell)
+        XCTAssertGreaterThan(fill, 0)
+        XCTAssertEqual(try XCTUnwrap(cap.volumeByRoleMM3["topShell"]), section * fill, accuracy: 0.0001)
+        XCTAssertEqual(cap.modelVolumeMM3, section * (fill + 4 * (20.0 - 0.42)), accuracy: 0.0001)
+
+        // Flow.cpp:226-238, thick bridges keep a 0.4 mm circle even
+        // when Precise Z distributes excess height over the last five layers.
+        for height in [4.0, 4.06] {
+            let job = try shells(cube(.zero, height: height), precise: true)
+            let layer = try XCTUnwrap(job.layer(at: 15))
+            let base = try XCTUnwrap(job.layer(at: 14))
+            XCTAssertEqual(layer.printZ - base.printZ, (height-3) / 5, accuracy: 1e-6)
+            let mm = length(layer.paths, .internalBridge)
+            XCTAssertGreaterThan(mm, 0)
+            let estimate = try XCTUnwrap(job.materialEstimate(at: 15))
+            let volume = try XCTUnwrap(estimate.volumeByRoleMM3["internalBridge"])
+            XCTAssertEqual(volume / mm, Double.pi * 0.04, accuracy: 1e-7)
+        }
+    }
+
+    func testImplicitWallClosureAndExplicitRingReturn() throws {
+        let job = try shells(cube(.zero, height: 4))
+        let layer = try XCTUnwrap(job.layer(at: 14))
+        let ring = try XCTUnwrap(layer.paths.first { $0.kind == .solidInfill })
+        XCTAssertEqual(ring.points.first, ring.points.last)
+        let estimate = try XCTUnwrap(job.materialEstimate(at: 14))
+        let area = 0.2 * (0.42 - 0.2) + Double.pi * 0.01
+        let outer = try XCTUnwrap(estimate.volumeByRoleMM3["outerWall"])
+        XCTAssertEqual(outer / area, 4 * (20 - 0.42), accuracy: 0.0001)
+        let side = try XCTUnwrap(ring.points.map(\.x).max()) - XCTUnwrap(ring.points.map(\.x).min())
+        let solid = try XCTUnwrap(estimate.volumeByRoleMM3["solidInfill"])
+        XCTAssertEqual(solid / area, 4 * side, accuracy: 0.0001)
+    }
+}

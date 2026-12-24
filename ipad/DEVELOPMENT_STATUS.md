@@ -10,13 +10,24 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 
 ## Next checks
 
-1. Confirm the archive architecture check on macOS and record a signed physical iPad launch separately.
+1. Confirm a signed physical iPad launch, model import and preview on device.
 2. Compare the support rim and bridge endpoints on step layers 45–47 before extending the single-wall rule to partial ledges. Keep the five bridge directions within the fixture tolerance.
 3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Validate island ordering on larger plates before printer output.
 
+## Package B · Material totals and reference checks · 0.0.3
+
+1. Verified the pinned A1 nozzle, process widths, layer heights and Bambu PLA Basic diameter. Missing diameter leaves length unknown. Invalid CLI inputs are rejected.
+2. Precise Z already passes the actual layer height to Flow. A 3.94 mm cube ends with 0.188 mm layers. The last wall and roof volumes match independent calculations.
+3. At 0.200 and 0.212 mm layer heights, the thick round bridge retains a 0.4 mm diameter and a cross section of 0.125664 mm².
+4. Tests cover implicit wall closure, explicit solid ring returns and open bridge segments without closing them.
+5. The checker sums nominal role volumes over the model. Optional filament length uses the supplied diameter. Travel stays separate.
+6. The [four-model comparison](validation/DESKTOP.md#model-material) measures 1.20–3.56% less model filament than OrcaSlicer 2.5.4 after applying the reference flow ratio. The desktop file residual is excluded.
+
+Local Linux Release checks passed for 37 Swift tests, 154 Gyroid points and 200 analytical sections. Missing profile fields and five invalid diameter arguments were checked separately. All 398 nonempty heights and all five bridge direction checks passed. Next, address the short bridge anchors and the partial top boundary together. No signed iPad launch or printable output.
+
 ## Package A · Stepped roofs, travel and material · 0.0.3
 
-The [Apple job for 6b46793d](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51446790505/job/158977865828) passed all 32 Swift tests and built the unsigned app and static archive. Only the lipo argument order failed. The archive now precedes `-verify_arch arm64`. A local stub verified the argument order, pending a real Mac check.
+The [Apple job for 6b46793d](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51446790505/job/158977865828) passed all 32 Swift tests and built the unsigned app and static archive. Only the lipo argument order failed. The archive now precedes `-verify_arch arm64`. The [follow-up Mac build for 4f6470fe](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51477227096/job/159080775530) passed the unsigned app build, engine archive and arm64 verification.
 
 1. Added [support rim and bridge bounds](validation/DESKTOP.md#step-support-and-partial-roof) on layers 45–47, including a check for spurious bridges.
 2. Captured the partial roof reference. The second wall on layer 50 still spans the ledge. Changing that closed loop needs a corresponding fill boundary.

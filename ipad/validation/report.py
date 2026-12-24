@@ -27,6 +27,21 @@ def verify(filename, cube):
         assert abs(l['wallVolumeMM3'] - (outside * bead(outer) + inside * bead(inner))) < 0.0001
         for polygon in l['contours'] + l['inner'] + l['outer']:
             assert all(0 <= v <= 20 and math.isfinite(v) for p in polygon for v in p)
+        # Material estimates exclude contours, travel and aggregate wall
+        # fields. The checker may run with or without a filament diameter.
+        material = l['estimatedMaterial']
+        roles = material['volumeByRoleMM3']
+        assert set(roles) == {'innerWall', 'outerWall', 'gyroid', 'topShell', 'bottomShell',
+                              'solidInfill', 'internalBridge'}
+        assert math.isclose(roles['innerWall'] + roles['outerWall'], l['wallVolumeMM3'])
+        assert math.isclose(math.fsum(roles.values()), material['modelVolumeMM3'])
+        if 'filamentDiameterMM' in material:
+            cross_section = math.pi * (material['filamentDiameterMM'] / 2)**2
+            assert not material['missingInputs']
+            assert math.isclose(material['modelVolumeMM3'], cross_section * material['filamentLengthMM'])
+        else:
+            assert material['missingInputs'] == ['filamentDiameterMM']
+            assert 'filamentLengthMM' not in material
         # Straight travel links must begin and end at material path endpoints.
         endpoints = {tuple(p) for role in ('outer','inner','bottom','top','solid','bridge','gyroid')
                      for line in l[role] for p in (line[0],line[-1])}

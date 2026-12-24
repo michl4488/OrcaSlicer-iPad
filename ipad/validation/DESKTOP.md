@@ -97,3 +97,18 @@ The step comparison aligns the 20 mm square by its outer wall. X bounds in mm sh
 | 47 Gyroid | 0.993–8.928 | 0.993–8.928 |
 
 The left bridge endpoint still falls 2.357 mm short of the reference. The desktop right inner wall changes from X = 19.355 on layer 49 to 9.376 on layer 50. The preview keeps X = 19.355 on both. The pinned PerimeterGenerator::split_exposed_surfaces changes the inner region and the top fill together. Removing a wall segment alone would leave an incorrect closing chord in the current closed-loop representation.
+
+## Model material
+
+The checker validates the resolved A1 0.4 mm nozzle and 0.20 mm Standard settings from the pinned profiles. First-layer walls and fill use 0.50 mm. The outer wall, solid fill and top use 0.42 mm, and the inner wall and Gyroid use 0.45 mm. Narrow outer walls retain their adjusted width. The thick internal bridge uses a 0.40 mm circular strand at unit bridge flow. These assumptions follow [LayerRegion.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/LayerRegion.cpp#L58-L85) and [Flow.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Flow.cpp#L226-L238).
+
+| Model | Preview volume (mm³) | Nominal filament (mm) | In-layer travel (mm) | Desktop model filament (mm) | Adjusted preview (mm) | Difference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cube | 2800.48 | 1164.31 | 4738.78 | 1154.88 | 1141.02 | −1.20% |
+| Pyramid | 1286.89 | 535.03 | 1086.36 | 543.70 | 524.33 | −3.56% |
+| Step | 2351.96 | 977.83 | 4657.81 | 979.09 | 958.28 | −2.13% |
+| Hollow | 3033.41 | 1261.14 | 13256.40 | 1254.87 | 1235.92 | −1.51% |
+
+Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. Travel measures XY links inside layers only and contributes zero material.
+
+A regression check rejects a difference over 5% for any of these four fixtures. This is a local comparison threshold. It does not certify physical filament consumption or print quality.

@@ -112,6 +112,14 @@ Keep Bambu networking optional. No proprietary plugin binaries are included.
 Please submit focused changes with tests to the community fork, not upstream
 by default. This initial prototype and documentation were AI-assisted.
 
+## Estimate model material
+
+The local checker prints a model estimate with volume in mm³ by path role and lists in-layer travel separately. The optional JSON file contains each layer’s `estimatedMaterial`. Supply a known filament diameter to include nominal filament length in mm. For example, run the following from the ipad directory for the 1.75 mm Bambu PLA Basic reference.
+
+    swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck --filament-diameter-mm 1.75 Cube.stl cube.json
+
+Without a diameter the estimate reports `filamentDiameterMM` in `missingInputs` and omits filament length. The material calculation counts the generated paths only. It excludes travel, purge and printer-specific flow corrections. See the [desktop comparison](validation/DESKTOP.md#model-material) for calibrated reference measurements.
+
 ## Reproduce the offline report
 
 Run from the ipad directory. The JSON output overwrites the specified file.

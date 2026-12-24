@@ -38,17 +38,33 @@ struct ReportLayer: Encodable {
     }
 }
 
+struct CheckError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 do {
-    let args = CommandLine.arguments
-    let mesh = try args.count > 1 ? Mesh.read(URL(fileURLWithPath: args[1])) : Mesh.pyramid()
+    var args = Array(CommandLine.arguments.dropFirst())
+    var diameter: Double?
+    if args.first == "--filament-diameter-mm" {
+        guard args.count >= 2, let d = Double(args[1]), d.isFinite, d > 0 else {
+            throw CheckError(message: "Expected a positive filament diameter in mm.")
+        }
+        diameter = d
+        args.removeFirst(2)
+    }
+    guard args.count <= 2 else {
+        throw CheckError(message: "Usage: iPadOrcaCheck [--filament-diameter-mm D] [model.stl [layers.json]]")
+    }
+    let mesh = try !args.isEmpty ? Mesh.read(URL(fileURLWithPath: args[0])) : Mesh.pyramid()
     let printer = a1Printers[1]
     let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15, solidShells: true)
     print("\(printer.name) · \(job.preset.name)")
     print("\(mesh.triangleCount) triangles · \(job.count) layers")
     let report = try (0..<job.count).map { i -> ReportLayer in
         guard let layer = job.layer(at: i), let plan = layer.toolpath,
-              let estimate = job.materialEstimate(at: i) else {
-            throw CocoaError(.coderInvalidValue)
+              let estimate = job.materialEstimate(at: i, filamentDiameterMM: diameter) else {
+            throw CheckError(message: "Incomplete material data on layer \(i + 1).")
         }
         return ReportLayer(index: i, layer: layer, plan: plan, estimate: estimate)
     }
@@ -57,10 +73,15 @@ do {
         print(String(format: "#%d   slice %.3f mm   print %.3f mm   area %.4f mm²   walls %d",
                      i+1, l.sliceZ, l.printZ, l.area, l.outer.count+l.inner.count))
     }
-    if args.count == 3 {
-        let json = JSONEncoder()
-        json.outputFormatting = .sortedKeys
-        try json.encode(report).write(to: URL(fileURLWithPath: args[2]), options: .atomic)
+    let json = JSONEncoder()
+    json.outputFormatting = .sortedKeys
+    guard let total = MaterialEstimate.combined(report.map(\.estimatedMaterial)) else {
+        throw CheckError(message: "No layers to estimate.")
+    }
+    print("Estimated model material " + String(decoding: try json.encode(total), as: UTF8.self))
+    print(String(format: "In-layer travel %.3f mm", report.reduce(0.0) { $0 + $1.travelMM }))
+    if args.count == 2 {
+        try json.encode(report).write(to: URL(fileURLWithPath: args[1]), options: .atomic)
     }
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))

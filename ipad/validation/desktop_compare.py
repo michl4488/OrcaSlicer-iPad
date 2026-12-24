@@ -55,7 +55,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None):
+def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=None):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -90,6 +90,8 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None):
                 raise ValueError(f'Unexpected extrusion in {role}: {line}')
             length = math.dist(point, end)
             if length:
+                if amounts is not None:
+                    amounts.append(args['E'])
                 key = ROLES[role]
                 if ledge is not None and z in (9, 9.2, 9.4, 9.8, 10):
                     feature = 'solid' if role == 'Internal solid infill' else key
@@ -262,9 +264,58 @@ def compare(model, reference, preview):
                 raise ValueError('Cube Gyroid layer set changed or total length differs by more than 1%')
 
 
+def material_inputs(profiles):
+    # The mobile A1 geometry has fixed widths. Stop if the pinned inputs
+    # change, instead of silently comparing different print processes.
+    expected = {
+        'machine': {'nozzle_diameter': ['0.4']},
+        'filament': {'filament_diameter': ['1.75'], 'filament_flow_ratio': ['0.98']},
+        'process': {
+            'layer_height': '0.2', 'initial_layer_print_height': '0.2',
+            'initial_layer_line_width': '0.5', 'initial_layer_infill_line_width': '0.5',
+            'outer_wall_line_width': '0.42', 'inner_wall_line_width': '0.45',
+            'sparse_infill_line_width': '0.45', 'internal_solid_infill_line_width': '0.42',
+            'top_surface_line_width': '0.42', 'bridge_flow': '1',
+        },
+    }
+    for kind, fields in expected.items():
+        for key, value in fields.items():
+            if profiles[kind].get(key) != value:
+                raise ValueError(f'Unexpected or missing {kind} input {key}')
+    return (float(profiles['filament']['filament_diameter'][0]),
+            float(profiles['filament']['filament_flow_ratio'][0]))
+
+
+def compare_material(code, amounts, layers, summary, diameter, ratio):
+    # The slicer's file total includes more than the positive XY model
+    # extrusions. Keep that residual separate. Never count pure E moves.
+    desktop_mm = math.fsum(amounts)
+    file_mm = float(next(line.split('=')[1] for line in code if line.startswith('; filament used [mm] =')))
+    volume = math.fsum(l['estimatedMaterial']['modelVolumeMM3'] for l in layers)
+    travel = math.fsum(l['travelMM'] for l in layers)
+    area = math.pi * (diameter / 2) ** 2
+    if summary['missingInputs'] or summary.get('filamentDiameterMM') != diameter:
+        raise ValueError('Missing filament profile in estimate')
+    if not (math.isclose(volume, summary['modelVolumeMM3']) and
+            math.isclose(volume, math.fsum(summary['volumeByRoleMM3'].values())) and
+            math.isclose(volume / area, summary['filamentLengthMM'])):
+        raise ValueError('Inconsistent layer, role or filament totals')
+    if not (desktop_mm > 0 and volume > 0 and travel > 0):
+        raise ValueError('Expected model extrusion and travel')
+    # Only the comparison applies the Bambu PLA Basic calibration factor.
+    calibrated_mm = volume / area * ratio
+    print(f'Material model mm³ {volume:.2f}, nominal filament mm {volume / area:.2f}, '
+          f'in-layer travel mm {travel:.2f}, desktop model / adjusted preview filament mm '
+          f'{desktop_mm:.2f} / {calibrated_mm:.2f} ({calibrated_mm / desktop_mm - 1:+.2%}), '
+          f'desktop residual mm {file_mm - desktop_mm:.2f}')
+    if abs(calibrated_mm / desktop_mm - 1) > 0.05:
+        raise ValueError('Adjusted model material differs by more than 5% on this fixture')
+
+
 def run(directory, orca, check):
-    for kind, name in PRESETS.items():
-        p = preset(kind, name)
+    profiles = {kind: preset(kind, name) for kind, name in PRESETS.items()}
+    diameter, ratio = material_inputs(profiles)
+    for kind, p in profiles.items():
         p['from'] = 'User'
         if kind == 'process':
             p.update(sparse_infill_pattern='gyroid', sparse_infill_density='15%', precise_outer_wall='1',
@@ -286,20 +337,26 @@ def run(directory, orca, check):
                         'ensure_vertical_shell_thickness = ensure_all', 'detect_narrow_internal_solid_infill = 1',
                         'minimum_sparse_infill_area = 15', 'top_bottom_infill_wall_overlap = 25%',
                         'only_one_wall_top = 1', 'internal_bridge_density = 100%', 'internal_bridge_angle = 0',
+                        'filament_diameter = 1.75', 'filament_flow_ratio = 0.98',
+                        'internal_bridge_flow = 1', 'bridge_line_width = 100%', 'bridge_flow = 1',
                         'thick_internal_bridges = 1', 'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
         report = out / 'preview.json'
-        subprocess.run([check, model, report], check=True, stdout=subprocess.DEVNULL)
+        output = subprocess.check_output([check, '--filament-diameter-mm', str(diameter), model, report], text=True)
+        prefix = 'Estimated model material '
+        summary = json.loads(next(line[len(prefix):] for line in output.splitlines() if line.startswith(prefix)))
         sample = {'inner': [], 'outer': [], 'gyroid': []}
         layers = json.loads(report.read_text())
         if model.stem == 'Pyramid':
             sample = {'inner': [], 'dense': [], 'gyroid': []}
         bridges = {}
         ledge = {} if model.stem == "Step" else None
-        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge)
+        amounts = []
+        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts)
         compare(model.name, reference, mobile(layers))
         bridge_angles(bridges, layers)
+        compare_material(code, amounts, layers, summary, diameter, ratio)
         if ledge is not None:
             step_sample(ledge, layers)
         if model.stem == 'Cube':

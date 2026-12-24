@@ -12,6 +12,6 @@ build=${IPAD_BUILD_DIR:-"$tmp/build"}
 python3 validation/gyroid_reference.py --mobile "$tmp/gyroid" --check
 swift test --package-path "$core" --scratch-path "$build" -c release -j 2
 swift run --package-path "$core" --scratch-path "$build" -c release -j 2 iPadOrcaCheck "$PWD/Pyramid.stl" "$tmp/layers.json"
-swift run --skip-build --package-path "$core" --scratch-path "$build" -c release iPadOrcaCheck "$PWD/Cube.stl" "$tmp/cube.json"
+swift run --skip-build --package-path "$core" --scratch-path "$build" -c release iPadOrcaCheck --filament-diameter-mm 1.75 "$PWD/Cube.stl" "$tmp/cube.json"
 python3 validation/report.py "$tmp/layers.json" "$tmp/report.html" "$tmp/cube.json"
 echo "Verified 200 sections from the binary pyramid and cube."
