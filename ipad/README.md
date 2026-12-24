@@ -74,7 +74,7 @@ Select **Preview → Travel** on a two-wall preset. White dashed lines connect t
 
 The plan excludes contours and preserves wall winding. With two walls, **Inner/Outer/Inner** uses inner first on layer one and outer first thereafter. Bottom lines can reverse, while top lines keep their direction. The preview groups paths by role across the layer. It does not choose seams or account for obstacles, island order, retraction, or moves between layers. Dashed lines may cross holes. They never add material.
 
-For Gyroid the planner uses Orca’s [exact chaining routine](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/ShortestPath.cpp#L101-L139) in groups of up to eight, starting from the preceding path. It keeps the existing order above 64 paths or if the combined route would be longer. The result is a preview, with no printable output.
+For Gyroid the planner uses Orca’s [exact chaining routine](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/ShortestPath.cpp#L101-L139) in groups of up to eight, starting from the preceding path. It keeps the existing order above 64 paths or if the combined route would be longer. When the next wall is known, a second pass includes the cost of reaching that fixed entry. Up to eight waves use the original exact recurrence with a destination cost. For 9–64 waves the preview compares nearest-next routes from both ends. A candidate must beat the original combined travel and stay within the unplanned in-layer distance. The result is a preview, with no printable output.
 
 ## Standalone engine build
 

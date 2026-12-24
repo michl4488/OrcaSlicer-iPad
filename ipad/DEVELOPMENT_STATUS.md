@@ -11,8 +11,17 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Compare seam placement and layer-start selection with Orca before reducing the long cube transitions. Keep direction and layer material invariant.
+2. Compare dense regions around holes and test short contour connections without spanning the opening.
 3. Refine the step support rim and partial roof, hollow dense paths and variable widths near the pyramid tip.
+
+## Package E · Layer entry and Gyroid ordering
+
+Both jobs passed on e0209939 in [run 51507039275](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51507039275).
+
+- Measured aligned seam offsets and direct layer links against desktop. Read the next wall entry in the selected sequence without copying the next layer.
+- Adapted the pinned exact solver with a final link cost. Added upstream nearest-next and chain travel for 9–64 waves, compared forward and backward routes and guarded the combined 3D distance including Precise Z.
+- [Four-model comparison](validation/DESKTOP.md#aligned-wall-entries) preserved material lengths and reduced combined travel by 2.016 mm on the cube and 158.327 mm on the hollow part. In-layer travel alone increased. The pyramid uses a different aligned corner.
+- Passed 43 Release tests, 154 Gyroid points, 200 analytical sections and offline views, two host CTests, the arm64 C header check and the desktop comparison. Device verification remains open.
 
 ## Package D · Motion and material preview
 

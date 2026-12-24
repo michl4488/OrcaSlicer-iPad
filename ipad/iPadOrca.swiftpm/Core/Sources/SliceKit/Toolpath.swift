@@ -1,5 +1,4 @@
-// AGPL v3. Layer-local preview only. No inter-layer motion, collision
-// avoidance, retraction, extrusion quantities or machine instructions.
+// AGPL v3. Preview distances only. No collision avoidance, retraction or machine instructions.
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -44,7 +43,7 @@ public struct Toolpath: Sendable {
         }
         let waves = groups[.gyroid] ?? []
         if let anchor = ordered.last?.exit {
-            ordered += Self.chain(waves, from: anchor)
+            ordered += Self.chain(waves, from: anchor, toward: layer.nextWallEntry, rise: layer.nextPrintRise)
         } else {
             ordered += waves
         }
@@ -99,7 +98,8 @@ public struct Toolpath: Sendable {
 
     // Exhaustive subset search is exponential. Bound both the group size
     // and number of groups, and retain the original if their joins cost more.
-    static func chain(_ waves: [SlicePath], from start: CGPoint) -> [SlicePath] {
+    static func chain(_ waves: [SlicePath], from start: CGPoint, toward target: CGPoint? = nil,
+                      rise: Double = 0) -> [SlicePath] {
         guard (1...64).contains(waves.count) else { return waves }
         func point(_ p: CGPoint) -> OCPoint { OCPoint(x: Float(p.x), y: Float(p.y)) }
         var result: [SlicePath] = []
@@ -122,7 +122,23 @@ public struct Toolpath: Sendable {
             }
             return length
         }
-        return cost(result) <= cost(waves) ? result : waves
+        let raw = cost(waves)
+        let original = cost(result) <= raw ? result : waves
+        guard let target, waves.allSatisfy({ $0.kind == .gyroid }) else { return original }
+        // Only sparse strokes can change direction. The next seam stays
+        // fixed. Compare the actual 3D change including Precise Z.
+        let endpoints = waves.flatMap { [point($0.entry), point($0.exit)] }
+        var steps = Array(repeating: OCStep(), count: waves.count)
+        guard oc_chain_toward(endpoints, Int32(waves.count), point(start), point(target), &steps)
+        else { return original }
+        let candidate = steps.map { step in
+            let wave = waves[Int(step.index)]
+            return step.reversed ? wave.flipped : wave
+        }
+        func distance(_ order: [SlicePath]) -> Double {
+            cost(order) + hypot(Travel(start: order.last!.exit, end: target).lengthMM, rise)
+        }
+        return cost(candidate) <= raw && distance(candidate) + 1e-6 < distance(original) ? candidate : original
     }
 }
 

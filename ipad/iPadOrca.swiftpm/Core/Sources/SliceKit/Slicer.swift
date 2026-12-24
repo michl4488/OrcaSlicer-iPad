@@ -45,6 +45,8 @@ public struct Layer: Sendable {
     public let wallLengthMM, wallVolumeMM3: Double
     public let paths: [SlicePath]
     let outerFirst: Bool?
+    var nextWallEntry: CGPoint? = nil
+    var nextPrintRise: Double = 0
     public var toolpath: Toolpath? { outerFirst.map { Toolpath(layer: self, outerFirst: $0) } }
 }
 
@@ -110,6 +112,24 @@ public final class SlicedModel: @unchecked Sendable {
 
     deinit { oc_destroy(handle) }
 
+    // The first wall group is fixed by the selected sequence. Read just
+    // one destination without copying or planning the next layer.
+    private func nextWall(after i: Int32) -> CGPoint? {
+        let next = i + 1
+        guard next < count, preset.walls == 2 else { return nil }
+        let n = oc_layer(handle, next).path_count
+        let order: [PathKind] = wallSequence == .innerOuter ? [.innerWall, .outerWall] : [.outerWall, .innerWall]
+        for kind in order {
+            for j in 0..<n {
+                let path = oc_path(handle, next, j)
+                if path.kind == kind.rawValue, path.count >= 2, let p = path.points?.pointee {
+                    return CGPoint(x: Double(p.x), y: Double(p.y))
+                }
+            }
+        }
+        return nil
+    }
+
     public func layer(at index: Int) -> Layer? {
         guard (0..<count).contains(index) else { return nil }
         return withExtendedLifetime(self) {
@@ -128,7 +148,9 @@ public final class SlicedModel: @unchecked Sendable {
             let outerFirst = wallSequence == .outerInner || (wallSequence == .innerOuterInner && index > 0)
             return Layer(sliceZ: layer.slice_z, printZ: layer.print_z, area: layer.area,
                          wallLengthMM: layer.wall_length_mm, wallVolumeMM3: layer.wall_volume_mm3,
-                         paths: paths, outerFirst: preset.walls == 2 ? outerFirst : nil)
+                         paths: paths, outerFirst: preset.walls == 2 ? outerFirst : nil,
+                         nextWallEntry: nextWall(after: i),
+                         nextPrintRise: index + 1 < count ? oc_layer(handle, i + 1).print_z - layer.print_z : 0)
         }
     }
 }

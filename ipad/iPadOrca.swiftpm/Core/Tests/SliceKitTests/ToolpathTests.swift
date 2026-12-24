@@ -121,6 +121,47 @@ extension SlicingTests {
         XCTAssertTrue(plan.travels.contains { ($0.start.x < 22) != ($0.end.x < 22) })
     }
 
+    func testGyroidLookaheadKeepsAlignedSeamsAndReducesTotalTravel() throws {
+        for sequence in WallSequence.allCases {
+            let model = try SlicedModel(mesh: Mesh(cube(.zero, height: 6.06)), printer: printer,
+                preset: printer.defaultPreset, preciseZHeight: true, wallSequence: sequence,
+                gyroidPercent: 15, solidShells: true)
+            var baseline = MotionSummary(), planned = MotionSummary()
+            for i in 0..<model.count {
+                var layer = try XCTUnwrap(model.layer(at: i))
+                let route = try XCTUnwrap(layer.toolpath)
+                let next = model.layer(at: i+1)?.toolpath
+                XCTAssertEqual(layer.nextWallEntry, next?.paths.first?.points.first)
+                if let next { XCTAssertEqual(layer.nextPrintRise, next.printZ - layer.printZ) }
+                try assertMaterialPathsPreserved(layer, route)
+                layer.nextWallEntry = nil
+                let raw = try XCTUnwrap(layer.toolpath)
+                XCTAssertEqual(raw.paths.filter { $0.kind != .gyroid }.map(\.points),
+                               route.paths.filter { $0.kind != .gyroid }.map(\.points))
+                _ = try baseline.append(raw)
+                _ = try planned.append(route)
+            }
+            XCTAssertEqual(baseline.materialMM, planned.materialMM, accuracy: 1e-7)
+            XCTAssertLessThan(planned.travelMM, baseline.travelMM)
+        }
+    }
+
+    func testLongChainLookaheadConservesAllStrokes() {
+        let waves = (0..<64).map { i in
+            SlicePath(kind: .gyroid, points: [CGPoint(x: (i*17)%64, y: 0), CGPoint(x: (i*17)%64, y: 2)])
+        }
+        let end = CGPoint(x: 63, y: 0)
+        let route = Toolpath.chain(waves, from: .zero, toward: end, rise: 0.2)
+        XCTAssertEqual(route.count, 64)
+        for (i, path) in route.enumerated() {
+            XCTAssertEqual(path.points.first?.x, CGFloat(i))
+            XCTAssertEqual(path.points.last?.x, CGFloat(i))
+            XCTAssertEqual(path.points.first?.y, i.isMultiple(of: 2) ? 0 : 2)
+        }
+        let tooMany = waves + [waves[0]]
+        XCTAssertEqual(Toolpath.chain(tooMany, from: .zero, toward: end).map(\.points), tooMany.map(\.points))
+    }
+
     func testTravelPreservesOpenPathsAndHoles() throws {
         let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
         let model = try shells(cube(.zero, height: 4) + hole)

@@ -873,22 +873,62 @@ struct Vec2d {
     Vec2d operator-(Vec2d b) const { return {x-b.x, y-b.y}; }
     double norm() const { return std::sqrt(x*x + y*y); }
 };
+// Bounded groups of at most 128 endpoints. A linear search avoids
+// bringing the desktop KD tree into SliceKit. Equal distances keep index order.
+template<size_t N> struct NearestPoints {
+    static_assert(N == 1);
+    const std::vector<Vec2d> &points;
+    explicit NearestPoints(const std::vector<Vec2d> &p) : points(p) {}
+    template<class Filter> std::array<size_t, 1> query(Vec2d at, Filter accept) const {
+        size_t best = 0;
+        double distance = std::numeric_limits<double>::max();
+        for (size_t i = 0; i < points.size(); ++i) if (accept(i)) {
+            const double d = (points[i] - at).norm();
+            if (d < distance) { best = i; distance = d; }
+        }
+        return {best};
+    }
+};
 #include "ShortestPath.inc"
 }
 
-bool oc_chain(const OCPoint *endpoints, int32_t count, OCPoint start, OCStep *steps) {
+static bool plan_chain(const OCPoint *endpoints, int32_t count, OCPoint start, const OCPoint *target, OCStep *steps) {
     // Limit exponential work and storage on the preview thread.
-    if (!endpoints || !steps || count < 1 || count > 8) return false;
+    if (!endpoints || !steps || count < 1 || count > (target ? 64 : 8)) return false;
     auto valid = [](OCPoint p) { return std::isfinite(p.x) && std::isfinite(p.y); };
-    if (!valid(start) || !std::all_of(endpoints, endpoints + 2*count, valid)) return false;
+    if (!valid(start) || (target && !valid(*target)) || !std::all_of(endpoints, endpoints + 2*count, valid)) return false;
     try {
         const OrcaTravel::Vec2d anchor(start);
         const std::vector<OrcaTravel::Vec2d> points(endpoints, endpoints + 2*count);
-        const auto order = OrcaTravel::chain_segments_exact(points, std::vector<char>(count, 1), &anchor);
+        const std::vector<char> reversible(count, 1);
+        const OrcaTravel::Vec2d finish(target ? *target : start);
+        std::vector<std::pair<size_t, bool>> order;
+        if (count <= 8) {
+            order = OrcaTravel::chain_segments_exact(points, reversible, &anchor, target ? &finish : nullptr);
+        } else {
+            order = OrcaTravel::chain_nearest_next(points, reversible, anchor);
+            auto backward = OrcaTravel::chain_nearest_next(points, reversible, finish);
+            std::reverse(backward.begin(), backward.end());
+            for (auto &step : backward) step.second = !step.second;
+            auto cost = [&](const auto &candidate) {
+                const auto last = candidate.back();
+                return OrcaTravel::chain_travel(candidate, points, anchor) +
+                       (points[2 * last.first + !last.second] - finish).norm();
+            };
+            if (cost(backward) < cost(order)) order.swap(backward);
+        }
         for (int32_t i = 0; i < count; ++i)
             steps[i] = {int32_t(order[i].first), order[i].second};
         return true;
     } catch (...) {
         return false;
     }
+}
+
+bool oc_chain(const OCPoint *points, int32_t count, OCPoint start, OCStep *steps) {
+    return plan_chain(points, count, start, nullptr, steps);
+}
+
+bool oc_chain_toward(const OCPoint *points, int32_t count, OCPoint start, OCPoint target, OCStep *steps) {
+    return plan_chain(points, count, start, &target, steps);
 }

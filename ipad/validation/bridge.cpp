@@ -18,6 +18,19 @@ int main() {
     assert(steps[0].index == 1 && steps[0].reversed && steps[1].index == 0 && steps[1].reversed);
     assert(!oc_chain(nullptr, 2, {0,0}, steps) && !oc_chain(ends, 2, {0,0}, nullptr));
     assert(!oc_chain(ends, 0, {0,0}, steps) && !oc_chain(ends, 9, {0,0}, steps));
+    // Keeping the near end for the final link changes the best order.
+    OCPoint returns[]{{1,0},{10,0},{3,0},{4,0}};
+    assert(oc_chain_toward(returns,2,{0,0},{0,0},steps));
+    double route = 0, x = 0;
+    for (auto step : steps) {
+        route += std::abs(returns[2 * step.index + step.reversed].x - x);
+        x = returns[2 * step.index + !step.reversed].x;
+    }
+    assert(route + x == 10);
+    assert(!oc_chain_toward(ends,65,{0,0},{0,0},steps));
+    assert(!oc_chain_toward(ends,2,{0,0},{NAN,0},steps));
+    assert(oc_chain(ends, 2, {10,0}, steps));
+    assert(oc_chain(ends, 2, {0,0}, steps));
     ends[0].x = std::numeric_limits<float>::infinity();
     assert(!oc_chain(ends, 2, {0,0}, steps) && steps[0].index == 1);
     const OCVertex a{0,0,0}, b{20,0,0}, c{20,20,0}, d{0,20,0}, tip{10,10,20};

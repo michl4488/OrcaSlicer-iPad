@@ -55,7 +55,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=None):
+def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=None, entries=None):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -93,6 +93,9 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=N
                 if amounts is not None:
                     amounts.append(args['E'])
                 key = ROLES[role]
+                if entries is not None:
+                    visit = entries.setdefault(z, [key, point, end])
+                    visit[2] = end
                 if ledge is not None and z in (9, 9.2, 9.4, 9.8, 10):
                     feature = 'solid' if role == 'Internal solid infill' else key
                     ledge.setdefault(z, {}).setdefault(feature, []).append((point, end))
@@ -103,6 +106,42 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=N
                 layers[z][key] = layers[z].get(key, 0) + length
         point = end
     return layers
+
+
+def compare_entries(model, entries, layers):
+    # First and last positive model XY moves. The direct 3D link
+    # excludes Z hops, wipes and the rest of the printer trajectory.
+    occupied = [layer for layer in layers if layer['motion']['materialByRoleMM']]
+    if [round(layer['printZ'], 4) for layer in occupied] != list(entries):
+        raise ValueError('Desktop material layer sequence differs')
+    rows = list(entries.items())
+    direct = math.fsum(math.dist((*a[2], z), (*b[1], w))
+                       for (z, a), (w, b) in zip(rows, rows[1:]))
+    changes = math.fsum(layer['motion'].get('incoming', {}).get('lengthMM', 0) for layer in layers)
+    total = changes + math.fsum(layer['travelMM'] for layer in layers)
+    print(f'Straight layer links desktop / preview {direct:.3f} / {changes:.3f} mm, total preview travel {total:.3f} mm')
+    # Previous total travel at e0209939. A shorter change alone can
+    # conceal a detour through the current layer.
+    baseline = {'Cube.stl': 3239.910, 'Pyramid.stl': 1874.098, 'Step.stl': 3272.394, 'Hollow.stl': 9385.748}
+    if total > baseline[model] + .001:
+        raise ValueError('Combined travel exceeds the layer-local baseline')
+    if model not in ('Cube.stl', 'Pyramid.stl'):
+        return
+    # Both 20 mm models are centered on the 256 mm bed. Exclude
+    # first-layer shrinkage and the narrow tip. Symmetric corner choices
+    # may differ, so test alignment and corner radius independently.
+    corners, drift = set(), 0
+    for index in range(1, 80):
+        key, start, _ = rows[index][1]
+        layer = occupied[index]
+        incoming = layer['motion']['incoming']
+        if key != 'inner' or incoming['end'] != layer['inner'][0][0]:
+            raise ValueError('Expected the first inner wall at the layer start')
+        corners.add(tuple(x > 128 for x in start))
+        drift = max(drift, *(abs(abs(x-128) - abs(y-10)) for x,y in zip(start, incoming['end'])))
+    print(f'Seam desktop corners {sorted(corners)}, maximum absolute offset difference {drift:.4f} mm')
+    if len(corners) != 1 or drift > .002:
+        raise ValueError('Aligned wall entry changed')
 
 
 def mobile(report):
@@ -352,7 +391,7 @@ def run(directory, orca, check):
                         'only_one_wall_top = 1', 'internal_bridge_density = 100%', 'internal_bridge_angle = 0',
                         'filament_diameter = 1.75', 'filament_flow_ratio = 0.98',
                         'internal_bridge_flow = 1', 'bridge_line_width = 100%', 'bridge_flow = 1',
-                        'thick_internal_bridges = 1', 'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall']:
+                        'thick_internal_bridges = 1', 'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall', 'seam_position = aligned']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
         report = out / 'preview.json'
@@ -366,8 +405,9 @@ def run(directory, orca, check):
             sample = {'inner': [], 'dense': [], 'gyroid': []}
         bridges = {}
         ledge = {} if model.stem == "Step" else None
-        amounts = []
-        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts)
+        amounts, entries = [], {}
+        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts, entries)
+        compare_entries(model.name, entries, layers)
         compare(model.name, reference, mobile(layers))
         bridge_angles(bridges, layers)
         compare_material(code, amounts, layers, summary, diameter, ratio)

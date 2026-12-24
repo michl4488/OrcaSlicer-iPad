@@ -93,8 +93,8 @@ Run `sh ipad/validation/check-core.sh` to compare the order after boundary conne
 
 | Model | Before travel planning (mm) | Planned order (mm) |
 | --- | ---: | ---: |
-| Cube | 1684.82 | 876.96 |
-| Pyramid | 668.62 | 409.87 |
+| Cube | 1684.82 | 1446.10 |
+| Pyramid | 668.62 | 579.98 |
 
 This measures a change in preview ordering. It does not predict printer time or compare travel against desktop Orca.
 
@@ -117,10 +117,10 @@ The checker validates the resolved A1 0.4 mm nozzle and 0.20 mm Standard setting
 
 | Model | Preview volume (mm³) | Nominal filament (mm) | In-layer travel (mm) | Desktop model filament (mm) | Adjusted preview (mm) | Difference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cube | 2827.08 | 1175.36 | 1178.31 | 1154.88 | 1151.86 | −0.26% |
-| Pyramid | 1295.99 | 538.81 | 1025.75 | 543.70 | 528.03 | −2.88% |
-| Step | 2384.56 | 991.38 | 1328.97 | 979.09 | 971.56 | −0.77% |
-| Hollow | 3046.23 | 1266.48 | 8205.27 | 1254.87 | 1241.15 | −1.09% |
+| Cube | 2827.08 | 1175.36 | 1747.45 | 1154.88 | 1151.86 | −0.26% |
+| Pyramid | 1295.99 | 538.81 | 1195.86 | 543.70 | 528.03 | −2.88% |
+| Step | 2384.56 | 991.38 | 1632.50 | 979.09 | 971.56 | −0.77% |
+| Hollow | 3046.23 | 1266.48 | 8334.28 | 1254.87 | 1241.15 | −1.09% |
 
 Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. The travel column measures XY links inside layers only and contributes zero material.
 
@@ -133,9 +133,24 @@ The checker verifies that the planned material distance matches the original geo
 
 | Model | Material paths (mm) | Changes | Straight layer changes (mm) | All travel (mm) |
 | --- | ---: | ---: | ---: | ---: |
-| Cube | 35191.397 | 99 | 2061.599 | 3239.910 |
-| Pyramid | 16427.881 | 97 | 848.349 | 1874.098 |
-| Step | 29676.520 | 99 | 1943.429 | 3272.394 |
-| Hollow | 38122.797 | 99 | 1180.477 | 9385.748 |
+| Cube | 35191.397 | 99 | 1490.447 | 3237.894 |
+| Pyramid | 16427.881 | 97 | 676.852 | 1872.716 |
+| Step | 29676.520 | 99 | 1634.121 | 3266.624 |
+| Hollow | 38122.797 | 99 | 893.146 | 9227.421 |
 
 These numbers describe the preview route only. Material path distance is the length traced by the nozzle and differs from filament length.
+
+## Aligned wall entries
+
+OrcaSlicer 2.5.4 selects the upper right corner of the cube and upper left of the pyramid in XY. The preview starts both in the upper right. Layers 2–80 have matching absolute corner offsets within 0.002 mm. The test excludes the first layer and the narrow pyramid tip. The preview preserves wall starts and winding. Desktop seam scoring and seam gaps are still outside the preview.
+
+The reference link connects the last positive model XY extrusion to the next first one at the recorded print heights. This is a straight chord, excluding machine moves. The preview compares the current Gyroid order with one that also considers the next wall. The combined route includes in-layer travel. The test rejects increases over the e0209939 baseline on the same four fixtures.
+
+| Model | Desktop links (mm) | Preview links before (mm) | Preview links after (mm) | Combined before (mm) | Combined after (mm) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cube | 2137.024 | 2061.599 | 1490.447 | 3239.910 | 3237.894 |
+| Pyramid | 1014.829 | 848.349 | 676.852 | 1874.098 | 1872.716 |
+| Step | 1915.010 | 1943.429 | 1634.121 | 3272.394 | 3266.624 |
+| Hollow | 965.212 | 1180.477 | 893.146 | 9385.748 | 9227.421 |
+
+Most of the apparent gain on the cube moves travel into the layer. Its net reduction is 2.016 mm.

@@ -3,7 +3,7 @@
 // The shortest chain over every order and allowed reversal, by dynamic programming over the subsets of segments, so only
 // for a few of them. end_points holds the first and the last point of each segment; the chain starts at start when given
 // and its end is free. Return index and "reversed" flag.
-static std::vector<std::pair<size_t, bool>> chain_segments_exact(const std::vector<Vec2d> &end_points, const std::vector<char> &could_reverse, const Vec2d *start)
+static std::vector<std::pair<size_t, bool>> chain_segments_exact(const std::vector<Vec2d> &end_points, const std::vector<char> &could_reverse, const Vec2d *start, const Vec2d *target = nullptr)
 {
 	const size_t n = could_reverse.size();
 	assert(n >= 1 && n <= 12 && end_points.size() == 2 * n);
@@ -30,6 +30,8 @@ static std::vector<std::pair<size_t, bool>> chain_segments_exact(const std::vect
 							}
 						}
 	const size_t full = (size_t(1) << n) - 1;
+    if (target) for (size_t s = full * n * 2; s < num_states; ++s)
+        cost[s] += (exit(s / 2 % n, s & 1) - *target).norm();
 	size_t       best = full * n * 2;
 	for (size_t s = best; s < num_states; ++ s)
 		if (cost[s] < cost[best])
@@ -38,4 +40,31 @@ static std::vector<std::pair<size_t, bool>> chain_segments_exact(const std::vect
 	for (size_t s = best, k = n; k -- > 0; s = from[s])
 		out[k] = { s / 2 % n, (s & 1) != 0 };
 	return out;
+}
+#line 1401 "OrcaSlicer/src/libslic3r/ShortestPath.cpp"
+// Chain that always goes on to the nearest free end point, from start.
+static std::vector<std::pair<size_t, bool>> chain_nearest_next(const std::vector<Vec2d> &end_points, const std::vector<char> &could_reverse, const Vec2d &start)
+{
+	const NearestPoints<1>               nearest(end_points);
+	std::vector<char>                    taken(could_reverse.size(), 0);
+	std::vector<std::pair<size_t, bool>> out;
+	out.reserve(could_reverse.size());
+	for (Vec2d at = start; out.size() < could_reverse.size();) {
+		const size_t e = nearest.query(at, [&](size_t idx) { return ! taken[idx >> 1] && ((idx & 1) == 0 || could_reverse[idx >> 1]); })[0];
+		taken[e >> 1] = 1;
+		out.emplace_back(e >> 1, (e & 1) != 0);
+		at = end_points[e ^ 1];
+	}
+	return out;
+}
+
+static double chain_travel(const std::vector<std::pair<size_t, bool>> &chain, const std::vector<Vec2d> &end_points, const Vec2d &start)
+{
+	double travel = 0.;
+	Vec2d  at     = start;
+	for (const std::pair<size_t, bool> &segment : chain) {
+		travel += (end_points[2 * segment.first + segment.second] - at).norm();
+		at = end_points[2 * segment.first + 1 - segment.second];
+	}
+	return travel;
 }

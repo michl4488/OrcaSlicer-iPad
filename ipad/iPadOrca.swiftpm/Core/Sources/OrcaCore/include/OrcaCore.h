@@ -40,6 +40,10 @@ typedef struct {
 typedef struct { int32_t index; bool reversed; } OCStep;
 bool oc_chain(const OCPoint *endpoints, int32_t count, OCPoint start, OCStep *steps);
 
+// Include the final link to target. Exact through 8 reversible paths,
+// nearest-next from both ends for 9..64. Same buffer contract as oc_chain.
+bool oc_chain_toward(const OCPoint *endpoints, int32_t count, OCPoint start, OCPoint target, OCStep *steps);
+
 typedef struct OCResult OCResult;
 typedef bool (*OCCancel)(void);
 // Synchronous. A null result sets *error to a static UTF-8 diagnostic.
