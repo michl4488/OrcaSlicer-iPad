@@ -4,11 +4,23 @@ This is a separate build experiment inside the OrcaSlicer checkout. The app stil
 
 ## Run
 
-Use the repository root. A sparse checkout needs `ipad`, `deps_src/clipper2` and `src/libslic3r/GCode` in cone mode, which includes parent files. The app-only ZIP lacks these upstream directories.
+Use the repository root. A sparse checkout needs `ipad`, `deps_src/clipper2`, `deps_src/fast_float` and `src/libslic3r/GCode` in cone mode, which includes parent files. The app-only ZIP lacks these upstream directories.
 
     sh ipad/engine/check.sh host "$PWD/build-ipad-host"
 
-This requires CMake 3.22+, a C++17 compiler and Clang. It builds a static library and runs two Release tests with CTest. One checks PLA table lookup and interpolation. The other slices a pyramid through the C interface with assertions enabled in Release. Clang also cross-compiles a freestanding C caller and checks the structure layout for arm64 iOS 17. This last test needs no Apple SDK and cannot validate the C++ standard library, Swift import or device linking.
+This requires CMake 3.22+, a C++17 compiler and Clang. It builds a static library and runs two base Release tests with CTest. One checks PLA table lookup and interpolation. The other slices a pyramid through the C interface with assertions enabled in Release. Clang also cross-compiles a freestanding C caller and checks the structure layout for arm64 iOS 17. This last test needs no Apple SDK and cannot validate the C++ standard library, Swift import or device linking.
+
+## A1 reference inputs
+
+With the repository's fast_float headers, the archive also compiles the original LocalesUtils.cpp. The third test checks strict decimal parsing and round trips. The fourth test requires Python 3.9+, Git and the pinned profile history at 70c9b161. Run it directly to require both the native parser and the reference profiles.
+
+    python3 ipad/engine/check-a1-profile.py --native "$PWD/build-ipad-host/engine_profile"
+
+Python resolves the inherited machine, process and filament settings. Only selected fields cross into the native test. The reader converts percentages, checks layer heights and uses Orca's PLA bounds together with the narrower filament range. It checks both Textured PEI temperatures. This is a host reference for future DynamicPrintConfig integration. It does not process a model or control hardware.
+
+A checkout without fast_float emits a configuration warning and builds only the existing geometry and module tests. A shallow checkout without the pinned profile tree omits the fourth test. Check CTest names before citing profile coverage.
+
+## Device archive
 
 On a Mac with full Xcode, the iPhoneOS SDK and CMake installed, use a **different** build directory.
 

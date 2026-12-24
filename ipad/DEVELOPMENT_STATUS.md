@@ -10,9 +10,16 @@ The [0.1.0 roadmap](ROADMAP.md) requires a successful A1 print from G-code gener
 
 ## Next checks
 
-1. Link the original locale-independent preset number parser into the headless archive and test resolved A1 inputs.
+1. Include deps_src/fast_float and the pinned profile history in CI. Confirm native profile checks and Apple SDK compilation separately.
 2. Build toward original Model, DynamicPrintConfig and Print processing. Keep the existing geometry comparison as a regression fixture.
 3. Confirm a signed physical iPad launch and STL import. Partial roofs, narrow tips and local compensation remain comparison cases.
+
+## Package I · Native A1 input validation
+
+- Added unmodified libslic3r/LocalesUtils.cpp and the repository fast_float headers to the standalone archive when available. Added numeric round-trip and malformed input tests.
+- Converted the resolved A1 subset to typed C++ inputs, including printer height limits, Gyroid fraction, PLA flow constraints, material temperature bounds and both Textured PEI stages. The test passes settings as arguments without machine scripts.
+- A clean host Release build and subsequent CTest run passed upstream_modules, pyramid_bridge, profile_numbers and a1_reference. The latter rejects 15 invalid cases in Python and 15 in C++. The arm64 freestanding C header check passed.
+- The current sparse CI checkout omits fast_float. Linux passed on 46c8ebbb without testing these additions. The Mac job was queued at review. [Build requirements](engine/README.md#a1-reference-inputs) explain optional coverage. Python still resolves inheritance. Native DynamicPrintConfig, full Print processing and app integration remain open.
 
 ## Package H · Offline A1 profile reference
 

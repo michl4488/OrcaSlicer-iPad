@@ -38,3 +38,30 @@ elseif(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(engine_bridge PRIVATE iPadOrcaEngine)
     add_test(NAME pyramid_bridge COMMAND engine_bridge)
 endif()
+
+# Full checkouts include the upstream fast_float dependency. A preview-only
+# sparse checkout can still build the existing geometry archive.
+set(fast_float "${repo}/deps_src/fast_float/fast_float.h")
+if(EXISTS "${fast_float}")
+    target_sources(iPadOrcaEngine PRIVATE "${slicer}/LocalesUtils.cpp" A1Inputs.cpp)
+    target_include_directories(iPadOrcaEngine PRIVATE "${slicer}" "${repo}/deps_src")
+    if(NOT CMAKE_CROSSCOMPILING AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        add_executable(engine_profile profile_test.cpp)
+        target_include_directories(engine_profile PRIVATE "${slicer}")
+        target_link_libraries(engine_profile PRIVATE iPadOrcaEngine)
+        add_test(NAME profile_numbers COMMAND engine_profile)
+        find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+        find_package(Git QUIET)
+        if(Git_FOUND AND Python3_Interpreter_FOUND)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" cat-file -e
+                "70c9b1616166ebc3c307f94859e8b5a7bdce2d16:resources/profiles/BBL"
+                WORKING_DIRECTORY "${repo}" RESULT_VARIABLE missing_profiles ERROR_QUIET)
+            if(missing_profiles EQUAL 0)
+                add_test(NAME a1_reference COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_LIST_DIR}/check-a1-profile.py" --native $<TARGET_FILE:engine_profile>)
+            endif()
+        endif()
+    endif()
+else()
+    message(WARNING "Profile support omitted. Add deps_src/fast_float to the sparse checkout.")
+endif()
