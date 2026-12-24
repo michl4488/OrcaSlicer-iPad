@@ -133,19 +133,19 @@ final class SlicingTests: XCTestCase {
             let sign: CGFloat = i.isMultiple(of: 2) ? 1 : -1
             let nominal: CGFloat = (i == 0 ? 0.50 : 0.42) - 0.2 * (1 - .pi / 4)
             let internalInset: CGFloat = 0.645 + 0.425 * (nominal + 0.03) + 0.425 * nominal
-            let lower: CGFloat = i == 0 ? 1.25 : (i == 19 ? 0.21 + 0.30 * nominal : internalInset)
+            let lower: CGFloat = i == 0 ? 0.75 + 0.75 * nominal : (i == 19 ? 0.21 + 0.30 * nominal : internalInset)
             let span = (20 - 2 * lower) * sqrt(2.0)
             let intervals = floor(span / nominal)
             XCTAssertEqual(rows.count, Int(intervals))
             var previous: CGFloat?
-            if i > 0 && i < 19 { XCTAssertLessThan(paths.count, rows.count) }
+            if i < 19 { XCTAssertLessThan(paths.count, rows.count) }
             if i == 19 { XCTAssertEqual(paths.count, rows.count) }
             for (j, row) in rows.enumerated() {
                 let p = row[0], q = row[1]
                 for v in [p.x, p.y, q.x, q.y] {
                     XCTAssertTrue(v >= lower - 0.00001 && v <= 20 - lower + 0.00001)
                 }
-                let forward = i == 0 || j.isMultiple(of: 2) != (i == 19)
+                let forward = j.isMultiple(of: 2) != (i == 19)
                 XCTAssertEqual(q.y > p.y, forward)
                 XCTAssertEqual(q.x - p.x, sign * (q.y - p.y), accuracy: 0.00001)
                 let position = (p.x - sign * p.y) / sqrt(2.0)
@@ -252,20 +252,67 @@ final class SlicingTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(shorter.layer(at: 13)).paths.contains { $0.kind == .topShell })
     }
 
+    // Clip each segment against both slabs. Endpoints alone cannot
+    // detect a chord that cuts a corner of the hole.
+    private func enters(_ hole: CGRect, _ a: CGPoint, _ b: CGPoint) -> Bool {
+        var low: CGFloat = 0, high: CGFloat = 1
+        for (start, delta, lo, hi) in [(a.x,b.x-a.x,hole.minX,hole.maxX),
+                                       (a.y,b.y-a.y,hole.minY,hole.maxY)] {
+            if delta == 0 {
+                if start < lo || start > hi { return false }
+                continue
+            }
+            let u = (lo-start)/delta, v = (hi-start)/delta
+            low = max(low, min(u,v))
+            high = min(high, max(u,v))
+        }
+        return low <= high
+    }
+
+    func testStaggeredVoidsStayClearAcrossSplitsAndMerges() throws {
+        let holes = [CGRect(x: 3, y: 5, width: 4, height: 4),
+                     CGRect(x: 11, y: 10, width: 5, height: 5)]
+        var vertices = cube(.zero, height: 4)
+        for hole in holes {
+            let corner = Vertex(Double(hole.minX), Double(hole.minY), 0)
+            vertices += cube(corner, width: Double(hole.width), height: 4).reversed()
+        }
+        let job = try shells(vertices)
+        var turns = Set<PathKind>()
+        for i in 0..<job.count {
+            let layer = try XCTUnwrap(job.layer(at: i))
+            for path in layer.paths where [.bottomShell, .topShell, .internalBridge].contains(path.kind) {
+                for (j, pair) in zip(path.points, path.points.dropFirst()).enumerated() {
+                    let (a,b) = pair
+                    for hole in holes { XCTAssertFalse(enters(hole, a, b)) }
+                    if !j.isMultiple(of: 2) {
+                        turns.insert(path.kind)
+                        XCTAssertLessThan(hypot(b.x-a.x, b.y-a.y), 1.0)
+                        XCTAssertTrue(abs(a.x-b.x) < 0.00001 || abs(a.y-b.y) < 0.00001)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(turns, [.bottomShell, .topShell, .internalBridge])
+    }
+
     func testSolidShellsRespectHolesAndLocalRoofs() throws {
         let hole = cube(Vertex(7,7,0), width: 6, height: 4).reversed()
         let hollow = try shells(cube(.zero, height: 4) + hole)
-        for i in [0, 15, 19] {
+        for i in [0, 1, 2, 15, 16, 17, 18, 19] {
             let rows = try XCTUnwrap(hollow.layer(at: i)).paths.filter { !$0.kind.isClosed }
             XCTAssertFalse(rows.isEmpty)
-            let minimumRadius: CGFloat = i == 0 ? 4.0949 : (i == 15 ? 4.014 : 3.3230)
+            let minimumRadius: CGFloat = i == 0 ? 4.0927 : (i == 15 ? 4.014 : (i == 19 ? 3.3230 : 3.978))
+            if i == 19 { XCTAssertTrue(rows.allSatisfy { $0.points.count == 2 }) }
+            else { XCTAssertTrue(rows.contains { $0.points.count > 2 }) }
             for row in rows {
-                let p = try XCTUnwrap(row.points.first)
-                let q = try XCTUnwrap(row.points.last)
-                // Closest point on the segment to the center of the square hole.
-                let dx = q.x - p.x, dy = q.y - p.y
-                let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
-                XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), minimumRadius)
+                for (p,q) in zip(row.points, row.points.dropFirst()) {
+                    // Check every stroke and turn, including the square corners.
+                    let dx = q.x - p.x, dy = q.y - p.y
+                    let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
+                    XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), minimumRadius)
+                    XCTAssertFalse(enters(CGRect(x: 7, y: 7, width: 6, height: 6), p, q))
+                }
             }
         }
         let step = try shells(cube(.zero, height: 2) + cube(Vertex(5,5,2), width: 10, height: 2))
@@ -278,9 +325,9 @@ final class SlicingTests: XCTestCase {
             XCTAssertTrue(line.points.allSatisfy { (5...15).contains($0.x) && (5...15).contains($0.y) })
         }
         for row in roof {
-            let p = try XCTUnwrap(row.points.first)
-            let q = try XCTUnwrap(row.points.last)
-            XCTAssertFalse((5.001...14.999).contains((p.x+q.x)/2) && (5.001...14.999).contains((p.y+q.y)/2))
+            for (p,q) in zip(row.points, row.points.dropFirst()) {
+                XCTAssertFalse((5.001...14.999).contains((p.x+q.x)/2) && (5.001...14.999).contains((p.y+q.y)/2))
+            }
         }
     }
 

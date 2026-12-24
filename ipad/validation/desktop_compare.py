@@ -55,7 +55,7 @@ def fixtures(directory):
         yield path
 
 
-def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=None, entries=None):
+def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=None, entries=None, turns=None):
     # This reader deliberately supports only this linear, single-object export.
     # A feature label stays active across layer boundaries (e.g. the pyramid tip).
     layers = {}
@@ -93,6 +93,11 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=N
                 if amounts is not None:
                     amounts.append(args['E'])
                 key = ROLES[role]
+                # The two square fixtures have diagonal strokes. Axis-aligned
+                # dense moves approximate boundary turns in the desktop export.
+                if turns is not None and key in ('dense', 'bridge') and min(
+                        abs(a-b) for a,b in zip(point, end)) < .003:
+                    turns[z] += length
                 if entries is not None:
                     visit = entries.setdefault(z, [key, point, end])
                     visit[2] = end
@@ -106,6 +111,26 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=N
                 layers[z][key] = layers[z].get(key, 0) + length
         point = end
     return layers
+
+
+def compare_turns(model, reference, layers):
+    if model not in ('Cube.stl', 'Hollow.stl'):
+        return
+    heights = (.2, .4, .6, 19.2, 19.4, 19.6, 19.8)
+    total = 0
+    for layer in layers:
+        z = round(layer['printZ'], 4)
+        links = [math.dist(a,b) for key in ('bottom', 'top', 'bridge') for path in layer[key]
+                 for a,b in zip(path[1::2], path[2::2])]
+        length = math.fsum(links)
+        if z == 20 and links:
+            raise ValueError('The final top must have separate strokes')
+        if z in heights:
+            if not .70 * reference[z] < length < 1.15 * reference[z]:
+                raise ValueError(f'{model} unexpected contour turns at {z}: {length} vs {reference[z]}')
+            total += length
+    expected = math.fsum(reference[z] for z in heights)
+    print(f'Boundary turns desktop / preview {expected:.2f} / {total:.2f} mm')
 
 
 def compare_entries(model, entries, layers):
@@ -295,7 +320,7 @@ def compare(model, reference, preview):
                 raise ValueError('Dense layer sets disagree')
             error = sum(abs(a[z]-b[z]) for z in a) / sum(a.values())
             print(f'        absolute dense layer error {error:.2%}')
-            limit = {'Cube.stl': .02, 'Pyramid.stl': .04, 'Step.stl': .04, 'Hollow.stl': .08}[model]
+            limit = {'Cube.stl': .01, 'Pyramid.stl': .035, 'Step.stl': .035, 'Hollow.stl': .015}[model]
             if error > limit:
                 raise ValueError(f'{model} dense layer error exceeds {limit:.0%}')
         if model == 'Pyramid.stl' and role == 'gyroid' and a.keys() != b.keys():
@@ -405,8 +430,9 @@ def run(directory, orca, check):
             sample = {'inner': [], 'dense': [], 'gyroid': []}
         bridges = {}
         ledge = {} if model.stem == "Step" else None
-        amounts, entries = [], {}
-        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts, entries)
+        amounts, entries, turns = [], {}, Counter()
+        reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts, entries, turns)
+        compare_turns(model.name, turns, layers)
         compare_entries(model.name, entries, layers)
         compare(model.name, reference, mobile(layers))
         bridge_angles(bridges, layers)

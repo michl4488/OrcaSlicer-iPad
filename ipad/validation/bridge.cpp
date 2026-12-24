@@ -60,7 +60,7 @@ int main() {
     assert(oc_volume_mm3(r,0,7) == 0 && oc_volume_mm3(r,68,7) > 0);
     assert(std::abs(oc_layer(r,49).area - 102.01) < .0001);
     assert(oc_path(r,0,0).count==4);
-    assert(oc_path(r,0,3).kind == 4 && oc_path(r,0,3).count == 2);
+    assert(oc_path(r,0,3).kind == 4 && oc_path(r,0,3).count > 2);
     assert(oc_path(r,49,3).kind == 3 && oc_path(r,49,3).count >= 2);
     // Last mixed layer and first fully dense layer of the A1 pyramid.
     assert(oc_path(r,67,3).kind == 3 && oc_path(r,67,4).kind == 6);

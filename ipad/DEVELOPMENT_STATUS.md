@@ -11,8 +11,15 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Compare dense regions around holes and test short contour connections without spanning the opening.
-3. Refine the step support rim and partial roof, hollow dense paths and variable widths near the pyramid tip.
+2. Compare first-layer wall offsets and elephant foot compensation against the A1 process, including holes and narrow islands.
+3. Refine the step support rim and partial roof together. Check the pyramid tip against desktop variable widths.
+
+## Package F · Dense fill around openings
+
+- Applied first-layer overlap and half-spacing. Added short bottom turns and adapted the exclusive-neighbor rule from FillRectilinear.cpp to split dense strokes into bands around holes.
+- Kept turns on individual straight edges, including hole edges and full bridges. Checked every segment against two staggered openings, separate islands and the hollow square. Exposed final top lines remain independent.
+- [Desktop measurements](validation/DESKTOP.md#dense-paths) now check turns by layer. Absolute dense layer error fell from 7.34% to 1.02% on the hollow part and from 1.32% to 0.78% on the cube. Hollow total travel fell from 9227 to 7235 mm compared with package E. Material includes the new turns.
+- Passed 44 Release tests, 154 Gyroid points, 200 analytical sections, 200 offline views, two host CTests, the arm64 C header check, C++ sanitizers and four OrcaSlicer 2.5.4 comparisons. First-layer compensation, full contour chaining and signed device testing remain open.
 
 ## Package E · Layer entry and Gyroid ordering
 

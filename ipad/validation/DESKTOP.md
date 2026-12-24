@@ -28,12 +28,16 @@ The regression measure sums the absolute dense length difference at each Z and d
 
 | Model | Desktop mm | Preview mm | Absolute layer error | Test limit |
 | --- | ---: | ---: | ---: | ---: |
-| Cube | 7015.43 | 6928.32 | 1.32% | 2% |
-| Pyramid | 5646.35 | 5501.57 | 3.66% | 4% |
-| Step | 7104.86 | 6871.66 | 3.34% | 4% |
-| Hollow | 5697.21 | 5284.51 | 7.34% | 8% |
+| Cube | 7015.43 | 6987.48 | 0.78% | 1% |
+| Pyramid | 5646.35 | 5559.76 | 2.98% | 3.5% |
+| Step | 7104.86 | 6930.82 | 2.81% | 3.5% |
+| Hollow | 5697.21 | 5672.51 | 1.02% | 1.5% |
 
-The preview uses a restricted version of the half-spacing inset and boundary turns in FillRectilinear.cpp. It joins neighboring rows only along a shared straight edge within two pitches on simple islands. Rows around holes stay separate. Exposed final top rows alternate direction without material turns. Full desktop region ordering and curved turns remain open.
+The first layer uses the half-spacing inset after 25% wall overlap. On the cube this places the bottom turns 1.093 mm inside the model. The reference has a 1.168 mm inset with 0.075 mm elephant foot compensation. Mobile wall geometry still lacks that compensation.
+
+The preview adapts the [unique neighbor rule](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillRectilinear.cpp#L1925-L1939) to ordered intervals. Rows split into bands at holes. A material turn must stay on one straight contour edge within two pitches. A change in fragment count or ambiguous overlap ends the band. Islands above 128 edges or 8192 strokes skip band formation. Extended bridge strokes and final top lines stay separate. Curved turns and full desktop region ordering remain open.
+
+For the two square fixtures the checker measures axis-aligned desktop turns on layers 1–3 and 96–99. The mobile checker sums the corresponding explicit links. The cube measures 246.78 / 244.44 mm and the hollow part 358.91 / 351.13 mm. The check bounds each layer independently. These axis-aligned measurements apply only to these fixtures. The hollow bridge alone measures 603.87 / 598.07 mm including the diagonal strokes.
 
 ## Internal bridges
 
@@ -83,9 +87,9 @@ On layer 4 at Z = 0.8 mm, the minimum inset from the model edge is 1.059 mm for 
 | Gyroid layers | 65 | 67 | 65 |
 | Layers with dense paths | 88 | 22 | 88 |
 | Gyroid length (mm) | 3598.59 | 4106.49 | 3593.70 |
-| Dense path length (mm) | 5646.35 | 2473.31 | 5501.57 |
+| Dense path length (mm) | 5646.35 | 2473.31 | 5559.76 |
 
-The signed total Gyroid difference is −0.14%. The layer-wise absolute measure above is 0.18%. Dense path length remains about 2.56% short. The mobile preview approximates a narrow ring with one centerline and uses a two-bead fit check on compact tips. It does not reproduce desktop variable line widths or seam trimming. Matching layer membership does not establish print quality.
+The signed total Gyroid difference is −0.14%. The layer-wise absolute measure above is 0.18%. Dense path length remains about 1.53% short. The mobile preview approximates a narrow ring with one centerline and uses a two-bead fit check on compact tips. It does not reproduce desktop variable line widths or seam trimming. Matching layer membership does not establish print quality.
 
 ## Mobile travel regression
 
@@ -117,10 +121,10 @@ The checker validates the resolved A1 0.4 mm nozzle and 0.20 mm Standard setting
 
 | Model | Preview volume (mm³) | Nominal filament (mm) | In-layer travel (mm) | Desktop model filament (mm) | Adjusted preview (mm) | Difference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cube | 2827.08 | 1175.36 | 1747.45 | 1154.88 | 1151.86 | −0.26% |
-| Pyramid | 1295.99 | 538.81 | 1195.86 | 543.70 | 528.03 | −2.88% |
-| Step | 2384.56 | 991.38 | 1632.50 | 979.09 | 971.56 | −0.77% |
-| Hollow | 3046.23 | 1266.48 | 8334.28 | 1254.87 | 1241.15 | −1.09% |
+| Cube | 2832.49 | 1177.61 | 1714.61 | 1154.88 | 1154.06 | −0.07% |
+| Pyramid | 1301.31 | 541.02 | 1162.78 | 543.70 | 530.20 | −2.48% |
+| Step | 2389.97 | 993.63 | 1599.67 | 979.09 | 973.76 | −0.54% |
+| Hollow | 3079.32 | 1280.23 | 6341.31 | 1254.87 | 1254.63 | −0.02% |
 
 Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. The travel column measures XY links inside layers only and contributes zero material.
 
@@ -133,14 +137,16 @@ The checker verifies that the planned material distance matches the original geo
 
 | Model | Material paths (mm) | Changes | Straight layer changes (mm) | All travel (mm) |
 | --- | ---: | ---: | ---: | ---: |
-| Cube | 35191.397 | 99 | 1490.447 | 3237.894 |
-| Pyramid | 16427.881 | 97 | 676.852 | 1872.716 |
-| Step | 29676.520 | 99 | 1634.121 | 3266.624 |
-| Hollow | 38122.797 | 99 | 893.146 | 9227.421 |
+| Cube | 35250.559 | 99 | 1490.600 | 3205.211 |
+| Pyramid | 16486.072 | 97 | 677.003 | 1839.781 |
+| Step | 29735.683 | 99 | 1634.274 | 3233.941 |
+| Hollow | 38510.798 | 99 | 893.466 | 7234.777 |
 
 These numbers describe the preview route only. Material path distance is the length traced by the nozzle and differs from filament length.
 
 ## Aligned wall entries
+
+This controlled comparison holds the material paths fixed at 32b34dea to isolate ordering. The current model totals above include subsequent changes to dense paths.
 
 OrcaSlicer 2.5.4 selects the upper right corner of the cube and upper left of the pyramid in XY. The preview starts both in the upper right. Layers 2–80 have matching absolute corner offsets within 0.002 mm. The test excludes the first layer and the narrow pyramid tip. The preview preserves wall starts and winding. Desktop seam scoring and seam gaps are still outside the preview.
 

@@ -108,7 +108,7 @@ def verify(filename, cube):
                 assert abs(abs(x-10)-radius) < 0.003 and abs(abs(y-10)-radius) < 0.003
             assert abs(sum(map(math.dist,loop,loop[1:])) - 8*radius) < 0.024
         elif solid:
-            margin = 1.25 if i == 0 else fill_edge + solid_pitch/2
+            margin = 0.75 + 0.75*bead(0.50)/0.2 if i == 0 else fill_edge + solid_pitch/2
             if cube and i == 99:
                 margin = 0.21 + 0.30 * solid_pitch
             if l['solid']:
@@ -116,9 +116,9 @@ def verify(filename, cube):
             room = side - 2 * margin
             sign = (-1)**i
             positions = []
-            for j, ((x,y),(u,v)) in enumerate(strokes(solid, solid_pitch)):
+            for j, ((x,y),(u,v)) in enumerate(strokes(solid, bead(outer)/0.2)):
                 if cube:
-                    assert (v > y) == (i == 0 or (j % 2 == 0) != (i == 99))
+                    assert (v > y) == ((j % 2 == 0) != (i == 99))
                 assert abs((u-x)-sign*(v-y)) < 0.00001
                 assert max(abs(c-10) for c in (x,y,u,v)) <= room/2 + 0.00001
                 positions.append((x-sign*y) / math.sqrt(2))

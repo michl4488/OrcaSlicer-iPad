@@ -97,12 +97,11 @@ extension SlicingTests {
         for path in plan.paths {
             XCTAssertTrue(path.points.allSatisfy { $0.x <= 20 } || path.points.allSatisfy { $0.x >= 25 })
             if path.kind != .internalBridge { continue }
-            XCTAssertEqual(path.points.count, 2)
-            let p = try XCTUnwrap(path.points.first)
-            let q = try XCTUnwrap(path.points.last)
-            let dx = q.x - p.x, dy = q.y - p.y
-            let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
-            XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), 4.014)
+            for (p,q) in zip(path.points, path.points.dropFirst()) {
+                let dx = q.x - p.x, dy = q.y - p.y
+                let t = min(1, max(0, ((10-p.x)*dx + (10-p.y)*dy) / (dx*dx + dy*dy)))
+                XCTAssertGreaterThanOrEqual(hypot(p.x+t*dx-10, p.y+t*dy-10), 4.014)
+            }
         }
 
         // Every discontinuity, including the jump between islands, must

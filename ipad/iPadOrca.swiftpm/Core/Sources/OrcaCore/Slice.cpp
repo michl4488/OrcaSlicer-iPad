@@ -440,11 +440,10 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
         };
         std::sort(segments.begin(), segments.end(), [&](const auto &a, const auto &b) { return key(a) < key(b); });
         // Monotonic line on the exposed top uses an ordered sweep with
-        // alternating direction but no connecting extrusion. Keep split
-        // rows around holes independent. Limit turn searches on large loops.
+        // alternating direction but no connecting extrusion.
         const bool top = kind == 5 && index+1 == result.layers.size();
         const bool simple = island.size() == 1 && island.front().size() <= 64;
-        const bool connect = simple && !top && !reach && index > 0 && kind != 6;
+        const bool connect = simple && !top && !reach && kind != 6;
         if (top && simple) std::reverse(segments.begin(), segments.end());
         if (reach) {
             for (auto &line : segments) {
@@ -453,8 +452,64 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
                 reach->extend(line.back(), dx, dy);
             }
         }
-        // Split rows cross holes only as travel. Visit all fragments on
-        // each scan line in the same direction before turning back.
+        // Restricted monotonic regions (FillRectilinear.cpp:2986–3002).
+        // Keep each fragment rank in its own run until the row splits,
+        // merges or disappears. Never draw a turn between ranks. Only
+        // follow a single straight contour edge, including hole edges.
+        size_t edges = 0;
+        for (const auto &loop : island) edges += loop.size();
+        if (island.size() > 1 && !reach && kind != 6 && edges <= 128 && segments.size() <= 8192) {
+            using Row = std::pair<size_t, size_t>;
+            std::vector<Row> rows;
+            for (size_t begin = 0; begin < segments.size();) {
+                size_t end = begin + 1;
+                while (end < segments.size() && key(segments[end]).first == key(segments[begin]).first) ++end;
+                rows.emplace_back(begin, end - begin);
+                begin = end;
+            }
+            // FillRectilinear.cpp:1925–1939. Adjacent runs must be
+            // each other's only overlapping neighbor. With disjoint
+            // intervals in sorted order, checking adjacent ranks suffices.
+            auto exclusive = [&](Row a, Row b) {
+                auto overlaps = [&](size_t left, size_t right) {
+                    const auto &p = segments[a.first + left];
+                    const auto &q = segments[b.first + right];
+                    return along(p.front()) < along(q.back()) && along(q.front()) < along(p.back());
+                };
+                for (size_t k = 0; k < a.second; ++k)
+                    if (!overlaps(k,k) || (k && (overlaps(k-1,k) || overlaps(k,k-1)))) return false;
+                return true;
+            };
+            for (size_t first = 0; first < rows.size();) {
+                check_cancel(cancel);
+                size_t stop = first + 1;
+                while (stop < rows.size() && rows[stop].second == rows[first].second &&
+                       key(segments[rows[stop].first]).first == key(segments[rows[stop-1].first]).first + 1 &&
+                       exclusive(rows[stop-1], rows[stop]))
+                    ++stop;
+                for (size_t rank = 0; rank < rows[first].second; ++rank) {
+                    C::Path64 run;
+                    for (size_t j = first; j < stop; ++j) {
+                        // Traverse neighboring bands in opposite sweep order.
+                        const size_t row = rank % 2 ? stop - 1 - (j-first) : j;
+                        auto &line = segments[rows[row].first + rank];
+                        if (line.size() < 2) continue;
+                        if ((j-first) % 2) std::reverse(line.begin(), line.end());
+                        if (!run.empty()) {
+                            const bool turn = !top && std::any_of(island.begin(), island.end(), [&](const auto &loop) {
+                                return same_edge(run.back(), line.front(), loop, gap);
+                            });
+                            if (!turn) { store_path(result, layer, run, kind); run.clear(); }
+                        }
+                        run.insert(run.end(), line.begin(), line.end());
+                    }
+                    if (!run.empty()) store_path(result, layer, run, kind);
+                }
+                first = stop;
+            }
+            return;
+        }
+        // Conservative fallback for complex contours or extended bridges.
         const bool split_rows = !simple && index > 0 && kind != 6;
         if (split_rows) {
             for (auto begin = segments.begin(); begin != segments.end();) {
@@ -704,12 +759,9 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
         const auto solid_spacing = coord_t(current.solid_spacing);
         if (s.solid_shells) {
             const bool single = single_wall(i);
-            const auto walls = polygons(result, i, single ? 1 : 2);
-            const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
-            // Internal scan lines start half a spacing inside the fill
-            // surface, including its wall overlap (FillRectilinear.cpp:2871).
-            auto interior = i == 0 ? offset(walls, -margin * units)
-                                   : offset(current.area, -0.5 * current.solid_spacing);
+            // FillRectilinear.cpp:2871. The first layer uses its own
+            // spacing and 25% overlap, already included in surface().
+            auto interior = offset(current.area, -0.5 * current.solid_spacing);
             add_solid(result, i, intersect(interior, z.floor), solid_spacing, 4, cancel);
             // FillRectilinear.cpp:2834, 45% overlap after half-spacing inset.
             auto roof = single ? offset(z.roof, -0.05 * current.solid_spacing) : intersect(interior, z.roof);
