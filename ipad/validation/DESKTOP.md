@@ -7,7 +7,7 @@ From the fork root with Git history including that commit, Python 3.9+, Swift an
     swift build --package-path ipad/iPadOrca.swiftpm/Core -c release --product iPadOrcaCheck
     python3 ipad/validation/desktop_compare.py /path/to/orca-slicer ipad/iPadOrca.swiftpm/Core/.build/release/iPadOrcaCheck
 
-The script resolves the Bambu Lab A1 0.4 nozzle, 0.20mm Standard and Bambu PLA Basic presets, selects 15% Gyroid, classic Inner/Outer walls and Precise wall, and disables arc fitting. It checks the settings in the desktop export. Only the desktop CLI writes G-code, in a temporary directory. No printer connection is required. The step leaves half the cube at half height. The hollow cube has a centered square through-hole one third of its width.
+The script resolves the Bambu Lab A1 0.4 nozzle, 0.20mm Standard and Bambu PLA Basic presets, selects Textured PEI Plate, one filament, no supports or prime tower, 15% Gyroid, classic Inner/Outer walls and Precise wall, and disables arc fitting. It checks the settings in the desktop export. Only the desktop CLI writes G-code, in a temporary directory. No printer connection is required. The step leaves half the cube at half height. The hollow cube has a centered square through-hole one third of its width.
 
 ## Measurements
 

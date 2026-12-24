@@ -18,11 +18,11 @@ The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues
 | --- | --- |
 | App | Native iPadOS app on Apple silicon, tested on an M1 iPad Pro |
 | Interface | Touch controls with OrcaSlicer's English menu structure and option names |
-| Printer | Bambu Lab A1 with a 0.4 mm nozzle |
-| Filament | Bambu PLA Basic, single color |
+| Printer | Bambu Lab A1 with a 0.4 mm nozzle and Textured PEI Plate |
+| Filament | Bambu PLA Basic, single color, no AMS |
 | Process | 0.20mm Standard @BBL A1 with 15% Gyroid |
 | Model | STL that can print without supports |
-| Output | Printable G-code exported locally to Files |
+| Output | Printable `.gcode` exported locally to Files through the original C++ libslic3r pipeline in `ipad/engine/` |
 
 ## What remains before release
 

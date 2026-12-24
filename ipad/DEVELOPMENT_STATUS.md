@@ -10,9 +10,15 @@ The [0.1.0 roadmap](ROADMAP.md) requires a successful A1 print from G-code gener
 
 ## Next checks
 
-1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Compare the step support rim and partial roof together. Verify the effect on layer 50 before changing wall topology.
-3. Check variable widths at the pyramid tip and local compensation on non-orthogonal parts.
+1. Link the original locale-independent preset number parser into the headless archive and test resolved A1 inputs.
+2. Build toward original Model, DynamicPrintConfig and Print processing. Keep the existing geometry comparison as a regression fixture.
+3. Confirm a signed physical iPad launch and STL import. Partial roofs, narrow tips and local compensation remain comparison cases.
+
+## Package H · Offline A1 profile reference
+
+- Checked inherited preset identity and cycles, machine dimensions, process and filament compatibility, plate temperatures, nozzle temperatures and volumetric limits. The previous desktop export selected Cool Plate. The reference now explicitly selects Textured PEI Plate at 65 °C for both stages with one PLA Basic profile, 220 °C nozzle, 15% Gyroid, no supports and no prime tower.
+- Passed `python3 ipad/engine/check-a1-profile.py` with 15 negative cases. OrcaSlicer 2.5.4 confirmed the settings on all four desktop fixtures with unchanged dense errors. Only the offline desktop comparator generates temporary exports.
+- Linux passed on cbdaccbf. The Mac job was cancelled without a compiler diagnostic. The Python reference still needs native configuration loading. No AMS or network operation is involved.
 
 ## Package G · First-layer elephant foot compensation
 
