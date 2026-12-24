@@ -206,6 +206,49 @@ void for_each_island(const C::PolyTree64 &tree, Visitor visit) {
     }
 }
 
+#include "ElephantFoot.inc"
+
+// A1 Standard shell preview. Use the original distance rule with a
+// conservative width for the entire island instead of a sampled ray fan.
+// Orthogonal edges have exact box distances, including across holes.
+double first_layer_offset(const C::Paths64 &region, double area, float width, float height) {
+    const double min_contour_width = double(width + Flow::rounded_rectangle_extrusion_spacing(width, height)) * units;
+    const auto box = C::GetBounds(region.front());
+    const double span = std::min(box.Width(), box.Height());
+    // ElephantFootCompensation.cpp:565–570. Preserve tiny components.
+    const double threshold = min_contour_width + 2 * scaled_compensation;
+    if (span < threshold + EPSILON * units || area < threshold * threshold * 5.) return 0;
+    struct Edge { C::Point64 a, b; };
+    std::vector<Edge> edges;
+    double clearance = span;
+    for (const auto &path : region) {
+        const auto loop = C::TrimCollinear(path);
+        if (loop.size() < 4 || edges.size() + loop.size() > 128) return 0;
+        auto a = loop.back();
+        const size_t start = edges.size();
+        for (auto b : loop) {
+            if (a.x != b.x && a.y != b.y) return 0;
+            for (size_t j = 0; j < edges.size(); ++j) {
+                // Only adjacent edges of the same loop share a corner.
+                if (j >= start && (j + 1 == edges.size() ||
+                    (j == start && edges.size() + 1 == start + loop.size()))) continue;
+                const auto &other = edges[j];
+                auto gap = [](coord_t p, coord_t q, coord_t r, coord_t s) {
+                    return std::max<coord_t>(0, std::max(std::min(p,q), std::min(r,s)) -
+                                                std::min(std::max(p,q), std::max(r,s)));
+                };
+                const auto dx = gap(a.x, b.x, other.a.x, other.b.x);
+                const auto dy = gap(a.y, b.y, other.a.y, other.b.y);
+                // Square offset corners can approach along both axes.
+                clearance = std::min(clearance, double(std::max(dx,dy)));
+            }
+            edges.push_back({a,b});
+            a = b;
+        }
+    }
+    return compensated_offset(float(clearance), min_contour_width);
+}
+
 void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges &flat,
                  double slice_z, double print_z, double layer_height, OCSettings s) {
     Polygons loops;
@@ -230,6 +273,18 @@ void build_layer(OCResult &result, IntersectionLines &lines, const CoplanarEdges
     for_each_island(tree, [&](const C::Paths64 &region, double area) {
         result.layers.back().info.area += area / (units * units);
         store_paths(result, region, 0);
+        // Preserve the model section. Only generated paths and their
+        // material use the compensated region (PrintObjectSlice.cpp:1536).
+        if (first && s.solid_shells) {
+            const double delta = first_layer_offset(region, area, float(s.first_width), float(layer_height));
+            if (delta < 0) {
+                auto inset = C::InflatePaths(region, delta, C::JoinType::Miter, C::EndType::Polygon);
+                if (inset.size() == region.size() && C::Area(inset) > 0) {
+                    build_walls(result, inset, C::Area(inset), true, float(layer_height), s);
+                    return;
+                }
+            }
+        }
         build_walls(result, region, area, first, float(layer_height), s);
     });
     auto &layer = result.layers.back();

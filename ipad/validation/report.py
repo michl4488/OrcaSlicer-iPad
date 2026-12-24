@@ -19,7 +19,8 @@ def verify(filename, cube):
         clearance = 0.78 * bead(outer) / 0.2
         if side <= outer + clearance and side**2 < (outer + clearance) * 10:
             outer -= 0.11 * bead(outer) / 0.2
-        outside = max(0, 4 * (side - outer))
+        wall_side = side - (0.15 if i == 0 else 0)
+        outside = max(0, 4 * (wall_side - outer))
         # Precise wall with Inner/Outer uses half the sum of the two widths.
         inside = outside - 4 * (outer + inner)
         if (cube and i == 99) or inside / 4 <= 0.6 * bead(inner) / 0.2:
@@ -108,7 +109,7 @@ def verify(filename, cube):
                 assert abs(abs(x-10)-radius) < 0.003 and abs(abs(y-10)-radius) < 0.003
             assert abs(sum(map(math.dist,loop,loop[1:])) - 8*radius) < 0.024
         elif solid:
-            margin = 0.75 + 0.75*bead(0.50)/0.2 if i == 0 else fill_edge + solid_pitch/2
+            margin = 0.825 + 0.75*bead(0.50)/0.2 if i == 0 else fill_edge + solid_pitch/2
             if cube and i == 99:
                 margin = 0.21 + 0.30 * solid_pitch
             if l['solid']:

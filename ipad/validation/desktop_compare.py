@@ -113,6 +113,30 @@ def desktop(lines, sample=None, sample_z=10, bridges=None, ledge=None, amounts=N
     return layers
 
 
+def compare_first_walls(code, layers, model):
+    # All four fixtures have axis-aligned walls and a 20 mm footprint
+    # centered on the A1 bed. Compare both sides of each hole separately.
+    def positions(segments, axis, origin):
+        return sorted({round(a[axis] - origin, 4) for a,b in segments
+                       if abs(a[axis] - b[axis]) < .0001 and math.dist(a,b) > .5})
+
+    peak = 0.0
+    expected = 4 if model == 'Hollow' else 2
+    for layer in layers[:2]:
+        walls = {'outer': [], 'inner': []}
+        desktop(code, walls, round(layer['printZ'], 4))
+        for kind, moves in walls.items():
+            preview = [(a,b) for path in layer[kind] for a,b in zip(path, path[1:] + path[:1])]
+            for axis in (0,1):
+                a, b = positions(moves, axis, 118), positions(preview, axis, 0)
+                if len(a) != expected or len(b) != expected:
+                    raise ValueError(f'{model} missing wall or hole at layer {layer["index"]}: {a} / {b}')
+                peak = max(peak, *(abs(x-y) for x,y in zip(a,b)))
+    print(f'First two layers, maximum wall offset error {peak:.4f} mm')
+    if peak > .001:
+        raise ValueError(f'{model} first layer compensation or second layer changed')
+
+
 def compare_turns(model, reference, layers):
     if model not in ('Cube.stl', 'Hollow.stl'):
         return
@@ -348,6 +372,7 @@ def material_inputs(profiles):
         'machine': {'nozzle_diameter': ['0.4']},
         'filament': {'filament_diameter': ['1.75'], 'filament_flow_ratio': ['0.98']},
         'process': {
+            'elefant_foot_compensation': '0.075', 'raft_layers': '0',
             'layer_height': '0.2', 'initial_layer_print_height': '0.2',
             'initial_layer_line_width': '0.5', 'initial_layer_infill_line_width': '0.5',
             'outer_wall_line_width': '0.42', 'inner_wall_line_width': '0.45',
@@ -416,6 +441,7 @@ def run(directory, orca, check):
                         'only_one_wall_top = 1', 'internal_bridge_density = 100%', 'internal_bridge_angle = 0',
                         'filament_diameter = 1.75', 'filament_flow_ratio = 0.98',
                         'internal_bridge_flow = 1', 'bridge_line_width = 100%', 'bridge_flow = 1',
+                        'elefant_foot_compensation = 0.075', 'elefant_foot_compensation_layers = 1', 'raft_layers = 0',
                         'thick_internal_bridges = 1', 'infill_direction = 45', 'enable_arc_fitting = disabled', 'wall_sequence = inner wall/outer wall', 'seam_position = aligned']:
             if '; ' + setting not in code:
                 raise ValueError('Missing expected setting: ' + setting)
@@ -432,6 +458,7 @@ def run(directory, orca, check):
         ledge = {} if model.stem == "Step" else None
         amounts, entries, turns = [], {}, Counter()
         reference = desktop(code, sample, 0.8 if model.stem == 'Pyramid' else 10, bridges, ledge, amounts, entries, turns)
+        compare_first_walls(code, layers, model.stem)
         compare_turns(model.name, turns, layers)
         compare_entries(model.name, entries, layers)
         compare(model.name, reference, mobile(layers))

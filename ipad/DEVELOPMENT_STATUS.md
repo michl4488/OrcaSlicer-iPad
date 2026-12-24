@@ -11,8 +11,15 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Compare first-layer wall offsets and elephant foot compensation against the A1 process, including holes and narrow islands.
-3. Refine the step support rim and partial roof together. Check the pyramid tip against desktop variable widths.
+2. Compare the step support rim and partial roof together. Verify the effect on layer 50 before changing wall topology.
+3. Check variable widths at the pyramid tip and local compensation on non-orthogonal parts.
+
+## Package G · First-layer elephant foot compensation
+
+- Pinned the A1 Standard no-raft value and imported the width-to-offset rule from ElephantFootCompensation.cpp. All 17 generated files match a fresh extraction at 70c9b161.
+- Applied one conservative inset per orthogonal island, including holes. Protected narrow webs and tiny islands. The original contour and area are preserved while walls, bottom fill, path length and volume follow the new geometry.
+- [Desktop checks](validation/DESKTOP.md#first-layer-compensation) cover both wall roles and both axes on layers 1 and 2. Maximum coordinate difference across four fixtures was 0.0003 mm. Diagonal contours and islands over 128 simplified edges remain uncompensated. Desktop local width sampling is still open.
+- Passed 47 Swift Release tests, 154 Gyroid points, 200 analytical sections, 200 offline views, two host CTests, the arm64 C header check, C++ sanitizers and four desktop comparisons. The preceding [Linux job passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51542425119). Xcode and signed device checks remain separate.
 
 ## Package F · Dense fill around openings
 

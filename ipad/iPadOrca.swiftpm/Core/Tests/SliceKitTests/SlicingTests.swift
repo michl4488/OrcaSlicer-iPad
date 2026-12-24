@@ -133,7 +133,7 @@ final class SlicingTests: XCTestCase {
             let sign: CGFloat = i.isMultiple(of: 2) ? 1 : -1
             let nominal: CGFloat = (i == 0 ? 0.50 : 0.42) - 0.2 * (1 - .pi / 4)
             let internalInset: CGFloat = 0.645 + 0.425 * (nominal + 0.03) + 0.425 * nominal
-            let lower: CGFloat = i == 0 ? 0.75 + 0.75 * nominal : (i == 19 ? 0.21 + 0.30 * nominal : internalInset)
+            let lower: CGFloat = i == 0 ? 0.825 + 0.75 * nominal : (i == 19 ? 0.21 + 0.30 * nominal : internalInset)
             let span = (20 - 2 * lower) * sqrt(2.0)
             let intervals = floor(span / nominal)
             XCTAssertEqual(rows.count, Int(intervals))
@@ -302,7 +302,7 @@ final class SlicingTests: XCTestCase {
         for i in [0, 1, 2, 15, 16, 17, 18, 19] {
             let rows = try XCTUnwrap(hollow.layer(at: i)).paths.filter { !$0.kind.isClosed }
             XCTAssertFalse(rows.isEmpty)
-            let minimumRadius: CGFloat = i == 0 ? 4.0927 : (i == 15 ? 4.014 : (i == 19 ? 3.3230 : 3.978))
+            let minimumRadius: CGFloat = i == 0 ? 4.1677 : (i == 15 ? 4.014 : (i == 19 ? 3.3230 : 3.978))
             if i == 19 { XCTAssertTrue(rows.allSatisfy { $0.points.count == 2 }) }
             else { XCTAssertTrue(rows.contains { $0.points.count > 2 }) }
             for row in rows {
