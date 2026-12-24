@@ -1,27 +1,25 @@
-# Add directories or file patterns to ignore during indexing (e.g. foo/ or *.csv)
-deps/
-build_*/
+# Build outputs & third-party sources
 build/
-localization/
-sandboxes/
-resources/*
-!resources/web/
-!resources/dailytip
-!resources/shaders
-
-
-# Exclude desktop GUI, heavy dependencies, docs & translations to save context tokens
-src/slic3r/GUI/
+build_*/
+deps/
 deps_src/
+
+# Desktop GUI, docs, tests & non-iPad platforms
+src/slic3r/GUI/
 localization/
 packaging/
-SoftFever_doc/
-resources/profiles/
-resources/images/
 sandboxes/
+SoftFever_doc/
 tests/
-build_*.sh
 build_win.bat
+
+# Resources (keep only BBL profiles if needed for reference)
+resources/*
+!resources/profiles/
+resources/profiles/*
+!resources/profiles/BBL/
+
+# Binary & translation assets
 *.png
 *.jpg
 *.svg
