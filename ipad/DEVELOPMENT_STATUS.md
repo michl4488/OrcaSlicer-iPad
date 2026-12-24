@@ -11,8 +11,18 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Compare the support rim and bridge endpoints on step layers 45–47 before extending the single-wall rule to partial ledges. Keep the five bridge directions within the fixture tolerance.
-3. Investigate the remaining dense length difference and the desktop variable-width paths near the pyramid tip. Validate island ordering on larger plates before printer output.
+2. Model layer transitions separately from in-layer travel and material. Validate profile limits and expose material estimates in the English preview.
+3. Refine the step support rim and partial roof, hollow dense paths and variable widths near the pyramid tip.
+
+## Package C · Bridge reach and dense paths
+
+Both jobs passed for 30f853de in [run 51477957748](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51477957748). The iPad build was unsigned.
+
+- Adapted lower Gyroid anchoring and clipped the reach to the contiguous inset. The step's left endpoint gap fell from 2.357 to 0.746 mm. Extended rows cross underlying Gyroid and avoid same-layer intersections in the test.
+- Ordered final top strokes, added short straight-edge extrusion turns on simple internal regions and kept split rows separate across holes. Hollow in-layer travel fell from 13256 to 8205 mm.
+- Added [per-layer dense length checks](validation/DESKTOP.md#dense-paths) against OrcaSlicer 2.5.4. Absolute errors range from 1.32% to 7.34%. Full boundary chaining, partial ledge walls and matching support rims remain open.
+- Local Release checks passed for 37 Swift tests, 154 Gyroid points, 200 analytic sections, two host CTests, C++ sanitizers, 200 HTML views and four desktop fixtures. Xcode and physical testing remain separate.
+
 
 ## Package B · Material totals and reference checks · 0.0.3
 

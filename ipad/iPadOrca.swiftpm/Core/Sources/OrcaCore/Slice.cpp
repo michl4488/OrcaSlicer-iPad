@@ -325,11 +325,72 @@ double bridge_angle(const C::Paths64 &region, const C::Paths64 &anchors, size_t 
 #include "BridgeAngle.inc"
 }
 
+// PrintObject.cpp:3773-3798. Search each end independently for the
+// nearest lower Gyroid crossing and overlap it by one strand width.
+// Only the continuous ray inside the inset fill may contribute. A second
+// intersection interval across a gap or hole must never become a join.
+struct BridgeReach {
+    C::Paths64 allowed, supports, extensions;
+    double reach = 0;
+    size_t budget = 1000000;
+
+    void extend(C::Point64 &tip, double dx, double dy) {
+        if (allowed.empty() || supports.empty() || !budget) return;
+        auto point = [&](double distance) {
+            return C::Point64(tip.x + std::llround(dx * distance), tip.y + std::llround(dy * distance));
+        };
+        const auto end = point(reach);
+        double nearest = reach;
+        for (const auto &line : supports) {
+            for (size_t i = 1; i < line.size(); ++i) {
+                if (!budget) return;
+                --budget;
+                C::Point64 hit;
+                if (C::SegmentsIntersect(tip, end, line[i-1], line[i], true) &&
+                    C::GetLineIntersectPt(tip, end, line[i-1], line[i], hit))
+                    nearest = std::min(nearest, std::sqrt(C::DistanceSqr(tip, hit)));
+            }
+        }
+        if (nearest >= reach) return;
+        for (const auto &loop : allowed) {
+            if (budget < loop.size()) { budget = 0; return; }
+            budget -= loop.size();
+        }
+        C::Clipper64 clip;
+        clip.AddOpenSubject({{tip, point(nearest + 0.4 * units)}});
+        clip.AddClip(allowed);
+        C::Paths64 closed, pieces;
+        if (!clip.Execute(C::ClipType::Intersection, C::FillRule::NonZero, closed, pieces))
+            throw "Could not clip bridge extension.";
+        for (auto &part : pieces) {
+            if (part.size() < 2) continue;
+            if (part.back() == tip) std::reverse(part.begin(), part.end());
+            if (part.front() != tip || std::sqrt(C::DistanceSqr(tip, part.back())) <= nearest) continue;
+            extensions.push_back({tip, part.back()});
+            tip = part.back();
+            return;
+        }
+    }
+};
+
+// Restricted FillRectilinear connection. A short turn on one edge cannot
+// shortcut a corner, skip a missing row or cut through a separate island.
+bool same_edge(C::Point64 p, C::Point64 q, const C::Path64 &boundary, double pitch) {
+    if (C::DistanceSqr(p, q) > 4 * pitch * pitch) return false;
+    auto a = boundary.back();
+    for (const auto &b : boundary) {
+        if (C::DistanceSqr(p, C::GetClosestPointOnSegment(p, a, b)) <= 4 &&
+            C::DistanceSqr(q, C::GetClosestPointOnSegment(q, a, b)) <= 4) return true;
+        a = b;
+    }
+    return false;
+}
+
 // Classic solid preview. Generate parallel lines at alternating 45/135 degrees,
 // clip them as open paths and order each island across the sweep direction.
 // A bridge uses its own angle per island and fixed extrusion spacing.
 void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
-               coord_t nominal, int kind, OCCancel cancel, const C::Paths64 &anchors = {}) {
+               coord_t nominal, int kind, OCCancel cancel, const C::Paths64 &anchors = {}, BridgeReach *reach = nullptr) {
     if (regions.empty()) return;
     C::PolyTree64 tree;
     C::Clipper64 split;
@@ -377,13 +438,51 @@ void add_solid(OCResult &result, size_t index, const C::Paths64 &regions,
             return std::make_pair(std::llround((across(line.front()) - first) / gap), along(line.front()));
         };
         std::sort(segments.begin(), segments.end(), [&](const auto &a, const auto &b) { return key(a) < key(b); });
-        bool reverse = false;
+        // Monotonic line on the exposed top uses an ordered sweep with
+        // alternating direction but no connecting extrusion. Keep split
+        // rows around holes independent. Limit turn searches on large loops.
+        const bool top = kind == 5 && index+1 == result.layers.size();
+        const bool simple = island.size() == 1 && island.front().size() <= 64;
+        const bool connect = simple && !top && !reach && index > 0 && kind != 6;
+        if (top && simple) std::reverse(segments.begin(), segments.end());
+        if (reach) {
+            for (auto &line : segments) {
+                if (line.size() < 2) continue;
+                reach->extend(line.front(), -dx, -dy);
+                reach->extend(line.back(), dx, dy);
+            }
+        }
+        // Split rows cross holes only as travel. Visit all fragments on
+        // each scan line in the same direction before turning back.
+        const bool split_rows = !simple && index > 0 && kind != 6;
+        if (split_rows) {
+            for (auto begin = segments.begin(); begin != segments.end();) {
+                auto end = begin + 1;
+                while (end != segments.end() && key(*end).first == key(*begin).first) ++end;
+                if (key(*begin).first % 2 != 0) {
+                    std::reverse(begin, end);
+                    for (auto it = begin; it != end; ++it) std::reverse(it->begin(), it->end());
+                }
+                begin = end;
+            }
+        }
+        bool reverse = top && simple;
+        C::Path64 run;
+        long long previous = 0;
         for (auto &line : segments) {
             if (line.size() < 2) continue;
-            if (bridge && reverse) std::reverse(line.begin(), line.end());
-            store_path(result, layer, line, kind);
+            const auto row = key(line).first;
+            if (!split_rows && (bridge || connect || top) && reverse) std::reverse(line.begin(), line.end());
+            if (!run.empty() && (!connect || row != previous+1 ||
+                !same_edge(run.back(), line.front(), island.front(), gap))) {
+                store_path(result, layer, run, kind);
+                run.clear();
+            }
+            run.insert(run.end(), line.begin(), line.end());
+            previous = row;
             reverse = !reverse;
         }
+        if (!run.empty()) store_path(result, layer, run, kind);
     });
 }
 
@@ -606,13 +705,31 @@ void add_fill(OCResult &result, OCSettings s, OrcaGyroid::Point center, OCCancel
             const bool single = single_wall(i);
             const auto walls = polygons(result, i, single ? 1 : 2);
             const double margin = i == 0 ? s.first_width : 0.5 * (s.inner_width + line_width);
-            auto interior = offset(walls, -margin * units);
+            // Internal scan lines start half a spacing inside the fill
+            // surface, including its wall overlap (FillRectilinear.cpp:2871).
+            auto interior = i == 0 ? offset(walls, -margin * units)
+                                   : offset(current.area, -0.5 * current.solid_spacing);
             add_solid(result, i, intersect(interior, z.floor), solid_spacing, 4, cancel);
             // FillRectilinear.cpp:2834, 45% overlap after half-spacing inset.
             auto roof = single ? offset(z.roof, -0.05 * current.solid_spacing) : intersect(interior, z.roof);
             add_solid(result, i, roof, solid_spacing, 5, cancel);
             if (!z.bridge.empty()) {
-                add_solid(result, i, offset(z.bridge, -0.5 * bridge_pitch), bridge_pitch, 7, cancel, z.anchors);
+                BridgeReach reach;
+                if (i && !z.sparse.empty() && !z.anchors.empty()) {
+                    const auto space = C::Union(z.sparse, z.bridge, C::FillRule::NonZero);
+                    reach.allowed = intersect(offset(space, -0.5 * bridge_pitch),
+                                              offset(z.sparse, 0.5 * bridge_pitch + 2));
+                    // Use the actual underlying paths after rim clipping.
+                    reach.supports = polygons(result, i-1, 3);
+                    reach.reach = sparse_spacing * units * 100 / s.gyroid_percent;
+                }
+                add_solid(result, i, offset(z.bridge, -0.5 * bridge_pitch), bridge_pitch, 7, cancel,
+                          z.anchors, reach.allowed.empty() ? nullptr : &reach);
+                if (!reach.extensions.empty()) {
+                    auto occupied = C::InflatePaths(reach.extensions, 0.5 * bridge_pitch,
+                                                     C::JoinType::Round, C::EndType::Square);
+                    z.sparse = C::Difference(z.sparse, occupied, C::FillRule::NonZero);
+                }
             }
         }
         if (!z.sparse.empty()) {

@@ -64,6 +64,14 @@ def verify(filename, cube):
         # The pyramid narrows 0.1 mm per side per layer. Four projected
         # layers plus the shell regularization overlap bound sparse fill.
         boundary = fill_edge + (0.4 + 0.2*1.05*solid_pitch if mixed else 0)
+        def strokes(paths, pitch):
+            for path in paths:
+                assert len(path) % 2 == 0
+                for a, b in zip(path[1::2], path[2::2]):
+                    assert 0 < math.dist(a,b) <= 2*pitch + 0.00001
+                    assert min(abs(a[i]-b[i]) for i in (0,1)) < 0.00001
+                yield from zip(path[::2], path[1::2])
+
         solid = l['bottom'] + l['top'] + l['solid']
         if rim:
             boundary += solid_pitch
@@ -75,7 +83,7 @@ def verify(filename, cube):
                 assert abs(abs(x-10)-radius) < 0.003 and abs(abs(y-10)-radius) < 0.003
             assert abs(sum(map(math.dist,loop,loop[1:])) - 8*radius) < 0.024
         elif solid:
-            margin = 1.25 if i == 0 else 1.095
+            margin = 1.25 if i == 0 else fill_edge + solid_pitch/2
             if cube and i == 99:
                 margin = 0.21 + 0.30 * solid_pitch
             if l['solid']:
@@ -83,21 +91,23 @@ def verify(filename, cube):
             room = side - 2 * margin
             sign = (-1)**i
             positions = []
-            for (x,y),(u,v) in solid:
-                assert v > y and abs((u-x)-sign*(v-y)) < 0.00001
+            for j, ((x,y),(u,v)) in enumerate(strokes(solid, solid_pitch)):
+                if cube:
+                    assert (v > y) == (i == 0 or (j % 2 == 0) != (i == 99))
+                assert abs((u-x)-sign*(v-y)) < 0.00001
                 assert max(abs(c-10) for c in (x,y,u,v)) <= room/2 + 0.00001
                 positions.append((x-sign*y) / math.sqrt(2))
             nominal = bead(outer)/0.2
             span = room * math.sqrt(2)
             intervals = math.floor(span / nominal)
             gap = min(nominal * 1.2, span / intervals) if intervals else nominal
-            assert all(abs(q-p-gap) < 0.00001 for p,q in zip(positions,positions[1:]))
+            assert all(abs(abs(q-p)-gap) < 0.00001 for p,q in zip(positions,positions[1:]))
             if cube:
                 assert len(positions) == intervals
         if l['bridge']:
             # Parallel straight passes with alternating direction, 0.4 mm
             # nozzle plus Orca's 0.05 mm extra bridge spacing.
-            rows = l['bridge']
+            rows = list(strokes(l['bridge'], 0.45))
             assert len(rows) > 1
             (x,y),(u,v) = rows[0]
             length = math.hypot(u-x,v-y)

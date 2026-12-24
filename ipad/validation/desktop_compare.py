@@ -211,11 +211,13 @@ def step_sample(samples, layers):
     for i in (0, 1):
         # Diagonal anchored strokes can overlap the sparse X projection on
         # desktop. Test actual mobile separation and compare projections.
-        if not (rim[i][0] <= bridge[i][0] < 10 and abs(rim[i][1]-bridge[i][1]) < 0.05):
-            raise ValueError('Bridge extends past the ledge support rim')
+        if not (bridge[i][0] < 10 and abs(rim[i][1]-bridge[i][1]) < 0.05):
+            raise ValueError('Outer bridge end misses the ledge support rim')
         if after[i][1] >= 10:
             raise ValueError('Sparse fill enters the exposed roof')
-    if sparse[1][1] >= bridge[1][0] or abs(after[0][1]-after[1][1]) > 0.01:
+    if abs(bridge[0][0]-bridge[1][0]) > 0.8:
+        raise ValueError('Lower bridge reach differs by more than 0.8 mm')
+    if abs(sparse[0][1]-sparse[1][1]) > 0.65 or abs(after[0][1]-after[1][1]) > 0.01:
         raise ValueError('Unexpected Gyroid boundary at the ledge')
     # A closed wall clipped into arbitrary open segments would be closed
     # again by the mobile path ABI. Record the reference before changing it.
@@ -246,7 +248,15 @@ def compare(model, reference, preview):
             raise ValueError('Nonempty layers disagree')
         if role in ('bridge', 'inner') and a.keys() != b.keys():
             raise ValueError(f'{model} {role} Z levels differ, expected {sorted(a.keys() ^ b.keys())} to match')
-        if model == 'Pyramid.stl' and role in ('dense', 'gyroid') and a.keys() != b.keys():
+        if role == 'dense':
+            if a.keys() != b.keys() or not a:
+                raise ValueError('Dense layer sets disagree')
+            error = sum(abs(a[z]-b[z]) for z in a) / sum(a.values())
+            print(f'        absolute dense layer error {error:.2%}')
+            limit = {'Cube.stl': .02, 'Pyramid.stl': .04, 'Step.stl': .04, 'Hollow.stl': .08}[model]
+            if error > limit:
+                raise ValueError(f'{model} dense layer error exceeds {limit:.0%}')
+        if model == 'Pyramid.stl' and role == 'gyroid' and a.keys() != b.keys():
             raise ValueError('Pyramid layer membership changed for ' + role)
         if role == 'gyroid':
             if not a or not b:

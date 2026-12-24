@@ -17,10 +17,23 @@ Each pair lists desktop first and mobile second. Lengths are summed XY millimete
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Cube | 100 / 100 | 7827.08 / 7831.68 | 92 / 92 | 13023.37 / 13023.08 | 9 / 9 |
 | Pyramid | 98 / 98 | 3829.26 / 3833.77 | 65 / 65 | 3598.59 / 3593.70 | 88 / 88 |
-| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9546.08 | 15 / 15 |
+| Step | 100 / 100 | 6827.08 / 6831.68 | 92 / 92 | 9535.64 / 9544.86 | 15 / 15 |
 | Hollow | 100 / 100 | 10658.40 / 10666.67 | 92 / 92 | 11606.23 / 11611.62 | 9 / 9 |
 
 The script checks the Z sets for nonempty layers, inner walls and internal bridges on all models. For the cube it also checks Gyroid layer membership, total length within 1% and the layer 50 sample within 0.002 mm. These thresholds guard this fixture only. Other differences are reported for investigation. The last two mobile pyramid sections contain contours only. Both cube outputs have a single wall on layer 100 and an internal bridge on layer 96.
+
+## Dense paths
+
+The regression measure sums the absolute dense length difference at each Z and divides by total desktop dense length. This prevents one layer from compensating for another. It includes bridge strokes and extrusion turns once.
+
+| Model | Desktop mm | Preview mm | Absolute layer error | Test limit |
+| --- | ---: | ---: | ---: | ---: |
+| Cube | 7015.43 | 6928.32 | 1.32% | 2% |
+| Pyramid | 5646.35 | 5501.57 | 3.66% | 4% |
+| Step | 7104.86 | 6871.66 | 3.34% | 4% |
+| Hollow | 5697.21 | 5284.51 | 7.34% | 8% |
+
+The preview uses a restricted version of the half-spacing inset and boundary turns in FillRectilinear.cpp. It joins neighboring rows only along a shared straight edge within two pitches on simple islands. Rows around holes stay separate. Exposed final top rows alternate direction without material turns. Full desktop region ordering and curved turns remain open.
 
 ## Internal bridges
 
@@ -34,7 +47,7 @@ For each bridge height the script reports the most frequent direction of segment
 | Step | 96 | 19.2 | 123.4° | 123.4° |
 | Hollow | 96 | 19.2 | 126.1° | 126.1° |
 
-The preview reuses the [angle vote](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L3666-L3704) and bridge flow spacing. The mobile pass clips independent strokes and uses a bounded search for nearby Gyroid segments. It falls back to the shorter axis of the bounding box when support samples are unavailable or the search budget runs out. At the lower ledge the preview now projects the continuing wall footprint onto the adjacent roof before classifying sparse fill. This changes which Gyroid segments vote on the direction. At Z = 9.2 mm the angular difference fell from 72.1° at a0e2973a to 1.3°. The desktop bridge still reaches farther into the sparse area. The total bridge path length across both step bridges is 702.77 mm in the preview and 808.66 mm on desktop. The cube also has shorter bridge paths (717.62 mm versus 753.93 mm on desktop). Matching directions do not establish matching endpoints or anchoring.
+The preview reuses the [angle vote](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/PrintObject.cpp#L3666-L3704) and bridge flow spacing. The mobile pass clips strokes before joining compatible neighbors and uses a bounded search for nearby Gyroid segments. It falls back to the shorter axis of the bounding box when support samples are unavailable or the search budget runs out. At the lower ledge the preview now projects the continuing wall footprint onto the adjacent roof before classifying sparse fill. This changes which Gyroid segments vote on the direction. At Z = 9.2 mm the angular difference fell from 72.1° at a0e2973a to 1.3°. The desktop bridge still reaches farther into the sparse area. The total bridge path length across both step bridges is 755.43 mm in the preview and 808.66 mm on desktop. The cube also has shorter bridge paths (752.67 mm versus 753.93 mm on desktop). Matching directions do not establish matching endpoints or anchoring.
 
 ## Gyroid registration and connections
 
@@ -56,7 +69,7 @@ To avoid masking differences between layers, sum the absolute Gyroid length diff
 | --- | ---: | ---: | ---: |
 | Cube | <0.01% | 0.01 mm | 4.6 |
 | Pyramid | 0.18% | 2.31 mm | 4.4 |
-| Step | 0.12% | 9.66 mm | 9.2 |
+| Step | 0.11% | 8.44 mm | 9.2 |
 | Hollow | 0.05% | 1.90 mm | 4.4 |
 
 ## Pyramid shell
@@ -70,9 +83,9 @@ On layer 4 at Z = 0.8 mm, the minimum inset from the model edge is 1.059 mm for 
 | Gyroid layers | 65 | 67 | 65 |
 | Layers with dense paths | 88 | 22 | 88 |
 | Gyroid length (mm) | 3598.59 | 4106.49 | 3593.70 |
-| Dense path length (mm) | 5646.35 | 2473.31 | 5383.31 |
+| Dense path length (mm) | 5646.35 | 2473.31 | 5501.57 |
 
-The signed total Gyroid difference is −0.14%. The layer-wise absolute measure above is 0.18%. Dense path length remains about 4.66% short. The mobile preview approximates a narrow ring with one centerline and uses a two-bead fit check on compact tips. It does not reproduce desktop variable line widths or seam trimming. Matching layer membership does not establish print quality.
+The signed total Gyroid difference is −0.14%. The layer-wise absolute measure above is 0.18%. Dense path length remains about 2.56% short. The mobile preview approximates a narrow ring with one centerline and uses a two-bead fit check on compact tips. It does not reproduce desktop variable line widths or seam trimming. Matching layer membership does not establish print quality.
 
 ## Mobile travel regression
 
@@ -92,11 +105,11 @@ The step comparison aligns the 20 mm square by its outer wall. X bounds in mm sh
 | Layer and role | Desktop | Preview |
 | --- | ---: | ---: |
 | 45 support rim | 6.854–18.992 | 9.131–18.992 |
-| 46 internal bridge | 6.999–18.985 | 9.356–18.985 |
+| 46 internal bridge | 6.999–18.985 | 7.745–18.985 |
 | 46 Gyroid | 0.993–8.325 | 0.993–8.928 |
 | 47 Gyroid | 0.993–8.928 | 0.993–8.928 |
 
-The left bridge endpoint still falls 2.357 mm short of the reference. The desktop right inner wall changes from X = 19.355 on layer 49 to 9.376 on layer 50. The preview keeps X = 19.355 on both. The pinned PerimeterGenerator::split_exposed_surfaces changes the inner region and the top fill together. Removing a wall segment alone would leave an incorrect closing chord in the current closed-loop representation.
+The bounded adaptation of PrintObject.cpp lines 3773–3798 targets the first lower Gyroid crossing plus one strand of overlap. It clips each extension to the connected inset region and removes its footprint from same-layer Gyroid. The left bridge endpoint still falls 0.746 mm short of the reference. The desktop right inner wall changes from X = 19.355 on layer 49 to 9.376 on layer 50. The preview keeps X = 19.355 on both. The pinned PerimeterGenerator::split_exposed_surfaces changes the inner region and the top fill together. Removing a wall segment alone would leave an incorrect closing chord in the current closed-loop representation.
 
 ## Model material
 
@@ -104,10 +117,10 @@ The checker validates the resolved A1 0.4 mm nozzle and 0.20 mm Standard setting
 
 | Model | Preview volume (mm³) | Nominal filament (mm) | In-layer travel (mm) | Desktop model filament (mm) | Adjusted preview (mm) | Difference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cube | 2800.48 | 1164.31 | 4738.78 | 1154.88 | 1141.02 | −1.20% |
-| Pyramid | 1286.89 | 535.03 | 1086.36 | 543.70 | 524.33 | −3.56% |
-| Step | 2351.96 | 977.83 | 4657.81 | 979.09 | 958.28 | −2.13% |
-| Hollow | 3033.41 | 1261.14 | 13256.40 | 1254.87 | 1235.92 | −1.51% |
+| Cube | 2827.08 | 1175.36 | 1178.31 | 1154.88 | 1151.86 | −0.26% |
+| Pyramid | 1295.99 | 538.81 | 1025.75 | 543.70 | 528.03 | −2.88% |
+| Step | 2384.56 | 991.38 | 1328.97 | 979.09 | 971.56 | −0.77% |
+| Hollow | 3046.23 | 1266.48 | 8205.27 | 1254.87 | 1241.15 | −1.09% |
 
 Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. Travel measures XY links inside layers only and contributes zero material.
 

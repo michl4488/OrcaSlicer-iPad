@@ -116,28 +116,41 @@ final class SlicingTests: XCTestCase {
             XCTAssertEqual(layer.paths.contains { $0.kind == .solidInfill }, i == 14)
             XCTAssertEqual(layer.paths.contains { $0.kind == .internalBridge }, i == 15)
             XCTAssertEqual(layer.paths.contains { $0.kind == .gyroid }, (3..<15).contains(i))
-            let rows = bottom + top
+            let paths = bottom + top
+            var rows: [[CGPoint]] = []
+            for path in paths {
+                XCTAssertTrue(path.points.count.isMultiple(of: 2))
+                for j in stride(from: 0, to: path.points.count - 1, by: 2) {
+                    rows.append([path.points[j], path.points[j+1]])
+                    if j > 0 {
+                        let a = path.points[j-1], b = path.points[j]
+                        XCTAssertTrue(abs(a.x-b.x) < 0.00001 || abs(a.y-b.y) < 0.00001)
+                        XCTAssertLessThan(hypot(a.x-b.x, a.y-b.y), 0.8)
+                    }
+                }
+            }
             if rows.isEmpty { continue }
             let sign: CGFloat = i.isMultiple(of: 2) ? 1 : -1
             let nominal: CGFloat = (i == 0 ? 0.50 : 0.42) - 0.2 * (1 - .pi / 4)
-            let lower: CGFloat = i == 0 ? 1.25 : (i == 19 ? 0.21 + 0.30 * nominal : 1.095)
+            let internalInset: CGFloat = 0.645 + 0.425 * (nominal + 0.03) + 0.425 * nominal
+            let lower: CGFloat = i == 0 ? 1.25 : (i == 19 ? 0.21 + 0.30 * nominal : internalInset)
             let span = (20 - 2 * lower) * sqrt(2.0)
             let intervals = floor(span / nominal)
             XCTAssertEqual(rows.count, Int(intervals))
             var previous: CGFloat?
-            for row in rows {
-                XCTAssertFalse(row.kind.isClosed)
-                XCTAssertEqual(row.points.count, 2)
-                let p = try XCTUnwrap(row.points.first)
-                let q = try XCTUnwrap(row.points.last)
+            if i > 0 && i < 19 { XCTAssertLessThan(paths.count, rows.count) }
+            if i == 19 { XCTAssertEqual(paths.count, rows.count) }
+            for (j, row) in rows.enumerated() {
+                let p = row[0], q = row[1]
                 for v in [p.x, p.y, q.x, q.y] {
                     XCTAssertTrue(v >= lower - 0.00001 && v <= 20 - lower + 0.00001)
                 }
-                XCTAssertGreaterThan(q.y, p.y)
+                let forward = i == 0 || j.isMultiple(of: 2) != (i == 19)
+                XCTAssertEqual(q.y > p.y, forward)
                 XCTAssertEqual(q.x - p.x, sign * (q.y - p.y), accuracy: 0.00001)
                 let position = (p.x - sign * p.y) / sqrt(2.0)
                 if let previous {
-                    XCTAssertEqual(position - previous, span / intervals, accuracy: 0.00001)
+                    XCTAssertEqual(position - previous, (i == 19 ? -span : span) / intervals, accuracy: 0.00001)
                 }
                 previous = position
             }
@@ -154,7 +167,7 @@ final class SlicingTests: XCTestCase {
         let row = try XCTUnwrap(rows.first)
         XCTAssertFalse(row.kind.isClosed)
         let p = try XCTUnwrap(row.points.first)
-        let q = try XCTUnwrap(row.points.last)
+        let q = try XCTUnwrap(row.points.dropFirst().first)
         let angle = atan2(q.y - p.y, q.x - p.x) * 180 / CGFloat.pi
         XCTAssertEqual(angle < 0 ? angle + 180 : angle, 124.1, accuracy: 1.0)
     }
@@ -176,8 +189,28 @@ final class SlicingTests: XCTestCase {
         let waves = layer.paths.filter { $0.kind == .gyroid }
         let leftEdge = try XCTUnwrap(rows.flatMap(\.points).map(\.x).min())
         let rightEdge = try XCTUnwrap(waves.flatMap(\.points).map(\.x).max())
-        XCTAssertLessThan(leftEdge, 10)
-        XCTAssertLessThan(rightEdge, leftEdge)
+        // Bridge passes reach into the lower Gyroid, so the X ranges
+        // overlap even though no same-layer segments intersect.
+        XCTAssertLessThan(leftEdge, 8)
+        XCTAssertGreaterThan(rightEdge, leftEdge)
+        let below = try XCTUnwrap(model.layer(at: 44)).paths.filter { $0.kind == .gyroid }
+        func crosses(_ line: SlicePath, _ others: [SlicePath]) -> Bool {
+            func side(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
+                (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
+            }
+            for (a,b) in zip(line.points, line.points.dropFirst()) {
+                for other in others {
+                    for (u,v) in zip(other.points, other.points.dropFirst()) {
+                        if side(a,b,u)*side(a,b,v) < 0 && side(u,v,a)*side(u,v,b) < 0 { return true }
+                    }
+                }
+            }
+            return false
+        }
+        for row in rows {
+            XCTAssertFalse(crosses(row, waves))
+            if row.points.contains(where: { $0.x < 9.13 }) { XCTAssertTrue(crosses(row, below)) }
+        }
         // OrcaSlicer 2.5.4, A1 Standard, 15% Gyroid, Z = 9.2 mm.
         let row = try XCTUnwrap(rows.first)
         let a = try XCTUnwrap(row.points.first)
