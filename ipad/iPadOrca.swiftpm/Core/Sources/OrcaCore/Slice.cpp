@@ -37,7 +37,8 @@ bool between(double x, double lo, double hi) { return x >= lo && x <= hi; }
 
 void validate(OCSettings s) {
     if ((s.solid_shells || s.gyroid_percent) && (s.gyroid_percent > 40 || s.walls != 2 || s.height != .20 ||
-                             s.first_height != .20 || s.outer_width != .42 || s.inner_width != .45))
+                             s.first_height != .20 || s.first_width != .50 || s.min_height != .08 ||
+                             s.max_height != .28 || s.outer_width != .42 || s.inner_width != .45))
         throw "Fill preview requires A1 0.20mm Standard and up to 40 percent sparse density.";
     if (!between(s.min_height, .01, 1) || !between(s.max_height, s.min_height, 1) ||
         !between(s.first_height, s.min_height, s.max_height) || !between(s.height, s.min_height, s.max_height) ||

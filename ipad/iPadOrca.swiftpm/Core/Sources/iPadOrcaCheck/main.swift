@@ -13,8 +13,10 @@ struct ReportLayer: Encodable {
     let contours, outer, inner, gyroid, bottom, top, solid, bridge: [[CGPoint]]
     let travel: [[CGPoint]]
     let travelMM: Double
+    let motion: LayerMotion
     let estimatedMaterial: MaterialEstimate
-    init(index: Int, layer: Layer, plan: Toolpath, estimate: MaterialEstimate) {
+    init(index: Int, layer: Layer, plan: Toolpath, estimate: MaterialEstimate, motion: LayerMotion) {
+        self.motion = motion
         estimatedMaterial = estimate
         travel = plan.travels.map { [$0.start, $0.end] }
         travelMM = plan.travelMM
@@ -61,12 +63,13 @@ do {
     let job = try SlicedModel(mesh: mesh, printer: printer, preset: printer.defaultPreset, gyroidPercent: 15, solidShells: true)
     print("\(printer.name) · \(job.preset.name)")
     print("\(mesh.triangleCount) triangles · \(job.count) layers")
+    var motion = MotionSummary()
     let report = try (0..<job.count).map { i -> ReportLayer in
         guard let layer = job.layer(at: i), let plan = layer.toolpath,
               let estimate = job.materialEstimate(at: i, filamentDiameterMM: diameter) else {
             throw CheckError(message: "Incomplete material data on layer \(i + 1).")
         }
-        return ReportLayer(index: i, layer: layer, plan: plan, estimate: estimate)
+        return ReportLayer(index: i, layer: layer, plan: plan, estimate: estimate, motion: try motion.append(plan))
     }
     for i in Set([0, (job.count-1)/2, job.count-1]).sorted() {
         let l = report[i]
@@ -79,7 +82,9 @@ do {
         throw CheckError(message: "No layers to estimate.")
     }
     print("Estimated model material " + String(decoding: try json.encode(total), as: UTF8.self))
-    print(String(format: "In-layer travel %.3f mm", report.reduce(0.0) { $0 + $1.travelMM }))
+    print(String(format: "In-layer travel %.3f mm", motion.inLayerTravelMM))
+    print(String(format: "Straight layer changes %d · %.3f mm · Total travel %.3f mm · Material paths %.3f mm",
+                 motion.changeCount, motion.layerChangeMM, motion.travelMM, motion.materialMM))
     if args.count == 2 {
         try json.encode(report).write(to: URL(fileURLWithPath: args[1]), options: .atomic)
     }

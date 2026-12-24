@@ -67,20 +67,43 @@ public struct Mesh: Sendable {
                 return try Mesh(vertices)
             }
         }
-        guard let source = String(data: data, encoding: .utf8),
-              source.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("solid")
-        else { throw Failure.format }
-        var invalid = false
+        guard let source = String(data: data, encoding: .utf8) else { throw Failure.format }
+        // Keep facet boundaries. A missing vertex must never borrow one
+        // from the next triangle, even when the total is a multiple of 3.
+        enum State { case outside, solid, facet, loop, endFacet, invalid }
+        var state = State.outside
+        var count = 0
         source.enumerateLines { line, stop in
-            let fields = line.split(maxSplits: 4, whereSeparator: { $0.isWhitespace })
-            guard fields.first == "vertex" else { return }
-            guard fields.count == 4, let x = Double(fields[1]), let y = Double(fields[2]),
-                  let z = Double(fields[3]) else { invalid = true; stop = true; return }
-            vertices.append(Vertex(x,y,z))
-            if vertices.count > 1500000 { stop = true }
+            let fields = line.split(maxSplits: 5, whereSeparator: { $0.isWhitespace })
+            guard let token = fields.first else { return }
+            switch (state, token) {
+            case (.outside, "solid"):
+                state = .solid
+            case (.solid, "endsolid"):
+                state = .outside
+            case (.solid, "facet") where fields.count == 5 && fields[1] == "normal"
+                    && fields.dropFirst(2).allSatisfy({ Double($0)?.isFinite == true }):
+                state = .facet
+            case (.facet, "outer") where fields.count == 2 && fields[1] == "loop":
+                state = .loop
+                count = 0
+            case (.loop, "vertex") where count < 3 && fields.count == 4:
+                guard let x = Double(fields[1]), let y = Double(fields[2]), let z = Double(fields[3])
+                else { state = .invalid; stop = true; return }
+                vertices.append(Vertex(x,y,z))
+                count += 1
+                if vertices.count > 1500000 { stop = true }
+            case (.loop, "endloop") where count == 3 && fields.count == 1:
+                state = .endFacet
+            case (.endFacet, "endfacet") where fields.count == 1:
+                state = .solid
+            default:
+                state = .invalid
+                stop = true
+            }
         }
-        if invalid { throw Failure.format }
         if vertices.count > 1500000 { throw Failure.limit }
+        guard state == .outside else { throw Failure.format }
         return try Mesh(vertices)
     }
 

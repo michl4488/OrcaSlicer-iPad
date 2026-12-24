@@ -115,6 +115,9 @@ def mobile(report):
                 if role in ('inner', 'outer'):
                     path = path + path[:1]
                 lengths[key] = lengths.get(key, 0) + sum(map(math.dist, path, path[1:]))
+        planned = math.fsum(layer['motion']['materialByRoleMM'].values())
+        if not math.isclose(planned, math.fsum(lengths.values()), abs_tol=1e-8):
+            raise ValueError('Motion planner changed material length')
         layers[round(layer['printZ'], 4)] = lengths
     return layers
 
@@ -354,6 +357,7 @@ def run(directory, orca, check):
                 raise ValueError('Missing expected setting: ' + setting)
         report = out / 'preview.json'
         output = subprocess.check_output([check, '--filament-diameter-mm', str(diameter), model, report], text=True)
+        print(next(line for line in output.splitlines() if line.startswith('Straight layer changes ')))
         prefix = 'Estimated model material '
         summary = json.loads(next(line[len(prefix):] for line in output.splitlines() if line.startswith(prefix)))
         sample = {'inner': [], 'outer': [], 'gyroid': []}

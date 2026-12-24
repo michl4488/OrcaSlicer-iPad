@@ -598,6 +598,27 @@ final class SlicingTests: XCTestCase {
         XCTAssertThrowsError(try Mesh.read(url))
     }
 
+    func testASCIIRejectsIncompleteAndMisgroupedFacets() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        func read(_ text: String) throws -> Mesh {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return try Mesh.read(url)
+        }
+        let vertices = "vertex 0 0 0\nvertex 1 0 0\nvertex 0 1 1\n"
+        let start = "facet normal 0 0 1\nouter loop\n"
+        let end = "endloop\nendfacet\n"
+        let valid = "solid part\n" + start + vertices + end + "endsolid part\n"
+        XCTAssertEqual(try read(valid + valid).triangleCount, 2)
+        let mixed = start + "vertex 1 2 3\n" + vertices + end + start + "vertex 1 1 1\nvertex 1 0 1\n" + end
+        for text in ["solid\n" + vertices + "endsolid", "solid\n" + mixed + "endsolid",
+                     valid + vertices, valid.replacingOccurrences(of: "endsolid part", with: ""),
+                     valid.replacingOccurrences(of: "endloop", with: ""),
+                     valid.replacingOccurrences(of: "normal 0", with: "normal nan")] {
+            XCTAssertThrowsError(try read(text))
+        }
+    }
+
     func testTallHollowCylinderAcrossBatches() throws {
         // 327,680 plane crossings require at least two batches.
         let n = 512

@@ -11,8 +11,16 @@ The first device milestone (0.1.0) requires a signed launch on a physical iPad a
 ## Next checks
 
 1. Confirm a signed physical iPad launch, model import and preview on device.
-2. Model layer transitions separately from in-layer travel and material. Validate profile limits and expose material estimates in the English preview.
+2. Compare seam placement and layer-start selection with Orca before reducing the long cube transitions. Keep direction and layer material invariant.
 3. Refine the step support rim and partial roof, hollow dense paths and variable widths near the pyramid tip.
+
+## Package D · Motion and material preview
+
+- Added straight links from the final material exit to the next layer entry at actual print Z. Skipped empty layers and tested vertical moves, open paths, closed loops and Precise Z.
+- Separated material length by role, in-layer travel and layer changes in the checker. Verified unchanged material lengths across [four fixtures](validation/DESKTOP.md#local-motion-estimates). The cube has 99 changes covering 2061.599 mm. The pyramid has 97 covering 848.349 mm.
+- Enforced A1 fill width and nozzle height limits at the C boundary. The ASCII STL reader now rejects incomplete facets and misgrouped vertex triples.
+- Computed total material once during slicing. The English preview shows estimated layer and model volumes including hidden paths. All 29 wall-only presets match the sum of their layer wall volumes.
+- Local checks passed for 41 Release tests, 154 Gyroid points, 200 analytical sections, two host CTests, C++ sanitizers and the four-model desktop comparison. The project and Swift syntax checks passed. Verify the material row in Xcode and on iPad. No machine timing or collision checks.
 
 ## Package C · Bridge reach and dense paths
 

@@ -122,6 +122,20 @@ The checker validates the resolved A1 0.4 mm nozzle and 0.20 mm Standard setting
 | Step | 2384.56 | 991.38 | 1328.97 | 979.09 | 971.56 | −0.77% |
 | Hollow | 3046.23 | 1266.48 | 8205.27 | 1254.87 | 1241.15 | −1.09% |
 
-Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. Travel measures XY links inside layers only and contributes zero material.
+Nominal filament length divides path volume by the area of 1.75 mm filament. Only the comparison applies the Bambu PLA Basic flow ratio of 0.98. Desktop model filament sums positive relative extrusion on nonzero linear XY model moves. The file total exceeds that sum by about 30 mm in each export. This residual includes contributions outside the measurement and remains separate. It does not measure a specific machine operation. The travel column measures XY links inside layers only and contributes zero material.
 
 A regression check rejects a difference over 5% for any of these four fixtures. This is a local comparison threshold. It does not certify physical filament consumption or print quality.
+
+
+## Local motion estimates
+
+The checker verifies that the planned material distance matches the original geometry on every layer. It counts closed walls once and follows explicit infill polylines, including turns. Travel includes straight XY links within layers and straight 3D links between consecutive material-bearing layers. The pyramid ends with two contour-only layers. The last material exit stays on layer 98. No machine start, end, retraction, obstacle avoidance or Z hop is modeled.
+
+| Model | Material paths (mm) | Changes | Straight layer changes (mm) | All travel (mm) |
+| --- | ---: | ---: | ---: | ---: |
+| Cube | 35191.397 | 99 | 2061.599 | 3239.910 |
+| Pyramid | 16427.881 | 97 | 848.349 | 1874.098 |
+| Step | 29676.520 | 99 | 1943.429 | 3272.394 |
+| Hollow | 38122.797 | 99 | 1180.477 | 9385.748 |
+
+These numbers describe the preview route only. Material path distance is the length traced by the nozzle and differs from filament length.

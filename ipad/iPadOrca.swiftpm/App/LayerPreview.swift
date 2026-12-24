@@ -95,6 +95,14 @@ struct LayerPreview: View {
                             layer.sliceZ, layer.printZ, layer.area)).monospacedDigit()
                 Text(String(format: "Estimated walls · %.2f mm · %.3f mm³",
                             layer.wallLengthMM, layer.wallVolumeMM3)).monospacedDigit().font(.subheadline)
+                if let estimate = result.materialEstimate(at: index), let total = result.estimatedModelMaterial {
+                    Text(String(format: "Estimated material · Layer %.2f mm³ · Model %.2f mm³",
+                                estimate.modelVolumeMM3, total.modelVolumeMM3))
+                        .monospacedDigit().font(.footnote)
+                        .accessibilityHint("Includes all generated paths, even hidden ones. Excludes travel and machine operations.")
+                } else {
+                    Text("Material estimate unavailable").font(.footnote)
+                }
                 if let plan {
                     Text(String(format: "Travel · %.2f mm · All paths on this layer", plan.travelMM))
                         .monospacedDigit().font(.footnote)

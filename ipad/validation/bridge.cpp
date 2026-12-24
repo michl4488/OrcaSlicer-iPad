@@ -5,6 +5,7 @@
 #include "OrcaCore.h"
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 
 static int polls;
@@ -27,6 +28,18 @@ int main() {
     assert(!oc_slice(nullptr,18,settings,nullptr,&why) && why);
     assert(!oc_slice(v,17,settings,nullptr,&why) && why);
     assert(!oc_slice(v,18,settings,nullptr,nullptr));
+    // The A1 fill paths assume a 0.50 mm first width and the 0.4 nozzle
+    // layer limits, including the Precise Z adjustment.
+    for (auto field : {&OCSettings::first_width, &OCSettings::min_height, &OCSettings::max_height}) {
+        auto mismatch = settings;
+        mismatch.*field += .01;
+        assert(!oc_slice(v,18,mismatch,nullptr,&why) && why);
+        mismatch.solid_shells = false;
+        mismatch.gyroid_percent = 0;
+        auto *walls = oc_slice(v,18,mismatch,nullptr,&why);
+        assert(walls && !why);
+        oc_destroy(walls);
+    }
     auto *r = oc_slice(v,18,settings,nullptr,&why);
     assert(r && !why && oc_count(r)==100);
     assert(oc_volume_mm3(nullptr,0,1) < 0 && oc_volume_mm3(r,100,1) < 0);

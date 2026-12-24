@@ -38,9 +38,9 @@ G-code exists yet. The SwiftUI device build still needs verification.
 
 ## Preview limits
 
-Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
+Use a closed, consistently oriented binary or simple ASCII STL in millimeters. The ASCII reader expects complete solid blocks, finite facet normals and three vertices in each outer loop. The current limits are 32 MiB, 500,000 triangles and 256 mm per axis. The mesh must have two oppositely oriented faces per edge. There is no automatic mesh repair or collision check. The preview limits potential intersections to 100,000 per plane and 12 million overall, with up to 3 million output points.
 
-The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Wall length and material volume are estimates for the wall loops only. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Supports, extrusion, 3MF, AMS and network printing remain outside this build.
+The 29 A1 processes for four nozzle sizes supply layer heights, widths and wall counts. Sections use the midpoint of each layer relative to the model base. Print height is the upper boundary. Under **Quality → Precision**, enable **Precise Z height** to let Orca adjust the final layers where possible. It defaults to off. Estimated walls covers only the wall loops. Estimated material shows the volume of all generated paths for the selected layer and the whole model, including hidden features. The flow calculation uses each actual layer thickness. Very narrow sections may contain no wall. Supports, extrusion, 3MF, AMS and network printing remain outside this build.
 
 **Quality → Precision → Precise wall** defaults to on. Under **Quality → Walls and surfaces → Walls printing order**, only **Inner/Outer** uses this adjustment. The setting affects the distance from the outer wall to the first inner wall in the preview. For two-wall presets, this menu also controls the wall order in the travel preview.
 
@@ -64,7 +64,7 @@ The A1 preview intersects neighboring fill areas using the wall thickness and ov
 
 For **0.20mm Standard @BBL A1** with the 0.4 mm nozzle, **Strength → Infill** offers the standard Gyroid pattern at 0–40% in five-point steps. The app and pyramid report use 15% initially. This preview overrides the desktop preset's Grid pattern without changing the preset files. Other processes remain wall-only. Set the density to zero to disable the preview. SliceKit callers opt in with `gyroidPercent`.
 
-The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It aligns waves to a common grid centered on the model, with the A1 preset’s 15% infill-wall overlap. It reserves three lower layers and five upper layers by intersecting nearby sections, excludes sparse regions of 15 mm² or less and leaves holes empty. The pyramid shows Gyroid on layers 4–68. The viewer reports wall-only volume.
+The preview uses the original analytic wave functions from [FillGyroid.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillGyroid.cpp). It aligns waves to a common grid centered on the model, with the A1 preset’s 15% infill-wall overlap. It reserves three lower layers and five upper layers by intersecting nearby sections, excludes sparse regions of 15 mm² or less and leaves holes empty. The pyramid shows Gyroid on layers 4–68. The offline HTML viewer reports wall-only volume.
 
 Adjacent wave ends can join along the same contour. The mobile implementation follows corners and checks clearance from trimmed wave segments, with a 20 mm join limit and end anchors up to four line spacings. Large layers keep separate waves when the estimated search work exceeds the preview budget. This is a subset of [Orca’s boundary algorithm](https://github.com/OrcaSlicer/OrcaSlicer/blob/70c9b1616166ebc3c307f94859e8b5a7bdce2d16/src/libslic3r/Fill/FillBase.cpp#L1744-L2099). The 154-point comparison tests individual wave periods. Separate regressions check cube wall clearance and five crossings, as well as the pyramid shell and sparse transition. See the [desktop comparison](validation/DESKTOP.md) for measurements and remaining differences.
 
@@ -114,7 +114,11 @@ by default. This initial prototype and documentation were AI-assisted.
 
 ## Estimate model material
 
-The local checker prints a model estimate with volume in mm³ by path role and lists in-layer travel separately. The optional JSON file contains each layer’s `estimatedMaterial`. Supply a known filament diameter to include nominal filament length in mm. For example, run the following from the ipad directory for the 1.75 mm Bambu PLA Basic reference.
+The iPad preview shows nominal material in mm³. Changing layer visibility does not change the estimate. The model total is calculated once from the per-role engine volumes during slicing.
+
+The local checker prints a model estimate with volume in mm³ by path role and lists in-layer travel separately. The optional JSON file contains each layer’s `estimatedMaterial` and `motion`. The latter includes generated path lengths by role in mm and an optional incoming straight link from the preceding layer with material. Each link uses the actual print heights and counts once toward total travel. The checker omits homing, retractions, obstacle avoidance and Z hops. These distances cannot predict print time.
+
+Supply a known filament diameter to include nominal filament length in mm. For example, run the following from the ipad directory for the 1.75 mm Bambu PLA Basic reference.
 
     swift run --package-path iPadOrca.swiftpm/Core -c release -j 2 iPadOrcaCheck --filament-diameter-mm 1.75 Cube.stl cube.json
 

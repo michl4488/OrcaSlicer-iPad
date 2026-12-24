@@ -63,6 +63,8 @@ public final class SlicedModel: @unchecked Sendable {
     public let gyroidPercent: Int
     public let solidShells: Bool
     public let wallSequence: WallSequence
+    /// Generated paths only, calculated once on the slicing worker.
+    public let estimatedModelMaterial: MaterialEstimate?
 
     public init(mesh: Mesh, printer: Printer, preset: ProcessPreset, preciseZHeight: Bool = false,
                 preciseWall: Bool = true, wallSequence: WallSequence = .innerOuter,
@@ -73,7 +75,7 @@ public final class SlicedModel: @unchecked Sendable {
         self.gyroidPercent = gyroidPercent
         self.solidShells = solidShells
         self.wallSequence = wallSequence
-        guard printer.presets.contains(preset) else {
+        guard printer.presets.contains(preset), (1...10).contains(preset.walls) else {
             throw SliceError(message: "Choose a process compatible with this nozzle.")
         }
         try Task.checkCancellation()
@@ -103,6 +105,7 @@ public final class SlicedModel: @unchecked Sendable {
         count = Int(oc_count(result))
         size = mesh.size
         self.preset = preset
+        estimatedModelMaterial = Self.estimate(result, layers: 0..<count, diameter: nil)
     }
 
     deinit { oc_destroy(handle) }
@@ -135,13 +138,21 @@ extension SlicedModel {
     public func materialEstimate(at index: Int, filamentDiameterMM: Double? = nil) -> MaterialEstimate? {
         guard (0..<count).contains(index) else { return nil }
         return withExtendedLifetime(self) {
-            var volumes: [String: Double] = [:]
-            for kind in PathKind.allCases where kind != .contour {
-                let value = oc_volume_mm3(handle, Int32(index), kind.rawValue)
-                guard value.isFinite, value >= 0 else { return nil }
-                volumes[String(describing: kind)] = value
-            }
-            return MaterialEstimate(volumes: volumes, diameter: filamentDiameterMM)
+            Self.estimate(handle, layers: index..<(index + 1), diameter: filamentDiameterMM)
         }
+    }
+
+    private static func estimate(_ result: OpaquePointer, layers: Range<Int>, diameter: Double?) -> MaterialEstimate? {
+        var volumes: [String: Double] = [:]
+        for kind in PathKind.allCases where kind != .contour {
+            var total = 0.0
+            for index in layers {
+                let value = oc_volume_mm3(result, Int32(index), kind.rawValue)
+                guard value.isFinite, value >= 0 else { return nil }
+                total += value
+            }
+            volumes[String(describing: kind)] = total
+        }
+        return MaterialEstimate(volumes: volumes, diameter: diameter)
     }
 }

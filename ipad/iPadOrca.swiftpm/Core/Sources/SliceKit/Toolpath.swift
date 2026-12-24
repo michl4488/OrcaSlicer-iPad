@@ -18,11 +18,13 @@ private extension SlicePath {
 }
 
 public struct Toolpath: Sendable {
+    public let printZ: Double
     public let paths: [SlicePath]
     public let travels: [Travel]
     public var travelMM: Double { travels.reduce(0) { $0 + $1.lengthMM } }
 
     init(layer: Layer, outerFirst: Bool) {
+        printZ = layer.printZ
         let groups = Dictionary(grouping: layer.paths.filter {
             $0.kind != .contour && $0.points.count >= 2
         }, by: \.kind)
@@ -121,5 +123,73 @@ public struct Toolpath: Sendable {
             return length
         }
         return cost(result) <= cost(waves) ? result : waves
+    }
+}
+
+/// A straight link between two material-bearing layers. The XY projection
+/// and vertical change describe the same move, not two additional travels.
+public struct LayerChange: Sendable, Encodable {
+    public let start, end: CGPoint
+    public let fromZ, toZ: Double
+    public let lengthMM: Double
+
+    init(start: CGPoint, end: CGPoint, fromZ: Double, toZ: Double) {
+        self.start = start
+        self.end = end
+        self.fromZ = fromZ
+        self.toZ = toZ
+        lengthMM = hypot(Travel(start: start, end: end).lengthMM, toZ - fromZ)
+    }
+}
+
+public struct LayerMotion: Sendable, Encodable {
+    public let materialByRoleMM: [String: Double]
+    public let incoming: LayerChange?
+}
+
+/// Consume ordered layers once, keeping just the previous material exit.
+/// Distances describe idealized geometry, without retractions or Z hops.
+public struct MotionSummary: Sendable {
+    public private(set) var materialMM = 0.0
+    public private(set) var inLayerTravelMM = 0.0
+    public private(set) var layerChangeMM = 0.0
+    public private(set) var changeCount = 0
+    public var travelMM: Double { inLayerTravelMM + layerChangeMM }
+    private var previous: (exit: CGPoint, z: Double)?
+    private var lastZ = 0.0
+
+    public init() {}
+
+    public mutating func append(_ plan: Toolpath) throws -> LayerMotion {
+        let z = plan.printZ
+        guard z.isFinite, z > lastZ else {
+            throw SliceError(message: "Motion requires ascending positive print heights.")
+        }
+        lastZ = z
+        guard let first = plan.paths.first, let last = plan.paths.last else {
+            return LayerMotion(materialByRoleMM: [:], incoming: nil)
+        }
+        let change = previous.map { LayerChange(start: $0.exit, end: first.entry, fromZ: $0.z, toZ: z) }
+        if let change {
+            changeCount += 1
+            layerChangeMM += change.lengthMM
+        }
+        previous = (last.exit, z)
+        inLayerTravelMM += plan.travelMM
+        var lengths: [PathKind: Double] = [:]
+        for path in plan.paths {
+            var length = 0.0
+            for (a,b) in zip(path.points, path.points.dropFirst()) {
+                length += Travel(start: a, end: b).lengthMM
+            }
+            // Explicit rings already include the return to their first point.
+            if path.kind.isClosed, let tail = path.points.last {
+                length += Travel(start: tail, end: path.entry).lengthMM
+            }
+            lengths[path.kind, default: 0] += length
+            materialMM += length
+        }
+        return LayerMotion(materialByRoleMM: Dictionary(uniqueKeysWithValues:
+            lengths.map { (String(describing: $0.key), $0.value) }), incoming: change)
     }
 }

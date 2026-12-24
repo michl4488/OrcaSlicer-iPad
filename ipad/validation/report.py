@@ -4,6 +4,8 @@ from pathlib import Path
 def verify(filename, cube):
     layers = json.loads(Path(filename).read_text())
     assert len(layers)==100
+    previous = None
+    changes = 0
     for i,l in enumerate(layers):
         assert l['index']==i+1 and abs(l['sliceZ'] - (.1+i*.2)) < .000002
         side = 20 if cube else 20 - l['sliceZ']
@@ -48,6 +50,29 @@ def verify(filename, cube):
         assert all(tuple(p) in endpoints and tuple(q) in endpoints and p != q for p,q in l['travel'])
         assert abs(sum(math.dist(p,q) for p,q in l['travel']) - l['travelMM']) < 1e-6
         assert bool(l['travel']) == bool(l['inner'] or l['top'])
+        # Reconstruct role lengths from unplanned geometry, including
+        # implicit wall closures and every explicit solid turn exactly once.
+        mapping = dict(outer='outerWall', inner='innerWall', gyroid='gyroid', bottom='bottomShell',
+                       top='topShell', solid='solidInfill', bridge='internalBridge')
+        motion = l['motion']
+        distances = motion['materialByRoleMM']
+        assert set(distances) == {name for key,name in mapping.items() if l[key]}
+        for key, name in mapping.items():
+            segments = (line + line[:1] if key in ('inner','outer') else line for line in l[key])
+            expected = math.fsum(math.dist(p,q) for line in segments for p,q in zip(line,line[1:]))
+            assert math.isclose(expected, distances.get(name, 0), abs_tol=1e-8)
+        link = motion.get('incoming')
+        if endpoints and previous:
+            z, exits = previous
+            assert link and link['fromZ'] == z and link['toZ'] == l['printZ']
+            assert tuple(link['start']) in exits and link['end'] == (l['inner'] or l['outer'])[0][0]
+            distance = math.dist([*link['start'],z], [*link['end'],l['printZ']])
+            assert math.isclose(distance, link['lengthMM'])
+            changes += 1
+        else:
+            assert link is None
+        if endpoints:
+            previous = l['printZ'], endpoints
         # Desktop layer membership for the standard cube and pyramid.
         mixed = not cube and 3 <= i < 68
         tip = not cube and i in (86,87)
@@ -142,6 +167,7 @@ def verify(filename, cube):
             raw += math.dist(anchor, wave[0])
             anchor = wave[-1]
     assert 0 < planned < raw
+    assert changes == (99 if cube else 97)
     print(f"{'Cube' if cube else 'Pyramid'} Gyroid travel, raw {raw:.2f} mm, planned {planned:.2f} mm")
     return layers
 
