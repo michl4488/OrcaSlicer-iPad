@@ -8,3 +8,22 @@ resources/*
 !resources/web/
 !resources/dailytip
 !resources/shaders
+
+
+# Exclude desktop GUI, heavy dependencies, docs & translations to save context tokens
+src/slic3r/GUI/
+deps_src/
+localization/
+packaging/
+SoftFever_doc/
+resources/profiles/
+resources/images/
+sandboxes/
+tests/
+build_*.sh
+build_win.bat
+*.png
+*.jpg
+*.svg
+*.po
+*.pot
