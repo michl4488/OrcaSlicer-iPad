@@ -1,5 +1,7 @@
 # iPad Orca · Experimental community port
 
+iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](AUTHORS.md)
+
 This is an independent AGPL v3 port. The desktop application remains unchanged.
 [German setup](README.de.md) · [Upstream baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
 

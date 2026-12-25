@@ -1,5 +1,7 @@
 > **iPad Orca · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Build and contribute](ipad/README.md). Geometry preview only. No printable G-code yet.
 
+> iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](ipad/AUTHORS.md)
+
 <div align="center">
 
 <picture>

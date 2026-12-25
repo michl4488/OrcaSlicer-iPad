@@ -1,3 +1,4 @@
+// iPad Orca port © 2027 michael neumeier and contributors. Licensed under AGPL v3.
 import SwiftUI
 import UniformTypeIdentifiers
 import SliceKit
@@ -18,6 +19,7 @@ private struct Workspace: View {
     @State private var printerIndex = 1
     @State private var preset = a1Printers[1].defaultPreset
     @State private var result: SlicedModel?
+    @State private var showingAbout = false
     @State private var importing = false
     @State private var operation: Task<Void, Never>?
     @State private var status = ""
@@ -51,6 +53,11 @@ private struct Workspace: View {
             do { load(try selection.get()) }
             catch { errorText = error.localizedDescription }
         }
+        .alert("About iPad Orca", isPresented: $showingAbout) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Project Founder & Maintainer\nmichael neumeier\n\niPad Orca port\n© 2027 michael neumeier and contributors\nGNU AGPL v3\n\nBased on OrcaSlicer, Bambu Studio, PrusaSlicer and Slic3r.")
+        }
         .alert("iPad Orca", isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
             Button("OK") { errorText = "" }
         } message: { Text(errorText) }
@@ -76,6 +83,11 @@ private struct Workspace: View {
             } label: { Label("Import", systemImage: "plus") }
             Button("Slice plate", action: slice).buttonStyle(.borderedProminent).disabled(mesh == nil)
             Button("Print plate") {}.buttonStyle(.bordered).disabled(true)
+            Menu {
+                Button("About iPad Orca") { showingAbout = true }
+            } label: {
+                Label("Help", systemImage: "questionmark.circle").labelStyle(.iconOnly)
+            }
         }.controlSize(.large)
     }
 
@@ -226,7 +238,7 @@ private struct Workspace: View {
             ContentUnavailableView {
                 Label("Prepare", systemImage: "cube")
             } description: {
-                Text("Import a closed STL in millimeters or try the built-in 20 mm pyramid.")
+                Text("Import a closed STL in millimeters or try the built-in 20 mm pyramid.\n\nProject initiated by michael neumeier")
             } actions: {
                 Button("Import STL") { importing = true }.buttonStyle(.borderedProminent)
                 Button("Load test pyramid") { load(nil) }.buttonStyle(.bordered)
