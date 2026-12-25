@@ -1,5 +1,7 @@
 > **iPad Orca · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Build and contribute](ipad/README.md). Geometry preview only. No printable G-code yet.
 
+> Planned integration · [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181), based on [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). [Integration plan](ipad/ROADMAP.md#orcapad-integration)
+
 > iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](ipad/AUTHORS.md)
 
 ## iPad Orca UI preview

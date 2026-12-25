@@ -10,9 +10,11 @@ The [0.1.0 roadmap](ROADMAP.md) requires a successful A1 print from G-code gener
 
 ## Next checks
 
-1. Include deps_src/fast_float and the pinned profile history in CI. Confirm native profile checks and Apple SDK compilation separately.
-2. Build toward original Model, DynamicPrintConfig and Print processing. Keep the existing geometry comparison as a regression fixture.
-3. Confirm a signed physical iPad launch and STL import. Partial roofs, narrow tips and local compensation remain comparison cases.
+**2026-12-25 · Planning only.** [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) is the [selected integration baseline](ROADMAP.md#orcapad-integration). All test results below describe the existing preview.
+
+1. Verify the pinned submodules, licensing, dependencies and build scripts. Check the reported OrcaSlicer 2.5.3 engine and ABI v45 against source.
+2. Reproduce the host tests and macOS arm64 iPad build separately. Verify real oneTBB linkage and investigate reported thread races. Measure speed and memory against desktop with identical inputs before optimizing.
+3. Check preset migration across manufacturers and Slice button visibility. Verify signed device launch, STL import and actual sliced layers. Keep the four-model comparison as a regression test.
 
 ## Package I · Native A1 input validation
 
