@@ -2,6 +2,12 @@
 
 > iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](ipad/AUTHORS.md)
 
+## iPad Orca UI preview
+
+![iPad Orca interface concept showing a turtle model with color-coded toolpaths and a layer slider](ipad/docs/ui-preview.png)
+
+*Design concept. Print controls and estimates illustrate planned features.*
+
 <div align="center">
 
 <picture>
