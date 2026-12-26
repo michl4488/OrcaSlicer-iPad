@@ -13,7 +13,7 @@ Each version number corresponds to the milestone below. Record verification in t
 | Version | Milestone |
 | --- | --- |
 | 0.0.3 | Import an STL and preview geometric cross-sections in the prototype. |
-| 0.0.4 | Integrate the pinned bally199/OrcaPad baseline into the iPad Orca build. |
+| 0.0.4 | Integrate the OrcaSlicer engine into iPad Orca through the Swift/C++ bridge. |
 | 0.0.5 | Build and link the original OrcaSlicer C++ engine for iPadOS arm64. |
 | 0.0.6 | Install and launch the signed native app on an iPad and inspect a model in the Metal 3D viewer. |
 | 0.0.7 | Slice locally with the original engine and browse the resulting toolpaths layer by layer. |
