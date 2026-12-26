@@ -22,7 +22,7 @@ The first device checkpoint is a signed app that imports an STL, displays it in 
 
 Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, then A14 with 4 GB and A16 with 6 GB. These are test targets. Check narrow windows, landscape, portrait, Pencil, mouse, trackpad and keyboard. Measure memory pressure and thermal state before tuning preview caches and scheduler limits. Preserve geometry and print settings.
 
-Start release measurements after the first engine build. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
+The [Release harness](orcapad/README.md#release-comparison) prepares all five models and the A1 settings. Run the cube first after the engine build, then collect separate host, Mac and physical iPad measurements. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
 
 ## Reference setup for 0.1.0
 

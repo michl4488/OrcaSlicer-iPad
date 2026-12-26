@@ -45,7 +45,7 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     git apply --no-index --whitespace=error "$here/offline.patch"
     rm -rf Sources/OrcaPad/Resources/Plugins
     bash -n Distribution/build-sideload.sh
-    python3 "$here/check.py" "$stage" "$pad"
+    python3 -B "$here/check.py" "$stage" "$pad"
 )
 if [ "$mode" = check ]; then exit 0; fi
 [ "$(uname -s)" = Darwin ] || fail "device requires macOS and Xcode"

@@ -9,11 +9,17 @@
 - Local Linux checks passed on selected pinned files. Applied the patch to eleven files and compared the results byte for byte, parsed the plist and project YAML, checked shell syntax and compiled a C11 ABI assertion. Matched three A1 presets and two other machines (Prusa and Creality) to their catalogs and parent names. These checks do not resolve inheritance or run Swift.
 - A temporary nested Git fixture with local test IDs exercised staging and rejected a wrong gitlink and dirty dependency. The source check also rejected a missing AGPL file. Direct GitHub cloning was unavailable in this environment. No full checkout, host contracts, XCFramework, app link, unsigned IPA, signing, installation, device run or reference print was verified. Prior CI results concern the prototype.
 
+## 2026-12-26 · Offline Release comparison tooling
+
+- Added [reproducible inputs and measurement commands](orcapad/README.md#release-comparison). The A1 fixture now checks the parent chains and five machine templates. The process inherits grid and an enabled prime tower, so the benchmark explicitly selects 15% Gyroid and disables supports and the tower.
+- Linux checks on selected pinned sources passed. Four offline tests covered fixture sizes, edge pairing, signed volumes, the 500,000-triangle STL hash, invalid exports and measurement drift. Two input preparations, including a nested Git fixture with local test IDs, produced byte-identical models and CLI settings.
+- Compiled the C++17 measurement client to an object with GCC, -O2 and -DNDEBUG against the original bridge header and pinned oneTBB headers with the upstream resumable-task guard. No engine was linked or run. The parser tests use synthetic text only. No timing, CPU, memory, G-code quality or device results are claimed.
+
 ## Next checks
 
 1. Reproduce Linux contracts and the unsigned macOS device build. This Linux environment lacks clang++, host development headers, Xcode and Apple SDKs. Validate signing and launch independently on an M1 iPad Pro. Check offline Files import, Metal manipulation, profile selection and migration, repeated Slice and layer scrubbing.
 2. On the first reproduced engine build, verify the linked scheduler and observe concurrent work. The bridge compiles 32 oneTBB 2022.3.0 units with resumable tasks disabled and retains an allocator shim. The desktop TBB recipe references 2021.5.0. Verify the actual macOS ARM64 dependency and iPad build viability before changing anything. Reproduce upstream TSan findings involving libnest2d vertex caches, face neighbors, ConflictChecker and Orient separately from timing.
-3. Compare Release runs on identical cube, pyramid, step, hollow and approximately 500k-triangle STL inputs. Record hashes, resolved presets, settings, timing boundaries, versions, device, repetitions, wall and phase times, CPU concurrency, peak memory, layers, material and geometry. Separate sequential, parallel and original desktop results by host, Mac and iPad. No performance numbers yet.
+3. Run the new host and desktop harness on identical cube, pyramid, step, hollow and approximately 500k-triangle STL inputs. Record hashes, resolved presets, settings, timing boundaries, versions, device, repetitions, wall and phase times, CPU concurrency, peak memory, layers, material and geometry. Separate sequential, parallel and original desktop results by host, Mac and iPad. No performance numbers yet.
 4. Check local G-code against the [reference setup](ROADMAP.md#reference-setup-for-010), including nozzle, plate, 15% Gyroid and disabled supports. Audit export, profile interchange, support, multicolor, variable layers, editing, cutting and painting in stages. Review network code offline only.
 
 ## Earlier prototype results

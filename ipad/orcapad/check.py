@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import plistlib
 import sys
+from inputs import a1_inputs
 
 
 def require(ok, message):
@@ -20,22 +21,17 @@ def check_text(path, required=(), forbidden=()):
 
 
 def check_profiles(system):
-    a1 = "Bambu Lab A1 0.4 nozzle"
-    for vendor, kind, name in (
-        ("BBL", "machine", a1),
-        ("BBL", "filament", "Bambu PLA Basic @BBL A1"),
-        ("BBL", "process", "0.20mm Standard @BBL A1"),
-        ("Prusa", "machine", "Prusa MK4 0.4 nozzle"),
-        ("Creality", "machine", "Creality Ender-3 V3 0.4 nozzle"),
+    a1_inputs(system)
+    for vendor, name in (
+        ("Prusa", "Prusa MK4 0.4 nozzle"),
+        ("Creality", "Creality Ender-3 V3 0.4 nozzle"),
     ):
-        index = json.loads((system / (vendor + ".json")).read_bytes())[kind + "_list"]
+        index = json.loads((system / (vendor + ".json")).read_bytes())["machine_list"]
         by_name = {item["name"]: item["sub_path"] for item in index}
         path = system / vendor / by_name[name]
         profile = json.loads(path.read_bytes())
-        require(profile["name"] == name and profile["type"] == kind, path)
+        require(profile["name"] == name and profile["type"] == "machine", path)
         require(profile["inherits"] in by_name, f"unlisted parent of {name}")
-        if kind != "machine":
-            require(a1 in profile["compatible_printers"], f"incompatible {name}")
 
 
 def check(stage, pad):

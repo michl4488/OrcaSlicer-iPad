@@ -18,7 +18,7 @@ git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcas
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3 for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the patch, and checks configuration, source paths, credits resources and sample profiles. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the patch, and checks configuration, source paths, credits resources and sample profiles. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -42,6 +42,32 @@ bash ipad/orcapad/build.sh device
 This reuses Bridge/build-xcframework.sh for the device slice and Distribution/build-sideload.sh for the Release archive. The wrapper checks the arm64 archive and oneTBB dispatcher member before linking. The package checks inspect the executable, iPad family, name, version, minimum OS, source reference and resources. No CI runner, secrets, signing or workflow dispatch are required.
 
 The script prints the Xcode project path. The unsigned IPA goes under `ipad/.build/orcapad/client.*/output/`. The project and intermediate files stay in the same staging directory. The submodule sources remain intact. The optional `BUNDLE_ID` environment variable overrides the unsigned archive identifier.
+
+## Release comparison
+
+Use Python 3.10+ and a clean checkout. The four original fixtures come from ipad/validation/desktop_compare.py. The fifth is a 60 mm tall fluted solid with 500,000 triangles. The fixture reader expands only the pinned BBL test inputs for the desktop CLI, including all five machine G-code templates. In the app and host client, OrcaPad's native preset engine resolves its own catalog. Both paths request one filament, Textured PEI, 15% Gyroid, no support and no prime tower. No printer or AMS is involved.
+
+```sh
+python3 -B ipad/orcapad/test_benchmark.py
+python3 -B ipad/orcapad/benchmark.py --prepare-only --output ipad/.build/fixtures
+```
+
+Use a new output directory per invocation. Prepare-only produces STL files, CLI settings and a SHA-256 manifest. Share the same files for physical device tests. A desktop run requires a trusted local Release CLI built from the approved original OrcaSlicer source. Record its build flags and revision separately. The runner records the binary hash and checks the exported version. It cannot infer build flags from that version.
+
+```sh
+# Linux x86-64, after the host contracts above have passed
+python3 -B ipad/orcapad/benchmark.py --device "Linux host hardware" --repeat 3 --output ipad/.build/host
+# Original desktop CLI, separately on the reference Mac
+python3 -B ipad/orcapad/benchmark.py --desktop "$ORCA_CLI" --device "MacBook Air M1 8 GB" --repeat 3 --output ipad/.build/mac
+# After collecting both reports locally
+python3 -B ipad/orcapad/benchmark.py --compare ipad/.build/host/results.jsonl ipad/.build/mac/results.jsonl
+```
+
+For a first smoke run add `--model Cube --repeat 1`. The host driver reuses the upstream Release archive and linker libraries. It alternates a oneTBB limit of one with the unmodified scheduler default in separate processes. The serial limit applies to TBB only. Actual process CPU time divided by wall time measures average occupied CPU cores, independent of the configured ceiling. It does not distinguish P and E cores.
+
+Compare process launch through exit, including import and G-code export. Host-only phases isolate setup, import and the slice/export call. Desktop includes CLI startup and arrangement. The host then loads the exported file through ABI 45 and checks preview segment coverage in a separate, untimed process. Keep logs, JSONL, generated files and input manifests together. A failed parse, critical bridge warning or missing archive stops that run. Compare only complete matching runs. The comparison flags differences in inputs, exported configuration, layer heights, filament and ordered motion and command streams. Differences require inspection and do not by themselves establish a geometry defect. Matching streams do not certify print quality.
+
+This runner produces Linux host and original desktop measurements only. Device instrumentation, thermal and memory-pressure checks, sanitizer triage and physical validation remain separate. Keep all generated G-code offline.
 
 ## Signing and device checks
 
