@@ -8,7 +8,8 @@ import struct
 import tempfile
 import unittest
 
-from benchmark import compare, inspect_gcode
+from benchmark import compare, inspect_gcode, read_phases
+from check import compare_profiles
 from inputs import BED, PRESETS, PROCESS, complex_stl, digest, fixtures
 
 
@@ -75,6 +76,36 @@ class OfflineTests(unittest.TestCase):
                 path.write_text(self.sample().replace(old, new))
                 with self.assertRaises(ValueError):
                     inspect_gcode(path)
+
+    def test_profile_copy(self):
+        original = self.root / "original"
+        system = self.root / "system"
+        for root in (original, system):
+            (root / "vendor").mkdir(parents=True)
+            (root / "vendor/process.json").write_bytes(b"{}")
+        (original / "unused.png").write_bytes(b"")
+        with redirect_stdout(StringIO()):
+            compare_profiles(system, original)
+        copy = system / "vendor/process.json"
+        copy.write_bytes(b"[]")
+        with self.assertRaisesRegex(SystemExit, "modified profile"):
+            compare_profiles(system, original)
+        copy.rename(system / "wrong.json")
+        with self.assertRaisesRegex(SystemExit, "missing or unexpected"):
+            compare_profiles(system, original)
+
+    def test_phase_boundaries(self):
+        path = self.root / "phases.json"
+        phases = dict(abi=45, tbb_limit=1, apply_validate_s=.1, print_process_s=.6,
+                      export_finalize_s=.3, slice_export_s=1., print_process_cpu_s=.45)
+        path.write_text(json.dumps(phases))
+        self.assertAlmostEqual(read_phases(path, "serial")["print_process_mean_cpu_cores"], .75)
+        for key, value in (("tbb_limit", 2), ("print_process_s", 0), ("export_finalize_s", -.1),
+                           ("apply_validate_s", .2), ("slice_export_s", float("nan"))):
+            with self.subTest(key=key):
+                path.write_text(json.dumps({**phases, key: value}))
+                with self.assertRaises(ValueError):
+                    read_phases(path, "serial")
 
     def test_command_drift(self):
         path = self.root / "parser.txt"

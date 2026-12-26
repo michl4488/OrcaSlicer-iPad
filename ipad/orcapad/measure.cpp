@@ -6,11 +6,13 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 using Clock = std::chrono::steady_clock;
 using Control = tbb::global_control;
@@ -66,6 +68,28 @@ static void preview(const char *file)
     out.close();
 }
 
+// ABI 45 emits these two synchronous markers immediately around Print::process().
+// Ignore status updates forwarded from workers, even at the same percentages.
+struct SlicePhases {
+    const std::thread::id caller = std::this_thread::get_id();
+    Clock::time_point processing{}, exporting{};
+    std::clock_t cpu_start{}, cpu_end{};
+
+    static void progress(int32_t percent, const char *message, void *context) noexcept
+    {
+        auto &phases = *static_cast<SlicePhases *>(context);
+        if (!message || std::this_thread::get_id() != phases.caller)
+            return;
+        if (percent == 3 && std::strcmp(message, "slicing") == 0) {
+            phases.cpu_start = std::clock();
+            phases.processing = Clock::now();
+        } else if (percent == 98 && std::strcmp(message, "exporting gcode") == 0) {
+            phases.exporting = Clock::now();
+            phases.cpu_end = std::clock();
+        }
+    }
+};
+
 static void measure(char **argv)
 {
     const std::string mode(argv[1]);
@@ -102,11 +126,12 @@ static void measure(char **argv)
         throw std::runtime_error("Expected one object");
 
     orca_slice_report report{};
+    SlicePhases phases;
     const auto cap = Control::active_value(Control::max_allowed_parallelism);
     const auto cpu = std::clock();
     const auto imported = Clock::now();
     auto result = orca_plater_slice_to_gcode_with_presets(
-        raw, bundle, "plate_1.gcode", nullptr, nullptr, nullptr, &report);
+        raw, bundle, "plate_1.gcode", SlicePhases::progress, &phases, nullptr, &report);
     const auto sliced = Clock::now();
     const auto cpu_end = std::clock();
     check(result);
@@ -119,12 +144,19 @@ static void measure(char **argv)
         if (warning.level == ORCA_SLICE_WARNING_CRITICAL)
             throw std::runtime_error("Critical slice warning");
     }
+    if (phases.processing < imported || phases.exporting <= phases.processing || phases.exporting > sliced)
+        throw std::runtime_error("Missing or unordered Print::process markers");
     auto out = output("phases.json");
     out << "{\"abi\":" << orca_bridge_abi_version() << ",\"tbb_limit\":" << cap
         << ",\"setup_s\":" << seconds(start, configured)
         << ",\"import_s\":" << seconds(configured, imported)
         << ",\"slice_export_s\":" << seconds(imported, sliced)
+        << ",\"apply_validate_s\":" << seconds(imported, phases.processing)
+        << ",\"print_process_s\":" << seconds(phases.processing, phases.exporting)
+        << ",\"export_finalize_s\":" << seconds(phases.exporting, sliced)
         << ",\"warnings\":" << report.warning_count;
+    if (phases.cpu_start != std::clock_t(-1) && phases.cpu_end >= phases.cpu_start)
+        out << ",\"print_process_cpu_s\":" << double(phases.cpu_end - phases.cpu_start) / CLOCKS_PER_SEC;
     if (cpu != std::clock_t(-1) && cpu_end >= cpu)
         out << ",\"slice_cpu_s\":" << double(cpu_end - cpu) / CLOCKS_PER_SEC;
     out << "}\n";

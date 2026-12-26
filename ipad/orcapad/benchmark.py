@@ -87,6 +87,21 @@ def timed(command, folder):
                 peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
 
 
+def read_phases(path, mode):
+    metrics = json.loads(path.read_bytes())
+    if metrics["abi"] != 45 or (mode == "serial" and metrics["tbb_limit"] != 1):
+        raise ValueError("Unexpected bridge ABI or serial limit")
+    parts = [metrics[key] for key in ("apply_validate_s", "print_process_s", "export_finalize_s")]
+    if (any(not math.isfinite(value) or value < 0 for value in parts) or not metrics["print_process_s"]
+            or not math.isclose(sum(parts), metrics["slice_export_s"])):
+        raise ValueError("Inconsistent slice phase timings")
+    for prefix, duration in (("slice", "slice_export_s"), ("print_process", "print_process_s")):
+        cpu = metrics.get(prefix + "_cpu_s")
+        if cpu is not None:
+            metrics[prefix + "_mean_cpu_cores"] = cpu / metrics[duration]
+    return metrics
+
+
 def measure(folder, model, mode, binary, inputs):
     folder.mkdir()
     if mode == "desktop":
@@ -102,11 +117,7 @@ def measure(folder, model, mode, binary, inputs):
     gcode = folder / "plate_1.gcode"
     metrics.update(inspect_gcode(gcode))
     if mode != "desktop":
-        metrics.update(json.loads((folder / "phases.json").read_bytes()))
-        if metrics["abi"] != 45 or (mode == "serial" and metrics["tbb_limit"] != 1):
-            raise ValueError("Unexpected bridge ABI or serial limit")
-        if "slice_cpu_s" in metrics:
-            metrics["slice_mean_cpu_cores"] = metrics["slice_cpu_s"] / metrics["slice_export_s"]
+        metrics.update(read_phases(folder / "phases.json", mode))
         subprocess.run([binary, "preview", gcode], cwd=folder, check=True)
         metrics.update(json.loads((folder / "preview.json").read_bytes()))
     return metrics

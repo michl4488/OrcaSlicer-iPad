@@ -22,6 +22,21 @@ def check_text(path, required=(), forbidden=()):
         require(marker not in source, f"{path} contains {marker}")
 
 
+def compare_profiles(system, original):
+    def catalog(root):
+        return {p.relative_to(root) for p in root.rglob("*.json")}
+
+    expected = catalog(original)
+    require(expected, "empty OrcaSlicer profile catalog")
+    changed = expected ^ catalog(system)
+    if changed:
+        raise SystemExit(f"Profile missing or unexpected: {min(changed)}")
+    for path in sorted(expected):
+        require((system / path).read_bytes() == (original / path).read_bytes(),
+                f"modified profile: {path}")
+    print(f"All {len(expected)} staged JSON files match the pinned OrcaSlicer profile tree.")
+
+
 def check_profiles(system):
     a1_inputs(system)
     for vendor, name in (
@@ -91,6 +106,7 @@ def check(stage, pad):
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:
         require((resources / "Licenses" / name).read_bytes() == (pad / origin).read_bytes(), name)
     require(any((resources / "Licenses/licenses").glob("*.txt")), "empty license bundle")
+    compare_profiles(resources / "system", pad / "upstream/orcaslicer/resources/profiles")
     check_profiles(resources / "system")
     check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")

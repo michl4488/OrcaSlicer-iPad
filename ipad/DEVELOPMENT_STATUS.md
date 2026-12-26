@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## 2026-12-26 · Profile integrity and host instrumentation
+
+- The staged resources match all 14,949 JSON files in the approved engine profile tree byte for byte. Its catalogs list 1,483 machines, 9,131 filaments and 3,799 processes, including inherited entries. These counts do not establish the number of selectable profiles.
+- Six Linux harness tests passed, including altered and misplaced profile files and inconsistent phase boundaries. Clang 17 compiled the updated measurement client against the pinned bridge and scheduler headers. The new process interval uses the existing ABI 45 markers around the original `Print::process()`. No change to engine or scheduling.
+- To reproduce the Linux dependency setup with Clang, use OpenCASCADE 7.6 development libraries, GMP and MPFR. Run `bash ipad/orcapad/upstream/Bridge/tools/fetch-host-headers.sh`, then set `ORCAPAD_HOST_EXTRA_INCLUDES` to the absolute Bridge/cache/host-headers directory and its eigen3 subdirectory, separated by a colon. Use `ORCAPAD_OCCT_INCLUDE` for a nonstandard OpenCASCADE include directory. This uses the same Boost, Eigen and CGAL headers as the Mac build.
+
 ## 2026-12-26 · Pinned checkout and device preflight
 
 - [Mac job on 7f94f17f](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51877666583/job/160389388000) was cancelled before runner acquisition. GitHub reported arm64 capacity constraints. Linux regression checks passed. No Apple compiler or device result yet.
