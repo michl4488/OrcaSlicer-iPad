@@ -11,6 +11,12 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-26 · Rapid preview changes
+
+- The previous loader could silently drop a new slice during a read and mark the job as consumed. [Preview loading](https://github.com/michl4488/OrcaSlicer-iPad/commit/941b21e5b6576017fd54cfdfee46931b8d01c919) now serializes the original readers, retains only the newest waiting request and discards superseded successes and failures. The store clears the previous geometry and identity when replacement starts. A delayed color lookup must still match the active job.
+- Both patches applied and reversed cleanly. The Linux preflight parsed 109 Swift sources and matched 14,949 profiles. The local Swift interpreter was unavailable. The [first CI test](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52017362603) assumed five events across two scenarios with six events. The revised test checks each sequence independently. [All ten tests passed on a0368d06](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52017496280/job/160833843134), including the Swift queue test. The push workflow skipped the unsigned archive.
+- Next verify the nightly archive and [rapid preview changes](orcapad/README.md#rapid-preview-changes) on a signed iPad. No new physical evidence for 0.0.6.
+
 ## 2026-12-26 · Touch controls and preview navigation
 
 - [First touch checkpoint](https://github.com/michl4488/OrcaSlicer-iPad/commit/29b8cc44b0c1b13325be52ced2fefdbcab4b5541) exposes Move, Rotate and Scale near Add. Optional Pencil editing keeps finger drags on the camera. Both Metal canvases support combined pan and zoom. Interrupted transforms discard their transient preview.
