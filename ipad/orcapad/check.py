@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import plistlib
+import shutil
+import subprocess
 import sys
 from inputs import a1_inputs
 
@@ -32,6 +34,26 @@ def check_profiles(system):
         profile = json.loads(path.read_bytes())
         require(profile["name"] == name and profile["type"] == "machine", path)
         require(profile["inherits"] in by_name, f"unlisted parent of {name}")
+
+
+def check_swift(stage):
+    bridge = stage / "Sources/OrcaBridge/BridgeResult.swift"
+    require("private let expectedBridgeABIVersion: UInt32 = 45" in
+            bridge.read_text(encoding="utf-8").splitlines(), "Swift client must use bridge ABI 45")
+    # Catch syntax errors in the patched client before compiling the engine.
+    # Parsing does not import Apple SDK modules or type-check SwiftUI.
+    if sys.platform == "darwin":
+        compiler = ["xcrun", "swiftc", "-frontend"]
+    elif shutil.which("swift-frontend"):
+        compiler = ["swift-frontend"]
+    else:
+        print("Swift syntax check skipped (swift-frontend unavailable).")
+        return
+    sources = sorted((stage / "Sources").rglob("*.swift"))
+    result = subprocess.run([*compiler, "-parse", "-swift-version", "6",
+                             "-target", "arm64-apple-ios17.0", *sources])
+    require(result.returncode == 0, "Swift syntax error in staged client")
+    print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
 def check(stage, pad):
@@ -70,6 +92,7 @@ def check(stage, pad):
         require((resources / "Licenses" / name).read_bytes() == (pad / origin).read_bytes(), name)
     require(any((resources / "Licenses/licenses").glob("*.txt")), "empty license bundle")
     check_profiles(resources / "system")
+    check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")
 
 

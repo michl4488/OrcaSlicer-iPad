@@ -1,5 +1,13 @@
 # iPad Orca development status
 
+## 2026-12-26 · Pinned checkout and device preflight
+
+- [Mac job on 7f94f17f](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51877666583/job/160389388000) was cancelled before runner acquisition. GitHub reported arm64 capacity constraints. Linux regression checks passed. No Apple compiler or device result yet.
+- Verified both full checkouts against the gitlinks below. The bally199 branch tip still matched 7e5e564a. On Linux, Swift 6.1.2 parsed all 106 staged sources for arm64 iOS 17. The new preflight rejected a mismatched Swift ABI and a syntax error in temporary copies. The upstream source architecture audit passed with `ORCAPAD_XCFRAMEWORK=none`. The committed upstream archive fails its header check (ABI 42 versus 45). The device path now checks the rebuilt header before linking.
+- The pinned parity checker counted 122 done, 22 partial, 10 missing, one deferred and nine inapplicable features (86% by its formula). Its Markdown freshness check failed. These are upstream manifest claims, not tested iPad Orca coverage.
+- All four benchmark harness tests passed and all five inputs were generated. The pinned desktop dependency recipe uses oneTBB 2021.5.0. OrcaPad compiles 32 scheduler units from 2022.3.0 with resumable tasks disabled. An isolated Linux Release probe with that source list observed one concurrent task under the serial limit and two by default on this host. No slicing timings follow from that probe. Upstream reports sanitizer findings in libnest2d, face neighbors, ConflictChecker and Orient. Reproduction remains open.
+- Next verify the Linux host contracts and run the cube comparison. Keep the first unsigned Xcode archive and signed M1 launch separate.
+
 ## 2026-12-26 · Offline integration · 0.0.3 build 3
 
 [Build instructions](orcapad/README.md) · [Roadmap](ROADMAP.md)

@@ -60,7 +60,10 @@ git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration cha
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
 "$(brew --prefix)/bin/bash" "$pad/Bridge/build-xcframework.sh" "$stage/Prebuilt"
-archive="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64/libOrcaBridgeCore.a"
+slice="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64"
+cmp "$pad/Bridge/engine-cxx/orca_bridge.h" "$slice/Headers/orca_bridge.h" ||
+    fail "packaged bridge header does not match the pinned source"
+archive="$slice/libOrcaBridgeCore.a"
 xcrun lipo "$archive" -verify_arch arm64
 xcrun ar -t "$archive" > "$stage/members.txt"
 grep -Fq 'oneTBB_src_tbb_task_dispatcher.cpp.o' "$stage/members.txt" || fail "missing oneTBB dispatcher"

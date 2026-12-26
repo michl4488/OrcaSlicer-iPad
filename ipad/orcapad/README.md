@@ -18,7 +18,7 @@ git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcas
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the patch, and checks configuration, source paths, credits resources and sample profiles. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the patch, and checks configuration, source paths, credits resources and sample profiles. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -39,7 +39,7 @@ Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, 
 bash ipad/orcapad/build.sh device
 ```
 
-This reuses Bridge/build-xcframework.sh for the device slice and Distribution/build-sideload.sh for the Release archive. The wrapper checks the arm64 archive and oneTBB dispatcher member before linking. The package checks inspect the executable, iPad family, name, version, minimum OS, source reference and resources. No CI runner, secrets, signing or workflow dispatch are required.
+This reuses Bridge/build-xcframework.sh for the device slice and Distribution/build-sideload.sh for the Release archive. Do not use the upstream checkout's prebuilt framework. Its packaged header specifies ABI 42. The wrapper builds a new archive and checks its packaged header against the pinned source, the arm64 slice and the oneTBB dispatcher member before linking. The package checks inspect the executable, iPad family, name, version, minimum OS, source reference and resources. No CI runner, secrets, signing or workflow dispatch are required.
 
 The script prints the Xcode project path. The unsigned IPA goes under `ipad/.build/orcapad/client.*/output/`. The project and intermediate files stay in the same staging directory. The submodule sources remain intact. The optional `BUNDLE_ID` environment variable overrides the unsigned archive identifier.
 
