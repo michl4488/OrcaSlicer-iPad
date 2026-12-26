@@ -2,9 +2,24 @@
 
 **Current version · 0.0.3 — unsigned iPad archive verified**
 
-**Next milestone · 0.1.0 — first successful print from an iPad-generated file**
+**Next print milestone · 0.1.0 — first successful print from an iPad-generated file**
 
 Our goal is to take an STL from the Files app on an iPad, slice it locally and print it on a Bambu Lab A1. The entire slicing and export process must work offline.
+
+## Version milestones
+
+Each version number corresponds to the milestone below. Record verification in the [engineering log](DEVELOPMENT_STATUS.md). A successful build alone does not change the app version.
+
+| Version | Milestone |
+| --- | --- |
+| 0.0.3 | Import an STL and preview geometric cross-sections in the prototype. |
+| 0.0.4 | Integrate the pinned bally199/OrcaPad baseline into the iPad Orca build. |
+| 0.0.5 | Build and link the original OrcaSlicer C++ engine for iPadOS arm64. |
+| 0.0.6 | Install and launch the signed native app on an iPad and inspect a model in the Metal 3D viewer. |
+| 0.0.7 | Slice locally with the original engine and browse the resulting toolpaths layer by layer. |
+| 0.0.8 | Select and apply compatible printer, filament and process profiles across manufacturers. |
+| 0.0.9 | Verify the workflow with touch and Apple Pencil. Export G-code offline and validate it against desktop output and printer limits. |
+| 0.1.0 | Complete a physical print on the reference Bambu Lab A1 using G-code generated entirely on the iPad, without desktop re-slicing. |
 
 ## Existing prototype
 
