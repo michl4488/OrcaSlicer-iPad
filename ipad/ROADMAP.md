@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.3 — local preview**
+**Current version · 0.0.3 — unsigned iPad archive verified**
 
 **Next milestone · 0.1.0 — first successful print from an iPad-generated file**
 
@@ -18,11 +18,11 @@ Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally
 
 Reuse the native SwiftUI client, Metal viewer, Swift/C++ bridge, OrcaSlicer engine and printer, filament and process profiles across manufacturers. The A1 is our first physical test printer. Keep OrcaSlicer’s English menus and adapt the [interface concept](docs/ui-preview.png) for fingers and Apple Pencil.
 
-The existing [iPad workflow](../.github/workflows/ipad.yml) checks the unsigned arm64 build. The first device checkpoint is a signed app that imports an STL, displays it in 3D, selects compatible profiles and shows layers from local engine output. Keep experimental plugins and network services outside this offline path.
+The [iPad workflow](../.github/workflows/ipad.yml) produced a [verified unsigned arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) with Xcode 26.6. The first device checkpoint is a signed app that imports an STL, displays it in 3D, selects compatible profiles and shows layers from local engine output. Keep experimental plugins and network services outside this offline path.
 
 Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, then A14 with 4 GB and A16 with 6 GB. These are test targets. Check narrow windows, landscape, portrait, Pencil, mouse, trackpad and keyboard. Measure memory pressure and thermal state before tuning preview caches and scheduler limits. Preserve geometry and print settings.
 
-The [Release harness](orcapad/README.md#release-comparison) prepares all five models and the A1 settings. Run the cube first after the engine build, then collect separate host, Mac and physical iPad measurements. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
+The [Release harness](orcapad/README.md#release-comparison) prepares all five models and the A1 settings. The [Linux host comparison](orcapad/HOST_RESULTS.md) covers all five models. Review the critical warnings, then compare the same inputs on desktop and physical iPad hardware. The [sanitizer findings](DEVELOPMENT_STATUS.md#2026-12-26--threadsanitizer-findings) need separate investigation. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
 
 ## Reference setup for 0.1.0
 

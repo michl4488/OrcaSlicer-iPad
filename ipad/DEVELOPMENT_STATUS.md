@@ -1,5 +1,17 @@
 # iPad Orca development status
 
+## 2026-12-26 · Unsigned iPad archive verified
+
+- [Both jobs passed at 1efd9eff](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954/job/160479487272) shows Xcode 26.6 built the device library from 499 objects before the OCCT merge, linked the app and completed the Release archive. The checks verified arm64, iPad family, iOS 17.0 minimum, bundle ID `io.github.michl4488.iPadOrca`, version 0.0.3 (3), source identity and packaged resources. The temporary unsigned IPA was 32,689,541 bytes. CI did not upload it. Linux regressions also passed.
+- **Next device check** — follow the [Mac build and signing instructions](orcapad/README.md#unsigned-device-archive). A local Mac with Xcode, a development team and the paired M1 iPad are required. Verify launch, Files import, Metal navigation, printer and filament selection, slicing, cancellation, re-slicing and actual layer navigation offline. No signing, installation or physical validation has been performed here.
+- **Open engineering work** — compare the [blocked host exports](orcapad/HOST_RESULTS.md) with the original desktop reference. Preserve warning visibility and verify the path from a critical slice warning to the preview before print validation. Investigate the sanitizer reports below without changing the approved engine pin.
+
+## 2026-12-26 · ThreadSanitizer findings
+
+- A separate Linux build used the same host contract script with `ORCAPAD_HOST_SANITIZE=thread`, Clang 17, line tables and the Swift toolchain's dispatch and Blocks runtimes. The 142,996 functional checks passed, but the process exited 66 with **394 data race reports**. Counts include repeats and do not identify 394 distinct bugs. No reports were suppressed.
+- Of the top source locations, 340 were in [MeshSplitImpl.hpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/MeshSplitImpl.hpp#L247-L279) where a worker reads its edge slot and another can write the opposite face. Eleven were in [ConflictChecker.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/ConflictChecker.cpp#L289-L302) where parallel iterations write the same flag. The remaining locations were Eigen I/O (15), Orient (10), STEP (7), oneTBB (5), libnest2d (3) and GCode.hpp (3). A reported location alone does not establish the root cause.
+- Two focused runs linked the measurement client to the instrumented archive and used the A1 cube with existing vendor caches. Each mode completed once without a sanitizer report. Both exports matched the corresponding Release checks and both remained blocked by 1000C001. This does not clear the full-suite findings. Sanitizer runs are excluded from all performance results.
+
 ## 2026-12-26 · First linked Linux host run
 
 - Built the original Release host archive and linked ABI 45 with Clang 17 on Linux x86-64 (two CPUs, 8 GiB). All 142,996 upstream contract checks passed. This excludes ThreadSanitizer, Apple linking and hardware tests.
@@ -7,7 +19,6 @@
 - A diagnostic run of all five models in each mode produced matching settings, layer heights, material, motions and commands. ABI 45 read back all ten previews. The cube had 100 layers and 44,699 segments. The 500,000-triangle fixture had 300 layers and 1,217,177 segments.
 - **Print validation blocked.** All ten runs reported 1000C001. The pinned A1 settings specify a 65 °C plate and 45 °C filament vitrification threshold. GCodeProcessor checks the threshold directly. Desktop Plater.cpp describes a risk of clogging in an enclosed environment. The pyramid also reported the two traditional timelapse compatibility codes 10018003 and 1000C003. Keep the profiles and bridge severity unchanged. Compare the desktop reference and review the warnings before any print validation.
 - [Thirty cold-cache Release measurements](orcapad/HOST_RESULTS.md) completed with matching output per model. All were blocked by the original warnings. Median processing of the complex model took 5.675 s with one slot and 3.363 s with automatic scheduling on this host. Small-model processing was slower with automatic scheduling. No tuning decision follows from the host alone.
-- Next check the unsigned Mac job, triage ThreadSanitizer separately and verify the same STL and profiles on the signed device.
 
 ## 2026-12-26 · Unsigned build host
 
