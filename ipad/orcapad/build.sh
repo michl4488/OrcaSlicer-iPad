@@ -10,7 +10,7 @@ pin=7e5e564a063a2d63226db25960a82c1b5247d181
 core=74449c731fb5ebcbb13dd950aa2016feef83a76c
 mode="${1:-check}"
 fail() { echo "iPad Orca: $*" >&2; exit 1; }
-case "$mode" in check|host|device) ;; *) fail "usage: bash $0 [check|host|device]" ;; esac
+case "$mode" in check|host|project|device) ;; *) fail "usage: bash $0 [check|host|project|device]" ;; esac
 
 verify_checkout() {
     local parent="$1" path="$2" expected="$3"
@@ -48,12 +48,13 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     python3 -B "$here/check.py" "$stage" "$pad"
 )
 if [ "$mode" = check ]; then exit 0; fi
-[ "$(uname -s)" = Darwin ] || fail "device requires macOS and Xcode"
+[ "$(uname -s)" = Darwin ] || fail "$mode requires macOS and Xcode"
 for tool in brew xcodegen xcrun xcodebuild cmake ninja; do
     command -v "$tool" >/dev/null || fail "missing $tool"
 done
 case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
 export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
+[[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
 export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
 export ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
 git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
@@ -67,5 +68,9 @@ archive="$slice/libOrcaBridgeCore.a"
 xcrun lipo "$archive" -verify_arch arm64
 xcrun ar -t "$archive" > "$stage/members.txt"
 grep -Fq 'oneTBB_src_tbb_task_dispatcher.cpp.o' "$stage/members.txt" || fail "missing oneTBB dispatcher"
+if [ "$mode" = project ]; then
+    bash "$stage/Distribution/build-sideload.sh" --project-only
+else
+    bash "$stage/Distribution/build-sideload.sh"
+fi
 echo "Generated project location: $stage/Distribution/OrcaPad.xcodeproj"
-bash "$stage/Distribution/build-sideload.sh"

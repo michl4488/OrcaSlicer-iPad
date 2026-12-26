@@ -88,7 +88,7 @@ index 7087cab..11834ee 100644
  </dict>
  </plist>
 diff --git a/Distribution/build-sideload.sh b/Distribution/build-sideload.sh
-index 01d81b8..233fe73 100755
+index 01d81b8..aadb86d 100755
 --- a/Distribution/build-sideload.sh
 +++ b/Distribution/build-sideload.sh
 @@ -5,5 +5,5 @@
@@ -98,7 +98,7 @@ index 01d81b8..233fe73 100755
 +#   code signing switched off -> checks -> Payload/iPad Orca.app zipped as .ipa
  #
  # No certificates, profiles or App Store Connect keys are involved: the tool
-@@ -57,8 +57,5 @@ fi
+@@ -57,18 +57,15 @@ fi
  # --- 2. Xcode project + unsigned archive ---
  step "generating the Xcode project (XcodeGen $("$XCODEGEN" --version))"
 -# project.yml carries the App Store signing settings; they are emptied here
@@ -106,8 +106,22 @@ index 01d81b8..233fe73 100755
 -ORCAPAD_TEAM_ID="" ORCAPAD_PROFILE_UUID="" \
 -    "$XCODEGEN" generate --spec "$ROOT/Distribution/project.yml" --project "$ROOT/Distribution"
 +"$XCODEGEN" generate --spec "$ROOT/Distribution/project.yml" --project "$ROOT/Distribution"
++
++if [ "${1:-}" = --project-only ]; then
++    exit 0
++fi
 
  ARCHIVE="$WORK/OrcaPad.xcarchive"
+-OVERRIDES=("CURRENT_PROJECT_VERSION=$BUILD_NUMBER")
+-[ -z "${MARKETING_VERSION:-}" ] || OVERRIDES+=("MARKETING_VERSION=$MARKETING_VERSION")
+-[ -z "${BUNDLE_ID:-}" ] || OVERRIDES+=("PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID")
+ step "archiving build $BUILD_NUMBER ${MARKETING_VERSION:+(version $MARKETING_VERSION) }without code signing"
+ xcodebuild -project "$ROOT/Distribution/OrcaPad.xcodeproj" -scheme OrcaPadApp \
+     -configuration Release -destination 'generic/platform=iOS' \
+     -archivePath "$ARCHIVE" \
+-    "${OVERRIDES[@]}" \
+     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+     CODE_SIGN_IDENTITY="" CODE_SIGN_STYLE=Manual \
 @@ -77,9 +74,7 @@ xcodebuild -project "$ROOT/Distribution/OrcaPad.xcodeproj" -scheme OrcaPadApp \
 
  # --- 3. checks on the built app ---
@@ -156,7 +170,7 @@ index 01d81b8..233fe73 100755
  rm -rf "$WORK/Payload" "$IPA"
  mkdir "$WORK/Payload"
 diff --git a/Distribution/project.yml b/Distribution/project.yml
-index ba4186a..97096f1 100644
+index ba4186a..13fc579 100644
 --- a/Distribution/project.yml
 +++ b/Distribution/project.yml
 @@ -10,5 +10,5 @@
@@ -175,10 +189,10 @@ index ba4186a..97096f1 100644
 -        MARKETING_VERSION: "1.0.0"
 -        CURRENT_PROJECT_VERSION: "1"
 +        PRODUCT_NAME: iPad Orca
-+        PRODUCT_BUNDLE_IDENTIFIER: io.github.michl4488.iPadOrca
++        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}"
 +        TARGETED_DEVICE_FAMILY: "2"
-+        MARKETING_VERSION: "0.0.3"
-+        CURRENT_PROJECT_VERSION: "3"
++        MARKETING_VERSION: "${MARKETING_VERSION}"
++        CURRENT_PROJECT_VERSION: "${BUILD_NUMBER}"
          # Info.plist = the shared App-Info.plist plus the keys xtool's planner
          # writes for the Linux build (xtool PackLib/Planner.swift).
          INFOPLIST_FILE: ../App-Info.plist
@@ -206,7 +220,7 @@ index ba4186a..97096f1 100644
        base:
 -        PRODUCT_BUNDLE_IDENTIFIER: ie.duz.OrcaPad.UITests
 -        TARGETED_DEVICE_FAMILY: "1,2"
-+        PRODUCT_BUNDLE_IDENTIFIER: io.github.michl4488.iPadOrca.UITests
++        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.UITests"
 +        TARGETED_DEVICE_FAMILY: "2"
          GENERATE_INFOPLIST_FILE: YES
          SWIFT_VERSION: "6.0"
@@ -638,3 +652,93 @@ index 9d75eb6..ae0ae28 100644
 +            Text("iPad Orca").font(.headline)
              manualLink
              Spacer(minLength: 0)
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+index 5642128..58eb679 100644
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -1298,7 +1298,15 @@ struct SliceWarningsList: View {
+                             .foregroundStyle(warning.level == .critical ? Color.red
+                                              : warning.level == .warning ? Color.orange : Color.secondary)
+-                        Text(Self.text(for: warning))
+-                            .font(.caption)
+-                            .fixedSize(horizontal: false, vertical: true)
++                        VStack(alignment: .leading, spacing: 2) {
++                            Text(Self.text(for: warning))
++                                .fixedSize(horizontal: false, vertical: true)
++                            if warning.source == .gcode, !warning.message.isEmpty,
++                               warning.message != Self.text(for: warning) {
++                                Text(verbatim: warning.message)
++                                    .foregroundStyle(.secondary)
++                                    .textSelection(.enabled)
++                            }
++                        }
++                        .font(.caption)
+                     }
+                 }
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+index 78bd127..efe88f8 100644
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -77,5 +77,12 @@ struct PreviewTabView: View {
+                 }
+             case .ready:
+-                viewer
++                VStack(spacing: 0) {
++                    if let outcome = environment.slicing.lastOutcome,
++                       store.loadedIdentity == "slice:\(outcome.jobID)" {
++                        PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings))
++                            .id(outcome.jobID)
++                    }
++                    viewer
++                }
+             }
+         }
+@@ -1126,2 +1133,48 @@ enum GcodeTypes {
+     }
+ }
++
++/// Keep the layer controls usable while making the engine report reachable
++/// after the automatic switch from Prepare to Preview.
++private struct PreviewWarnings: View {
++    let list: SliceWarningsList
++    @State private var presented = false
++
++    var body: some View {
++        if !list.warnings.isEmpty {
++            let critical = list.warnings.contains { $0.level == .critical }
++            Button {
++                presented = true
++            } label: {
++                HStack {
++                    Image(systemName: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
++                        .foregroundStyle(critical ? Color.red : Color.orange)
++                    Text(critical ? "Critical slicing warnings" : "Slicing warnings")
++                        .font(.subheadline.weight(.semibold))
++                    Spacer()
++                    Image(systemName: "chevron.right")
++                }
++                .padding(.horizontal, 16)
++                .frame(maxWidth: .infinity, minHeight: 44)
++                .contentShape(Rectangle())
++            }
++            .buttonStyle(.plain)
++            .background(DesktopTheme.barBackground)
++            .accessibilityIdentifier("preview.sliceWarnings")
++            .sheet(isPresented: $presented) {
++                NavigationStack {
++                    ScrollView {
++                        list.frame(maxWidth: .infinity, alignment: .leading).padding()
++                    }
++                    .navigationTitle("Slicing warnings")
++                    .navigationBarTitleDisplayMode(.inline)
++                    .toolbar {
++                        ToolbarItem(placement: .confirmationAction) {
++                            Button("Done") { presented = false }
++                        }
++                    }
++                }
++                .presentationDetents([.medium, .large])
++            }
++        }
++    }
++}

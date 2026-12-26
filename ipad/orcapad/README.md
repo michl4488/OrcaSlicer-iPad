@@ -6,7 +6,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 
 - [bally199/OrcaPad](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) at `7e5e564a063a2d63226db25960a82c1b5247d181` from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Both development teams provided the technical foundation. The gitlink preserves their source and history.
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
-- [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files and the Slice toolbar. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
+- [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 
 ## Prepare a clean checkout
 
@@ -31,9 +31,23 @@ ORCAPAD_HOST_SANITIZE=thread bash ipad/orcapad/build.sh host
 
 Keep sanitizer logs separate from release timings. These are upstream engine contracts, independent of Apple linking and UI tests.
 
-## Unsigned device archive
+## Generate the signing project
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.
+
+After [preparing the checkout](#prepare-a-clean-checkout), run the following from the fork root.
+
+```sh
+bash ipad/orcapad/build.sh project
+```
+
+This builds the device XCFramework, records the source commit and generates the Xcode project. It skips the unsigned archive and IPA packaging. Open the printed project path and follow [Signing and device checks](#signing-and-device-checks). Each invocation creates a new staging directory. Keep that directory intact while using Xcode.
+
+The version and build number come from `build.sh` for both modes. To use your own bundle identifier, set `BUNDLE_ID` before running the command. The generated app and UI test targets share that identifier prefix. Xcode handles development signing locally.
+
+## Unsigned device archive
+
+For the same project plus a Release archive, use this command instead.
 
 ```sh
 bash ipad/orcapad/build.sh device
@@ -41,7 +55,7 @@ bash ipad/orcapad/build.sh device
 
 This reuses Bridge/build-xcframework.sh for the device slice and Distribution/build-sideload.sh for the Release archive. Do not use the upstream checkout's prebuilt framework. Its packaged header specifies ABI 42. The wrapper builds a new archive and checks its packaged header against the pinned source, the arm64 slice and the oneTBB dispatcher member before linking. The package checks inspect the executable, iPad family, name, version, minimum OS, source reference and resources. No CI runner, secrets, signing or workflow dispatch are required.
 
-The script prints the Xcode project path. The unsigned IPA goes under `ipad/.build/orcapad/client.*/output/`. The project and intermediate files stay in the same staging directory. The submodule sources remain intact. The optional `BUNDLE_ID` environment variable overrides the unsigned archive identifier.
+The script prints the Xcode project path. The unsigned IPA goes under `ipad/.build/orcapad/client.*/output/`. The project and intermediate files stay in the same staging directory. The submodule sources remain intact. The archive checks use the same project settings that Xcode uses for a local run.
 
 ## Release comparison
 
@@ -73,7 +87,11 @@ This runner produces Linux host and original desktop measurements only. Device i
 
 Open the generated Distribution/OrcaPad.xcodeproj in Xcode. Select the internal OrcaPadApp scheme, Automatic Signing and your own development team. Use an available bundle identifier in the app target (provisional default `io.github.michl4488.iPadOrca`). Select the paired iPad and run with a development signature. For a modified copy, commit changes to the integration patch in your checkout and rebuild to refresh the source reference.
 
-Test **iPad Orca** offline, with network access disabled. Import a local STL, then check 3MF, pan, zoom, profile choice, Slice, cancel, re-slice, the layer range and local export. Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) for file comparison only. Do not connect a printer or send a job. Record each step separately. An unsigned archive alone does not demonstrate installation.
+After provisioning, test **iPad Orca** offline. Keep printer connections and print jobs disabled. Record the iPad model, iPadOS version, app version, build and source commit from About.
+
+1. **0.0.6** — Copy [Cube.stl](../Cube.stl) to Files. Confirm installation, launch the signed app from the iPad, choose **Import model** on Home and open the STL. Check that the 20 mm cube appears on the plate and responds to rotation and zoom in the Metal viewer. Record each result separately.
+2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
+3. Check 3MF import, other compatible printer, filament and process combinations, and offline file export separately. An unsigned archive alone does not demonstrate installation.
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
 

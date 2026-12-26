@@ -2,9 +2,12 @@
 
 ## 0.0.5 · Build 5
 
-The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) demonstrated Swift/C++ integration (0.0.4) and device linking (0.0.5) under the previous version number. The active offline build now targets 0.0.5 (5). Verify these values in the next archive. The separate geometry prototype stays at 0.0.3.
+The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) demonstrated Swift/C++ integration (0.0.4) and device linking (0.0.5) under the previous version number. The [Xcode 26.6 job on e322f5fb](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51928048495/job/160550475180) verified the unsigned 0.0.5 (5) archive with iOS 17.0 minimum. The separate geometry prototype stays at 0.0.3.
 
-For 0.0.6, install the signed app on an iPad, launch it and inspect a model in the Metal viewer.
+- The archive command previously masked 0.0.3 (3) defaults in the generated project. XcodeGen now uses the same environment values for local signing and the unsigned archive. [Project mode](orcapad/README.md#generate-the-signing-project) stops after generating the project.
+- Preview now reuses the existing Prepare warning list for the loaded slice job. The warning sheet retains G-code warning IDs for comparison with the offline logs. The original severity, engine and profile data are unchanged.
+- Local Linux checks passed for the staged patch, all 106 Swift files (syntax), 14,949 profile files and seven regression tests. A shell test with a substitute generator checked the project-only path and two sets of version and bundle inputs. Actual Xcode validation is separate.
+- Next confirm the new project settings in CI, then [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. No signed device results yet.
 
 ## 2026-12-26 · Unsigned iPad archive verified
 

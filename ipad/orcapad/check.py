@@ -83,6 +83,12 @@ def check(stage, pad):
     check_text(stage / "Distribution/project.yml", ['TARGETED_DEVICE_FAMILY: "2"', "PRODUCT_NAME: iPad Orca",
                                                      'deploymentTarget: "17.0"', "CODE_SIGN_STYLE: Automatic"],
                ["Python.framework", "install-python.sh"])
+    check_text(stage / "Distribution/project.yml",
+               ['MARKETING_VERSION: "${MARKETING_VERSION}"', 'CURRENT_PROJECT_VERSION: "${BUILD_NUMBER}"',
+                'PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}"'])
+    check_text(stage / "Distribution/build-sideload.sh",
+               ["--project-only", 'wrong build number', 'wrong version'],
+               ['OVERRIDES', 'CURRENT_PROJECT_VERSION='])
     info = plistlib.loads((stage / "App-Info.plist").read_bytes())
     require(not {"NSBonjourServices", "NSLocalNetworkUsageDescription",
                  "NSAppTransportSecurity", "CFBundleURLTypes"}.intersection(info), "network settings")
@@ -100,7 +106,13 @@ def check(stage, pad):
     check_text(app / "FileMenu.swift", ["Migrate Filament Presets"], ["onPlugins"])
     check_text(client / "Stores/PresetStore.swift", ["engine.migrateLegacyFilaments()", "migration.backup"])
     check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
-    check_text(client / "Features/Preview/PreviewTabView.swift", ["LayerRangeSlider(", "store.upperLayer"])
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["LayerRangeSlider(", "store.upperLayer", r'store.loadedIdentity == "slice:\(outcome.jobID)"',
+                "SliceWarningsList(warnings: outcome.result.warnings)", "preview.sliceWarnings",
+                r'identity: "external:\(UUID().uuidString)"'])
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["bed_temperature_too_high_than_filament", "not_support_traditional_timelapse",
+                "warning.level == .critical", "warning.message"])
     resources = client / "Resources"
     require(not (resources / "Plugins").exists(), "unexpected plugin resources")
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:

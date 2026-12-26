@@ -2,7 +2,7 @@
 
 iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](AUTHORS.md)
 
-**Start with the [offline build guide](orcapad/README.md) for the active SwiftUI client and OrcaSlicer 2.5.4.** The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
+**For iPad Orca 0.0.5 (build 5), [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac.** This is the active SwiftUI client with OrcaSlicer 2.5.4. The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
 
 This is an independent AGPL v3 port. The desktop application remains unchanged.
 [German setup](README.de.md) · [Prototype baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
@@ -25,11 +25,10 @@ G-code to Files with networking disabled. Start with a Bambu Lab A1,
 0.4 mm nozzle, textured PEI plate, Bambu PLA Basic and 0.20mm Standard.
 No AMS changes, remote printing or Bambu Cloud account required.
 
-**Current output is geometry only.** iPad Orca 0.0.3 uses selected upstream
-slicing functions and Clipper2. Wall centerlines are estimates. No printable
-G-code exists yet. The SwiftUI device build still needs verification.
+**Historical prototype output** — iPad Orca 0.0.3 uses selected upstream
+slicing functions and Clipper2. Wall centerlines are estimates. That prototype does not produce printable G-code. See the [host diagnostics](orcapad/HOST_RESULTS.md) for the current engine and its open warnings.
 
-## Install and test on an iPad
+## Install and test the 0.0.3 prototype on an iPad
 
 1. On a Mac, download and extract this repository. Keep the entire `ipad` directory together. Use a version of Xcode that supports the connected device. The deployment target is iPadOS 17 or later.
 2. Open **iPadOrca.xcodeproj**. Xcode loads the local package from `iPadOrca.swiftpm/Core`. Swift Playgrounds is optional.
