@@ -2,8 +2,10 @@
 
 iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](AUTHORS.md)
 
+**Start with the [offline build guide](orcapad/README.md) for the active SwiftUI client and OrcaSlicer 2.5.4.** The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
+
 This is an independent AGPL v3 port. The desktop application remains unchanged.
-[German setup](README.de.md) · [Upstream baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
+[German setup](README.de.md) · [Prototype baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
 
 ## Release criteria and printer support
 

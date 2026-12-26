@@ -1,0 +1,3 @@
+[submodule "ipad/orcapad/upstream"]
+	path = ipad/orcapad/upstream
+	url = https://github.com/bally199/OrcaPad.git

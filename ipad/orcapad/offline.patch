@@ -1,0 +1,640 @@
+diff --git a/App-Info.plist b/App-Info.plist
+index 7087cab..11834ee 100644
+--- a/App-Info.plist
++++ b/App-Info.plist
+@@ -5,20 +5,4 @@
+ <plist version="1.0">
+ <dict>
+-	<!-- Browser account linking (0.19 device hosts): ASWebAuthenticationSession
+-	     receives the SimplyPrint OAuth callback and the 3DPrinterOS login
+-	     on this scheme (the desktop instead runs a localhost callback
+-	     server — OAuthJob; iOS replaces it with the registered scheme). -->
+-	<key>CFBundleURLTypes</key>
+-	<array>
+-		<dict>
+-			<key>CFBundleURLName</key>
+-			<string>ie.duz.OrcaPad.callbacks</string>
+-			<key>CFBundleURLSchemes</key>
+-			<array>
+-				<string>orcapad</string>
+-			</array>
+-		</dict>
+-	</array>
+-	<!-- Expose Documents in the Files app ("On My iPhone → OrcaPad") -->
+ 	<key>UIFileSharingEnabled</key>
+ 	<true/>
+@@ -210,56 +194,4 @@
+ 		</dict>
+ 	</array>
+-	<!-- Printers on the LAN (Moonraker/Klipper, OctoPrint) speak plain HTTP.
+-	     iOS 17+ ATS blocks IP-address hosts unless listed: allow the private,
+-	     link-local and CGNAT/Tailscale ranges, unqualified and .local names
+-	     (NSAllowsLocalNetworking), and any printer page inside the Device
+-	     tab web view (desktop PrinterWebView loads whatever the user set). -->
+-	<key>NSAppTransportSecurity</key>
+-	<dict>
+-		<key>NSAllowsLocalNetworking</key>
+-		<true/>
+-		<key>NSAllowsArbitraryLoadsInWebContent</key>
+-		<true/>
+-		<key>NSExceptionDomains</key>
+-		<dict>
+-			<key>10.0.0.0/8</key>
+-			<dict>
+-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+-				<true/>
+-			</dict>
+-			<key>172.16.0.0/12</key>
+-			<dict>
+-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+-				<true/>
+-			</dict>
+-			<key>192.168.0.0/16</key>
+-			<dict>
+-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+-				<true/>
+-			</dict>
+-			<key>169.254.0.0/16</key>
+-			<dict>
+-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+-				<true/>
+-			</dict>
+-			<key>100.64.0.0/10</key>
+-			<dict>
+-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+-				<true/>
+-			</dict>
+-		</dict>
+-	</dict>
+-	<key>NSLocalNetworkUsageDescription</key>
+-	<string>OrcaPad connects to 3D printers on your network to send G-code and show their web interface.</string>
+-	<!-- Bonjour discovery in the printer editor (cycle-0.16): iOS 14+
+-	     requires every browsed service type to be declared, in addition to
+-	     NSLocalNetworkUsageDescription above. _http._tcp is the fallback
+-	     when the printer-specific types stay silent. -->
+-	<key>NSBonjourServices</key>
+-	<array>
+-		<string>_octoprint._tcp</string>
+-		<string>_moonraker._tcp</string>
+-		<string>_http._tcp</string>
+-	</array>
+ 	<!-- App Store Connect export compliance [USER 2026-10-13]: only
+ 	     OS-provided encryption (HTTPS via URLSession/WebKit) and hashing,
+@@ -271,5 +203,5 @@
+ 	     before archiving; local builds keep the default. -->
+ 	<key>ORCAPAD_SOURCE_REF</key>
+-	<string>development build — source: github.com/iSteeb/OrcaPad</string>
++	<string>development build — source: github.com/michl4488/OrcaSlicer-iPad</string>
+ </dict>
+ </plist>
+diff --git a/Distribution/build-sideload.sh b/Distribution/build-sideload.sh
+index 01d81b8..233fe73 100755
+--- a/Distribution/build-sideload.sh
++++ b/Distribution/build-sideload.sh
+@@ -5,5 +5,5 @@
+ # or your own signing), built with Xcode only:
+ #   XcodeGen project (Distribution/project.yml) -> xcodebuild archive with
+-#   code signing switched off -> checks -> Payload/OrcaPad.app zipped as .ipa
++#   code signing switched off -> checks -> Payload/iPad Orca.app zipped as .ipa
+ #
+ # No certificates, profiles or App Store Connect keys are involved: the tool
+@@ -57,8 +57,5 @@ fi
+ # --- 2. Xcode project + unsigned archive ---
+ step "generating the Xcode project (XcodeGen $("$XCODEGEN" --version))"
+-# project.yml carries the App Store signing settings; they are emptied here
+-# and switched off again on the xcodebuild command line.
+-ORCAPAD_TEAM_ID="" ORCAPAD_PROFILE_UUID="" \
+-    "$XCODEGEN" generate --spec "$ROOT/Distribution/project.yml" --project "$ROOT/Distribution"
++"$XCODEGEN" generate --spec "$ROOT/Distribution/project.yml" --project "$ROOT/Distribution"
+
+ ARCHIVE="$WORK/OrcaPad.xcarchive"
+@@ -77,9 +74,7 @@ xcodebuild -project "$ROOT/Distribution/OrcaPad.xcodeproj" -scheme OrcaPadApp \
+
+ # --- 3. checks on the built app ---
+-APP="$ARCHIVE/Products/Applications/OrcaPad.app"
++APP="$ARCHIVE/Products/Applications/iPad Orca.app"
+ PLIST="$APP/Info.plist"
+-[ -d "$APP" ] || fail "archive has no Products/Applications/OrcaPad.app"
+-step "adding Python for plugins"
+-"$ROOT/Distribution/install-python.sh" "$APP" device
++[ -d "$APP" ] || fail "archive has no Products/Applications/iPad Orca.app"
+ step "checking the built app"
+ EXE="$APP/$($PLISTBUDDY -c 'Print :CFBundleExecutable' "$PLIST")"
+@@ -88,9 +83,6 @@ ARCHS="$(xcrun lipo -archs "$EXE")"
+ [ "$ARCHS" = arm64 ] || fail "executable architectures are '$ARCHS', expected arm64"
+ [ "$($PLISTBUDDY -c 'Print :CFBundleVersion' "$PLIST")" = "$BUILD_NUMBER" ] || fail "wrong build number"
+-FAMILIES="$($PLISTBUDDY -c 'Print :UIDeviceFamily' "$PLIST" | tr -d ' \n')"
+-case "$FAMILIES" in
+-    *1*2*) ;;
+-    *) fail "UIDeviceFamily is '$FAMILIES', expected iPhone (1) and iPad (2)" ;;
+-esac
++FAMILIES="$($PLISTBUDDY -c 'Print :UIDeviceFamily' "$PLIST" | tr -cd '0-9')"
++[ "$FAMILIES" = '2' ] || fail "expected iPad family only, found $FAMILIES"
+ [ -f "$APP/Assets.car" ] || fail "no Assets.car in the app"
+ [ -d "$APP/OrcaPad_OrcaPad.bundle" ] || fail "no SwiftPM resource bundle (system profiles) in the app"
+@@ -98,4 +90,15 @@ VERSION="$($PLISTBUDDY -c 'Print :CFBundleShortVersionString' "$PLIST")"
+ BUNDLE="$($PLISTBUDDY -c 'Print :CFBundleIdentifier' "$PLIST")"
+ MIN_OS="$($PLISTBUDDY -c 'Print :MinimumOSVersion' "$PLIST")"
++[ "$BUNDLE" = "$BUNDLE_ID" ] || fail "unexpected bundle id"
++[ "$VERSION" = "$MARKETING_VERSION" ] || fail "wrong version"
++[ "$($PLISTBUDDY -c 'Print :CFBundleDisplayName' "$PLIST")" = 'iPad Orca' ] || fail "wrong display name"
++[ ! -e "$APP/Frameworks/Python.framework" ] || fail "unexpected Python runtime"
++[ "$MIN_OS" = "17.0" ] || fail "unexpected deployment target $MIN_OS"
++[ "$($PLISTBUDDY -c 'Print :ORCAPAD_SOURCE_REF' "$PLIST")" = "$SRC_REF" ] || fail "wrong source ref"
++RESOURCES="$APP/OrcaPad_OrcaPad.bundle/Resources"
++[ ! -e "$RESOURCES/Plugins" ] || fail "unexpected plugins"
++for asset in Licenses/AGPL-3.0.txt Licenses/THIRD_PARTY.md system/{BBL,Creality,Prusa}.json; do
++    [ -s "$RESOURCES/$asset" ] || fail "missing resource $asset"
++done
+ echo "bundle id:   $BUNDLE"
+ echo "version:     $VERSION ($BUILD_NUMBER)"
+@@ -106,5 +109,5 @@ echo "app size:    $(du -sh "$APP" | cut -f1)"
+ # --- 4. package ---
+ step "packaging the IPA"
+-IPA="$OUT_DIR/OrcaPad-$VERSION-$BUILD_NUMBER-unsigned.ipa"
++IPA="$OUT_DIR/iPad-Orca-$VERSION-$BUILD_NUMBER-unsigned.ipa"
+ rm -rf "$WORK/Payload" "$IPA"
+ mkdir "$WORK/Payload"
+diff --git a/Distribution/project.yml b/Distribution/project.yml
+index ba4186a..97096f1 100644
+--- a/Distribution/project.yml
++++ b/Distribution/project.yml
+@@ -10,5 +10,5 @@
+ name: OrcaPad
+ options:
+-  bundleIdPrefix: ie.duz
++  bundleIdPrefix: io.github.michl4488
+ packages:
+   OrcaPad:
+@@ -30,14 +30,14 @@ targets:
+     settings:
+       base:
+-        PRODUCT_NAME: OrcaPad
+-        PRODUCT_BUNDLE_IDENTIFIER: ie.duz.OrcaPad
+-        TARGETED_DEVICE_FAMILY: "1,2"
+-        MARKETING_VERSION: "1.0.0"
+-        CURRENT_PROJECT_VERSION: "1"
++        PRODUCT_NAME: iPad Orca
++        PRODUCT_BUNDLE_IDENTIFIER: io.github.michl4488.iPadOrca
++        TARGETED_DEVICE_FAMILY: "2"
++        MARKETING_VERSION: "0.0.3"
++        CURRENT_PROJECT_VERSION: "3"
+         # Info.plist = the shared App-Info.plist plus the keys xtool's planner
+         # writes for the Linux build (xtool PackLib/Planner.swift).
+         INFOPLIST_FILE: ../App-Info.plist
+         GENERATE_INFOPLIST_FILE: YES
+-        INFOPLIST_KEY_CFBundleDisplayName: OrcaPad
++        INFOPLIST_KEY_CFBundleDisplayName: iPad Orca
+         INFOPLIST_KEY_LSRequiresIPhoneOS: YES
+         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+@@ -49,12 +49,5 @@ targets:
+         # the engine archive is C++; a static .a does not autolink libc++
+         OTHER_LDFLAGS: ["$(inherited)", "-lc++"]
+-        # App Store signing for THIS target only: the same settings passed on
+-        # the xcodebuild command line would also hit the package's resource
+-        # bundle target and fail it. Values come from the provisioning profile
+-        # (release-testflight.sh exports them before generating).
+-        CODE_SIGN_STYLE: Manual
+-        DEVELOPMENT_TEAM: ${ORCAPAD_TEAM_ID}
+-        CODE_SIGN_IDENTITY: Apple Distribution
+-        PROVISIONING_PROFILE_SPECIFIER: ${ORCAPAD_PROFILE_UUID}
++        CODE_SIGN_STYLE: Automatic
+   # Simulator only (sim-screenshots.sh); never part of an archive.
+   OrcaPadUITests:
+@@ -68,6 +61,6 @@ targets:
+     settings:
+       base:
+-        PRODUCT_BUNDLE_IDENTIFIER: ie.duz.OrcaPad.UITests
+-        TARGETED_DEVICE_FAMILY: "1,2"
++        PRODUCT_BUNDLE_IDENTIFIER: io.github.michl4488.iPadOrca.UITests
++        TARGETED_DEVICE_FAMILY: "2"
+         GENERATE_INFOPLIST_FILE: YES
+         SWIFT_VERSION: "6.0"
+diff --git a/Sources/OrcaPad/App/AboutView.swift b/Sources/OrcaPad/App/AboutView.swift
+index f6a7663..03afa21 100644
+--- a/Sources/OrcaPad/App/AboutView.swift
++++ b/Sources/OrcaPad/App/AboutView.swift
+@@ -83,5 +83,5 @@ struct AboutView: View {
+                     + "(\(self.underlyingDescription ?? "no detail")). "
+                     + "This build's license bundle is incomplete — please "
+-                    + "report it at github.com/iSteeb/OrcaPad/issues."
++                    + "report it at github.com/michl4488/OrcaSlicer-iPad/issues."
+             }
+         }
+@@ -99,8 +99,8 @@ struct AboutView: View {
+
+     private static let repositoryURL = URL(
+-        string: "https://github.com/iSteeb/OrcaPad"
++        string: "https://github.com/michl4488/OrcaSlicer-iPad"
+     )!
+     private static let issuesURL = URL(
+-        string: "https://github.com/iSteeb/OrcaPad/issues"
++        string: "https://github.com/michl4488/OrcaSlicer-iPad/issues"
+     )!
+
+@@ -146,10 +146,10 @@ struct AboutView: View {
+             Section {
+                 VStack(alignment: .leading, spacing: 6) {
+-                    Text("OrcaPad")
++                    Text("iPad Orca")
+                         .font(.title2.weight(.semibold))
+                     LabeledRow(label: "Version", value: versionLine)
+                     LabeledRow(label: "Source", value: sourceRef)
+                     Text(
+-                        "OrcaPad is free software under the GNU Affero "
++                        "iPad Orca is free software under the GNU Affero "
+                             + "General Public License v3.0. You may run, "
+                             + "study, modify, and redistribute it — see the "
+@@ -159,5 +159,5 @@ struct AboutView: View {
+                     .foregroundStyle(.secondary)
+                     Link(
+-                        "Source code: github.com/iSteeb/OrcaPad",
++                        "Source code: github.com/michl4488/OrcaSlicer-iPad",
+                         destination: Self.repositoryURL
+                     )
+@@ -168,4 +168,8 @@ struct AboutView: View {
+
+             Section("Attribution") {
++                Text("Project Founder & Maintainer — michael neumeier")
++                Text("Original iPad Orca contributions only · © 2027 michael neumeier and contributors")
++                Text("Modified 2026-12-26 for offline iPad use. The developers of bally199/OrcaPad and iSteeb/OrcaPad provided the SwiftUI client, Metal viewer and engine bridge.")
++                Text("OrcaSlicer 2.5.4 · OrcaPad 7e5e564a · Bridge ABI 45")
+                 Text(
+                     "OrcaPad contains and modifies OrcaSlicer, "
+@@ -183,5 +187,5 @@ struct AboutView: View {
+                     "Complete instructions for building — and installing "
+                         + "your own modified copy on your own device — are "
+-                        + "in BUILDING.md in the repository."
++                        + "in ipad/orcapad/README.md in the repository."
+                 )
+                 .font(.footnote)
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+index 607be58..e403ebc 100644
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -56,5 +56,5 @@ final class AppEnvironment {
+         let first = document.scene?.objects.first?.name ?? ""
+         let base = (first as NSString).deletingPathExtension
+-        return base.isEmpty ? "OrcaPad project" : base
++        return base.isEmpty ? "iPad Orca project" : base
+     }
+
+@@ -76,19 +76,4 @@ final class AppEnvironment {
+             self?.document.isSlicing ?? false
+         }
+-        // A refreshed SimplyPrint access token (the 401 retry inside an
+-        // upload) is persisted back into the engine's printer records so
+-        // the NEXT upload does not repeat the refresh (desktop
+-        // save_oauth_credential parity).
+-        // The signed-in account decides which preset folder is shown.
+-        cloud.onAccountChanged = { [weak self] account in
+-            await self?.cloudAccountChanged(account)
+-        }
+-        plugins.environment = self
+-        printHost.onUploadEvent = { [weak self] event, file, failure in
+-            self?.plugins.notify(event, name: file, failed: failure != nil, message: failure ?? "")
+-        }
+-        printHost.onSimplyPrintTokenRefreshed = { [weak self] token in
+-            Task { await self?.updateCloudHostAPIKey(hostType: "simplyprint", apiKey: token) }
+-        }
+     }
+
+@@ -251,8 +236,5 @@ final class AppEnvironment {
+         createDownloadsFolder()
+         await document.bootstrap()
+-        // Desktop "preset_folder": a signed-in account's presets live in
+-        // their own folder, so the account is read before presets load.
+-        cloud.loadStoredAccount()
+-        await presets.load(account: cloudPresetFolder(for: cloud.account))
++        await presets.load(account: "")
+         // The plate grid derives from the selected machine's bed (ABI v27).
+         if let volume = presets.printVolume {
+@@ -260,13 +242,4 @@ final class AppEnvironment {
+         }
+         await restoreAutosaveIfNeeded()
+-        // Plugins see the printers and presets, so both come first. They
+-        // start beside the rest: one may be waiting for the user's answer.
+-        if let engine = presets.engineForSlicing { await printers.reload(presets: engine) }
+-        Task { await plugins.startEnabled() }
+-        await checkProfileUpdatesAtLaunch()
+-        await cloud.restore()
+-        if cloud.isSignedIn {
+-            await syncCloudPresets()
+-        }
+     }
+
+diff --git a/Sources/OrcaPad/App/DesktopTopBar.swift b/Sources/OrcaPad/App/DesktopTopBar.swift
+index 7e3fb80..32b6880 100644
+--- a/Sources/OrcaPad/App/DesktopTopBar.swift
++++ b/Sources/OrcaPad/App/DesktopTopBar.swift
+@@ -5,11 +5,10 @@ import SwiftUI
+
+ /// The desktop application's top bar: the File menu, one row of page tabs
+-/// (Home / Prepare / Preview / Device), the selected one underlined in the
+-/// accent colour, and the Slice / Print actions on the right.
++/// (Home / Prepare / Preview), the selected one underlined in the
++/// accent colour, and the Slice action on the right.
+ struct DesktopTopBar<Leading: View>: View {
+     @Binding var selection: AppTab
+     /// Pages of plugins, after the desktop's own.
+     let pages: [PluginPage]
+-    let onPrint: () -> Void
+     @ViewBuilder let leading: Leading
+
+@@ -29,5 +28,5 @@ struct DesktopTopBar<Leading: View>: View {
+             }
+             Spacer(minLength: 4)
+-            TopBarActions(onPrint: onPrint)
++            TopBarActions().layoutPriority(1)
+         }
+         .padding(.horizontal, sizeClass == .regular ? 8 : 4)
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+index 02f0048..4a7be14 100644
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -23,5 +23,4 @@ struct FileMenu: View {
+     let onRequest: (PlateRequest) -> Void
+     let onCalibrate: (CalibrationTest) -> Void
+-    let onPlugins: () -> Void
+     let onPreferences: () -> Void
+     let onAbout: () -> Void
+@@ -68,12 +67,9 @@ struct FileMenu: View {
+                 Label("Migrate Filament Presets", systemImage: "arrow.triangle.2.circlepath")
+             }
+-            Button(action: onPlugins) {
+-                Label("Plugins…", systemImage: "puzzlepiece.extension")
+-            }
+             Button(action: onPreferences) {
+                 Label("Preferences…", systemImage: "gearshape")
+             }
+             Button(action: onAbout) {
+-                Label("About OrcaPad", systemImage: "info.circle")
++                Label("About iPad Orca", systemImage: "info.circle")
+             }
+         } label: {
+diff --git a/Sources/OrcaPad/App/PreferencesScreen.swift b/Sources/OrcaPad/App/PreferencesScreen.swift
+index 547096a..fa04f55 100644
+--- a/Sources/OrcaPad/App/PreferencesScreen.swift
++++ b/Sources/OrcaPad/App/PreferencesScreen.swift
+@@ -38,6 +38,4 @@ struct PreferencesScreen: View {
+                 filesSection
+                 presetsSection
+-                profileUpdatesSection
+-                cloudAccountsSection
+                 aboutSection
+             }
+@@ -315,5 +313,5 @@ struct PreferencesScreen: View {
+             Text("About")
+         } footer: {
+-            Text("Full attribution and licenses: Plate \u{25b8} Menu \u{25b8} About OrcaPad.")
++            Text("See File ▸ About iPad Orca for credits and licenses.")
+         }
+     }
+diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
+index ca9dcfe..451b9de 100644
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -6,5 +6,5 @@ import SwiftUI
+ /// The desktop application's pages, in top-bar order. Prepare is the 3D
+ /// plate with the printer / filament / process sidebar (desktop "Prepare").
+-/// Plugins add pages of their own after these.
++/// The offline build registers local pages only.
+ enum AppTab: Hashable {
+     case home
+@@ -14,5 +14,5 @@ enum AppTab: Hashable {
+     case plugin(PluginPage)
+
+-    static let builtIn: [AppTab] = [.home, .prepare, .preview, .device]
++    static let builtIn: [AppTab] = [.home, .prepare, .preview]
+
+     init?(name: String) {
+@@ -54,9 +54,6 @@ struct RootView: View {
+     @State private var preferencesPresented = false
+     @State private var aboutPresented = false
+-    @State private var pluginsPresented = false
+     /// The calibration test whose dialog is open.
+     @State private var calibration: CalibrationTest?
+-    /// The app was in the background: plugins may need their sockets back.
+-    @State private var wasInBackground = false
+     @State private var showDebugOverlay = false
+     @State private var devicePresses: [Date] = []
+@@ -85,5 +82,5 @@ struct RootView: View {
+         VStack(spacing: 0) {
+             DesktopTopBar(
+-                selection: tabSelection, pages: environment.plugins.pages, onPrint: printPlate
++                selection: tabSelection, pages: []
+             ) {
+                 FileMenu(
+@@ -93,5 +90,4 @@ struct RootView: View {
+                     onRequest: { request($0) },
+                     onCalibrate: { calibration = $0 },
+-                    onPlugins: { pluginsPresented = true },
+                     onPreferences: { preferencesPresented = true },
+                     onAbout: { aboutPresented = true }
+@@ -119,14 +115,4 @@ struct RootView: View {
+                     .tabItem { Label("Preview", systemImage: "eye") }
+                     .tag(AppTab.preview)
+-                DeviceTabView()
+-                    .toolbar(.hidden, for: .tabBar)
+-                    .tabItem { Label("Device", systemImage: "printer") }
+-                    .tag(AppTab.device)
+-                ForEach(environment.plugins.pages) { page in
+-                    PluginPageView(page: page)
+-                        .toolbar(.hidden, for: .tabBar)
+-                        .tabItem { Label(page.capability, systemImage: "puzzlepiece.extension") }
+-                        .tag(AppTab.plugin(page))
+-                }
+             }
+         }
+@@ -208,25 +194,4 @@ struct RootView: View {
+         }
+         .animation(.snappy, value: environment.status.alert)
+-        .overlay(alignment: .top) {
+-            if let notice = environment.plugins.notice, environment.status.alert == nil {
+-                PluginNoticeBanner(notice: notice, store: environment.plugins)
+-                    .padding(.top, 6)
+-                    .padding(.horizontal, 16)
+-                    .transition(.move(edge: .top).combined(with: .opacity))
+-            }
+-        }
+-        .animation(.snappy, value: environment.plugins.notice)
+-        .onChange(of: environment.plugins.pages) { _, pages in
+-            // Its plugin was switched off while its page was shown.
+-            if case .plugin(let page) = selectedTab, !pages.contains(page) { selectedTab = .device }
+-        }
+-        .onChange(of: environment.presets.selection.machine) { previous, name in
+-            // (Not at launch: the page shows what it showed last time.)
+-            if !previous.isEmpty { environment.printers.follow(machinePreset: name) }
+-            environment.plugins.notify("PresetSelected", name: name)
+-        }
+-        .onChange(of: environment.printers.selectedName) { _, name in
+-            environment.plugins.notify("PresetSelected", name: name ?? "")
+-        }
+         .followsAppTheme()
+         .onChange(of: environment.presets.printVolume) { _, volume in
+@@ -250,9 +215,5 @@ struct RootView: View {
+             // (desktop auto-backup subset; restore happens on next launch).
+             if phase == .background {
+-                wasInBackground = true
+                 Task { await environment.autosaveSession() }
+-            } else if phase == .active, wasInBackground {
+-                wasInBackground = false
+-                Task { await environment.plugins.resume() }
+             }
+         }
+@@ -290,5 +251,4 @@ struct RootView: View {
+         .sheet(isPresented: $preferencesPresented) { PreferencesScreen() }
+         .sheet(isPresented: $aboutPresented) { AboutView() }
+-        .sheet(isPresented: $pluginsPresented) { PluginsSheet() }
+         .sheet(item: Binding(
+             get: { environment.document.stepImport.request },
+@@ -334,4 +294,5 @@ struct RootView: View {
+     /// same replace-confirmation the File menu uses).
+     private func handleOpenURL(_ url: URL) {
++        guard url.isFileURL else { return }
+         let secured = url.startAccessingSecurityScopedResource()
+         defer { if secured { url.stopAccessingSecurityScopedResource() } }
+@@ -361,11 +322,4 @@ struct RootView: View {
+     // MARK: Top bar actions
+
+-    /// Desktop "Print plate": opens the Device page's send sheet.
+-    private func printPlate() {
+-        guard environment.canPrintPlate else { return }
+-        environment.printRequested = true
+-        selectedTab = .device
+-    }
+-
+     /// Desktop's GLOBAL shortcuts (Shortcuts.cpp), on every page.
+     @ViewBuilder
+@@ -382,6 +336,4 @@ struct RootView: View {
+         Button("Slice plate") { Task { await environment.slice(allPlates: false) } }
+             .keyboardShortcut("r", modifiers: .command)
+-        Button("Print plate") { printPlate() }
+-            .keyboardShortcut("g", modifiers: [.command, .shift])
+         Button("Preferences") { preferencesPresented = true }
+             .keyboardShortcut(",", modifiers: .command)
+@@ -398,5 +350,5 @@ struct RootView: View {
+
+     private func stepTab(_ step: Int) {
+-        let tabs = AppTab.builtIn + environment.plugins.pages.map(AppTab.plugin)
++        let tabs = AppTab.builtIn
+         guard let index = tabs.firstIndex(of: selectedTab) else { return }
+         selectedTab = tabs[(index + step + tabs.count) % tabs.count]
+@@ -416,5 +368,4 @@ struct RootView: View {
+     private func startNewProject() async {
+         await environment.document.newProject(bed: environment.presets.printVolume)
+-        environment.plugins.notify("NewProject")
+         selectedTab = .prepare
+     }
+@@ -453,5 +404,4 @@ struct RootView: View {
+         selectedTab = .prepare
+         await environment.openProject(url)
+-        environment.plugins.notify("ProjectOpened", name: url.lastPathComponent)
+         if let volume = environment.presets.printVolume {
+             await environment.document.syncBed(volume)
+@@ -520,5 +470,5 @@ struct RootView: View {
+     private var statusOverlay: some View {
+         VStack(alignment: .leading, spacing: 3) {
+-            Text("OrcaPad · debug")
++            Text("iPad Orca · debug")
+                 .font(.caption.weight(.semibold))
+             ForEach(environment.status.visibleEntries) { entry in
+diff --git a/Sources/OrcaPad/App/TopBarSliceButton.swift b/Sources/OrcaPad/App/TopBarSliceButton.swift
+index 041de5d..fba2ad6 100644
+--- a/Sources/OrcaPad/App/TopBarSliceButton.swift
++++ b/Sources/OrcaPad/App/TopBarSliceButton.swift
+@@ -4,11 +4,6 @@
+ import SwiftUI
+
+-/// The desktop application's top-right actions: "Slice plate" (with "Slice
+-/// all plates" in its menu, and progress plus cancel while a slice runs) and
+-/// "Print plate", available only while the sliced G-code still matches the
+-/// plate and the settings. A narrow bar has room for one of them: it offers
+-/// Slice until the plate is sliced, then Print.
++/// Keep Slice reachable at every width, including after a successful slice.
+ struct TopBarActions: View {
+-    let onPrint: () -> Void
+
+     @Environment(AppEnvironment.self) private var environment
+@@ -25,16 +20,8 @@ struct TopBarActions: View {
+
+     var body: some View {
+-        let ready = environment.canPrintPlate
+-        HStack(spacing: 8) {
+-            if environment.slicing.isSlicing {
+-                progressButton
+-            } else if isRegular || !ready {
+-                sliceMenu(prominent: !ready)
+-            }
+-            if isRegular {
+-                printButton(ready: ready)
+-            } else if ready, !environment.slicing.isSlicing {
+-                compactPrintMenu
+-            }
++        if environment.slicing.isSlicing {
++            progressButton
++        } else {
++            sliceMenu(prominent: true)
+         }
+     }
+@@ -51,5 +38,5 @@ struct TopBarActions: View {
+                 Image(systemName: "xmark.circle.fill")
+             }
+-            .frame(height: 36)
++            .frame(height: 44)
+             .padding(.horizontal, 6)
+             .contentShape(Rectangle())
+@@ -88,28 +75,4 @@ struct TopBarActions: View {
+     }
+
+-    private func printButton(ready: Bool) -> some View {
+-        Button(action: onPrint) {
+-            face("Print plate", prominent: ready)
+-        }
+-        .buttonStyle(.plain)
+-        .disabled(!ready)
+-        .opacity(ready ? 1 : 0.45)
+-        .accessibilityIdentifier("action.print")
+-    }
+-
+-    private var compactPrintMenu: some View {
+-        Menu {
+-            Button(action: onPrint) {
+-                Label("Print plate", systemImage: "printer")
+-            }
+-            sliceItems
+-        } label: {
+-            face("Print", prominent: true)
+-        } primaryAction: {
+-            onPrint()
+-        }
+-        .accessibilityIdentifier("action.print")
+-    }
+-
+     private func face(_ title: String, prominent: Bool) -> some View {
+         Text(title)
+@@ -118,5 +81,5 @@ struct TopBarActions: View {
+             .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.9))
+             .padding(.horizontal, isRegular ? 18 : 12)
+-            .frame(height: 36)
++            .frame(height: 44)
+             .background(
+                 prominent ? DesktopTheme.accent : Color.clear,
+diff --git a/Sources/OrcaPad/Features/Home/HomeView.swift b/Sources/OrcaPad/Features/Home/HomeView.swift
+index 9d75eb6..ae0ae28 100644
+--- a/Sources/OrcaPad/Features/Home/HomeView.swift
++++ b/Sources/OrcaPad/Features/Home/HomeView.swift
+@@ -50,5 +50,5 @@ struct HomeView: View {
+                     VStack(alignment: .leading, spacing: 20) {
+                         mainColumn
+-                        accountCard
++                        Text("iPad Orca").font(.headline)
+                         manualLink
+                     }
+@@ -75,5 +75,5 @@ struct HomeView: View {
+     private var sideColumn: some View {
+         VStack(alignment: .leading, spacing: 16) {
+-            accountCard
++            Text("iPad Orca").font(.headline)
+             manualLink
+             Spacer(minLength: 0)

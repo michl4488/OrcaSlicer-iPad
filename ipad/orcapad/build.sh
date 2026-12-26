@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# iPad Orca integration, 2026-12-26. See ../AUTHORS.md.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+pad="$here/upstream"
+engine="$pad/upstream/orcaslicer"
+pin=7e5e564a063a2d63226db25960a82c1b5247d181
+core=74449c731fb5ebcbb13dd950aa2016feef83a76c
+mode="${1:-check}"
+fail() { echo "iPad Orca: $*" >&2; exit 1; }
+case "$mode" in check|host|device) ;; *) fail "usage: bash $0 [check|host|device]" ;; esac
+
+verify_checkout() {
+    local parent="$1" path="$2" expected="$3"
+    [ "$(git -C "$parent" rev-parse "HEAD:$path")" = "$expected" ] || fail "unexpected gitlink: $path"
+    [ -e "$parent/$path/.git" ] || fail "initialize $path as described in README.md"
+    [ "$(git -C "$parent/$path" rev-parse HEAD)" = "$expected" ] || fail "wrong checkout: $path"
+    git -C "$parent/$path" diff --quiet HEAD -- || fail "modified dependency: $path"
+}
+verify_checkout "$root" ipad/orcapad/upstream "$pin"
+verify_checkout "$pad" upstream/orcaslicer "$core"
+grep -Fxq 'set(SoftFever_VERSION "2.5.4")' "$engine/version.inc" || fail "wrong engine version"
+cmp "$root/LICENSE.txt" "$pad/LICENSE"
+cmp "$pad/LICENSE" "$engine/LICENSE.txt"
+echo "OrcaPad $pin / OrcaSlicer 2.5.4 $core"
+if [ "$mode" = host ]; then
+    [ "$(uname -s)" = Linux ] || fail "host contracts require Linux"
+    export CXX="${CXX:-$(command -v clang++ || true)}"
+    [ -x "$CXX" ] || fail "set CXX to the full path of clang++"
+    exec bash "$pad/Bridge/build-host-tests.sh"
+fi
+
+out="$root/ipad/.build/orcapad"
+mkdir -p "$out"
+stage="$(mktemp -d "$out/client.XXXXXXXX")"
+if [ "$mode" = check ]; then trap 'rm -rf "$stage"' EXIT; fi
+# Use tracked client sources only. Never copy a checked-in engine archive.
+git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist LICENSE THIRD_PARTY.md |
+    tar -xf - -C "$stage"
+(
+    cd "$stage"
+    export GIT_CEILING_DIRECTORIES="$out"
+    git apply --no-index --whitespace=error "$here/offline.patch"
+    rm -rf Sources/OrcaPad/Resources/Plugins
+    bash -n Distribution/build-sideload.sh
+    python3 "$here/check.py" "$stage" "$pad"
+)
+if [ "$mode" = check ]; then exit 0; fi
+[ "$(uname -s)" = Darwin ] || fail "device requires macOS and Xcode"
+for tool in brew xcodegen xcrun xcodebuild cmake ninja; do
+    command -v "$tool" >/dev/null || fail "missing $tool"
+done
+case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
+export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
+export BUILD_NUMBER=3 MARKETING_VERSION=0.0.3
+export ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
+git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
+export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
+export ORCAPAD_SLICES=device
+"$(brew --prefix)/bin/bash" "$pad/Bridge/build-xcframework.sh" "$stage/Prebuilt"
+archive="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64/libOrcaBridgeCore.a"
+xcrun lipo "$archive" -verify_arch arm64
+xcrun ar -t "$archive" > "$stage/members.txt"
+grep -Fq 'oneTBB_src_tbb_task_dispatcher.cpp.o' "$stage/members.txt" || fail "missing oneTBB dispatcher"
+echo "Generated project location: $stage/Distribution/OrcaPad.xcodeproj"
+bash "$stage/Distribution/build-sideload.sh"

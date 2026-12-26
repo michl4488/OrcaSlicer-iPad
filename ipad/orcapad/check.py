@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Static checks on the staged iPad Orca client. No engine or network access."""
+import json
+from pathlib import Path
+import plistlib
+import sys
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(f"iPad Orca check failed: {message}")
+
+
+def check_text(path, required=(), forbidden=()):
+    source = path.read_text(encoding="utf-8")
+    for marker in required:
+        require(marker in source, f"{path} missing {marker}")
+    for marker in forbidden:
+        require(marker not in source, f"{path} contains {marker}")
+
+
+def check_profiles(system):
+    a1 = "Bambu Lab A1 0.4 nozzle"
+    for vendor, kind, name in (
+        ("BBL", "machine", a1),
+        ("BBL", "filament", "Bambu PLA Basic @BBL A1"),
+        ("BBL", "process", "0.20mm Standard @BBL A1"),
+        ("Prusa", "machine", "Prusa MK4 0.4 nozzle"),
+        ("Creality", "machine", "Creality Ender-3 V3 0.4 nozzle"),
+    ):
+        index = json.loads((system / (vendor + ".json")).read_bytes())[kind + "_list"]
+        by_name = {item["name"]: item["sub_path"] for item in index}
+        path = system / vendor / by_name[name]
+        profile = json.loads(path.read_bytes())
+        require(profile["name"] == name and profile["type"] == kind, path)
+        require(profile["inherits"] in by_name, f"unlisted parent of {name}")
+        if kind != "machine":
+            require(a1 in profile["compatible_printers"], f"incompatible {name}")
+
+
+def check(stage, pad):
+    bridge = pad / "Bridge"
+    check_text(bridge / "engine-cxx/orca_bridge.h", ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)"])
+    check_text(bridge / "build-xcframework.sh", ["arm64-apple-ios17.0"])
+    check_text(bridge / "engine-sources.sh", ["f1862f38f83568d96e814e469ab61f88336cc595",
+                                              "task_dispatcher task_group_context thread_dispatcher"])
+    check_text(bridge / "build-core.sh", ["-std=c++17 -O2 -DNDEBUG", "-D__TBB_RESUMABLE_TASKS=0"],
+               ["-ffast-math", "-march=native", "-mcpu=native"])
+    check_text(stage / "Package.swift", [".iOS(.v17)", "Prebuilt/OrcaBridgeCore.xcframework"])
+    check_text(stage / "Distribution/project.yml", ['TARGETED_DEVICE_FAMILY: "2"', "PRODUCT_NAME: iPad Orca",
+                                                     'deploymentTarget: "17.0"', "CODE_SIGN_STYLE: Automatic"],
+               ["Python.framework", "install-python.sh"])
+    info = plistlib.loads((stage / "App-Info.plist").read_bytes())
+    require(not {"NSBonjourServices", "NSLocalNetworkUsageDescription",
+                 "NSAppTransportSecurity", "CFBundleURLTypes"}.intersection(info), "network settings")
+    types = {uti.split(".")[-1] for item in info["CFBundleDocumentTypes"] for uti in item["LSItemContentTypes"]}
+    require({"stl", "3mf"} <= types, "missing Files document type")
+    client = stage / "Sources/OrcaPad"
+    app = client / "App"
+    check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",
+                                       "lastOutcome?.jobID", "selectedTab = .preview", "PreviewTabView()"],
+               ["AppTab.device", "onPrint:", "environment.plugins.", "environment.printers."])
+    check_text(app / "AppEnvironment.swift", ['await presets.load(account: "")'],
+               ["plugins.startEnabled()", "await cloud.restore()", "await checkProfileUpdatesAtLaunch()"])
+    check_text(app / "TopBarSliceButton.swift", ["sliceMenu(prominent: true)", "environment.slice(",
+                                                "environment.slicing.cancel()"], ["onPrint", "action.print"])
+    check_text(app / "FileMenu.swift", ["Migrate Filament Presets"], ["onPlugins"])
+    check_text(client / "Stores/PresetStore.swift", ["engine.migrateLegacyFilaments()", "migration.backup"])
+    check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
+    check_text(client / "Features/Preview/PreviewTabView.swift", ["LayerRangeSlider(", "store.upperLayer"])
+    resources = client / "Resources"
+    require(not (resources / "Plugins").exists(), "unexpected plugin resources")
+    for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:
+        require((resources / "Licenses" / name).read_bytes() == (pad / origin).read_bytes(), name)
+    require(any((resources / "Licenses/licenses").glob("*.txt")), "empty license bundle")
+    check_profiles(resources / "system")
+    print("Offline source checks passed for the client, bridge configuration and five preset samples.")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]), Path(sys.argv[2]))

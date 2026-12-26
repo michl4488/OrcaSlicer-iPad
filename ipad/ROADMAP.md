@@ -6,7 +6,7 @@
 
 Our goal is to take an STL from the Files app on an iPad, slice it locally and print it on a Bambu Lab A1. The entire slicing and export process must work offline.
 
-## What works today
+## Existing prototype
 
 The prototype imports STL models and previews individual layers, walls, solid surfaces, internal bridges and Gyroid infill. It estimates material use and travel. **The app cannot yet export printable G-code.**
 
@@ -14,11 +14,15 @@ The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues
 
 ## OrcaPad integration
 
-Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Integration is pending. Preserve both projects’ attribution, license notices and source history.
+Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). The [offline build](orcapad/README.md) applies a small client patch to a temporary copy. Its pinned engine is [OrcaSlicer 2.5.4](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) with bridge ABI 45. The branch name predates that engine update. No earlier pull requests need replaying.
 
 Reuse the native SwiftUI client, Metal viewer, Swift/C++ bridge, OrcaSlicer engine and printer, filament and process profiles across manufacturers. The A1 is our first physical test printer. Keep OrcaSlicer’s English menus and adapt the [interface concept](docs/ui-preview.png) for fingers and Apple Pencil.
 
 The first device checkpoint is a signed app that imports an STL, displays it in 3D, selects compatible profiles and shows layers from local engine output. Keep experimental plugins and network services outside this offline path.
+
+Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, then A14 with 4 GB and A16 with 6 GB. These are test targets. Check narrow windows, landscape, portrait, Pencil, mouse, trackpad and keyboard. Measure memory pressure and thermal state before tuning preview caches and scheduler limits. Preserve geometry and print settings.
+
+Start release measurements after the first engine build. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
 
 ## Reference setup for 0.1.0
 
@@ -38,7 +42,7 @@ The first device checkpoint is a signed app that imports an STL, displays it in 
 - [ ] Compare original engine output with desktop OrcaSlicer using matching profiles and the existing geometry fixtures.
 - [ ] Verify extrusion, retraction, motion limits, cooling and A1 start and end sequences in the original exporter.
 - [ ] Export the file offline on the iPad. Compare the output with desktop OrcaSlicer and check the printer limits and machine commands before testing.
-- [ ] Complete a physical A1 print using that file without slicing it again on a desktop. Document the model, settings, build and result.
+- [ ] Obtain the user's confirmation of a successful A1 print from that file without desktop re-slicing. Development and validation must never connect to a printer or send a job.
 
 Development builds remain in the 0.0.x series until the print succeeds. A signed launch is an intermediate checkpoint.
 
@@ -48,4 +52,4 @@ Future work includes supports, AMS Lite and multicolor printing, network transfe
 
 ## How to help
 
-Start with the [build guide](README.md) and [next checks](DEVELOPMENT_STATUS.md#next-checks). For a geometry discrepancy, include a shareable model, profile settings, layer number and the corresponding desktop and iPad measurements.
+Start with the [build guide](orcapad/README.md) and [next checks](DEVELOPMENT_STATUS.md#next-checks). For a geometry discrepancy, include a shareable model, profile settings, layer number and the corresponding desktop and iPad measurements.

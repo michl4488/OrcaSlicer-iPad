@@ -1,20 +1,24 @@
 # iPad Orca development status
 
-## 0.0.3 · Engineering preview
+## 2026-12-26 · Offline integration · 0.0.3 build 3
 
-The [0.1.0 roadmap](ROADMAP.md) requires a successful A1 print from G-code generated offline on the iPad. A signed launch is the first device checkpoint.
+[Build instructions](orcapad/README.md) · [Roadmap](ROADMAP.md)
 
-- Local checks cover Swift, C++ and the binary pyramid through the command-line client. Run `sh ipad/validation/check-core.sh` from the repository root.
-- The Mac entry point is `sh ipad/check-mac.sh`. Record a successful Xcode build and a physical test separately.
-- The engine computes sections, estimated wall centerlines, solid shell lines, internal bridges and optional Gyroid and travel previews. It cannot emit printable G-code.
+- Verified the bally199/OrcaPad gitlink to OrcaSlicer 74449c73, version.inc **2.5.4**, and bridge header ABI 45. The approved parent remains 7e5e564a on dev/orca-2.5.3. Reuse the existing SwiftUI, Metal, migration, preview and libslic3r paths. The original prototype is retained separately.
+- The compact toolbar previously switched to Print after a slice. Keep Slice available after completion, preserve cancellation and the job-ID transition to Preview, and omit device and plugin entry points. Keep the original filament migration and backup logic. Runtime behavior is unverified.
+- Local Linux checks passed on selected pinned files. Applied the patch to eleven files and compared the results byte for byte, parsed the plist and project YAML, checked shell syntax and compiled a C11 ABI assertion. Matched three A1 presets and two other machines (Prusa and Creality) to their catalogs and parent names. These checks do not resolve inheritance or run Swift.
+- A temporary nested Git fixture with local test IDs exercised staging and rejected a wrong gitlink and dirty dependency. The source check also rejected a missing AGPL file. Direct GitHub cloning was unavailable in this environment. No full checkout, host contracts, XCFramework, app link, unsigned IPA, signing, installation, device run or reference print was verified. Prior CI results concern the prototype.
 
 ## Next checks
 
-**2026-12-25 · Planning only.** [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) is the [selected integration baseline](ROADMAP.md#orcapad-integration). All test results below describe the existing preview.
+1. Reproduce Linux contracts and the unsigned macOS device build. This Linux environment lacks clang++, host development headers, Xcode and Apple SDKs. Validate signing and launch independently on an M1 iPad Pro. Check offline Files import, Metal manipulation, profile selection and migration, repeated Slice and layer scrubbing.
+2. On the first reproduced engine build, verify the linked scheduler and observe concurrent work. The bridge compiles 32 oneTBB 2022.3.0 units with resumable tasks disabled and retains an allocator shim. The desktop TBB recipe references 2021.5.0. Verify the actual macOS ARM64 dependency and iPad build viability before changing anything. Reproduce upstream TSan findings involving libnest2d vertex caches, face neighbors, ConflictChecker and Orient separately from timing.
+3. Compare Release runs on identical cube, pyramid, step, hollow and approximately 500k-triangle STL inputs. Record hashes, resolved presets, settings, timing boundaries, versions, device, repetitions, wall and phase times, CPU concurrency, peak memory, layers, material and geometry. Separate sequential, parallel and original desktop results by host, Mac and iPad. No performance numbers yet.
+4. Check local G-code against the [reference setup](ROADMAP.md#reference-setup-for-010), including nozzle, plate, 15% Gyroid and disabled supports. Audit export, profile interchange, support, multicolor, variable layers, editing, cutting and painting in stages. Review network code offline only.
 
-1. Verify the pinned submodules, licensing, dependencies and build scripts. Check the reported OrcaSlicer 2.5.3 engine and ABI v45 against source.
-2. Reproduce the host tests and macOS arm64 iPad build separately. Verify real oneTBB linkage and investigate reported thread races. Measure speed and memory against desktop with identical inputs before optimizing.
-3. Check preset migration across manufacturers and Slice button visibility. Verify signed device launch, STL import and actual sliced layers. Keep the four-model comparison as a regression test.
+## Earlier prototype results
+
+The remaining entries cover the original preview. Its regression checks are `sh ipad/validation/check-core.sh` and `sh ipad/check-mac.sh`.
 
 ## Package I · Native A1 input validation
 
