@@ -7,6 +7,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [bally199/OrcaPad](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) at `7e5e564a063a2d63226db25960a82c1b5247d181` from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Both development teams provided the technical foundation. The gitlink preserves their source and history.
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
+- [touch.patch](touch.patch) applies after the offline patch. The changes dated 2026-12-26 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 
 ## Prepare a clean checkout
 
@@ -18,7 +19,7 @@ git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcas
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the patch, and checks configuration, source paths, credits resources and sample profiles. It also compares every staged profile JSON path and byte against the pinned engine tree. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies both patches, and checks configuration, source paths, credits resources and sample profiles. It also compares every staged profile JSON path and byte against the pinned engine tree. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -95,6 +96,20 @@ After provisioning, test **iPad Orca** offline. Keep printer connections and pri
 2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
 3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
 4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
+
+## Touch and Pencil checks
+
+Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.
+
+| Area | Steps | Expected result |
+| --- | --- | --- |
+| Navigation | Change between Prepare and Preview in light and dark mode. Resize the window. | File and Slice remain reachable. Tabs scroll on compact widths. Settings scroll under the preset blocks or together with them in short windows. |
+| Camera | Orbit over empty space, pan and pinch together, then double-tap with a finger. | Both Metal views pan and zoom together and can frame the scene. Model dimensions stay unchanged. |
+| Pencil | Enable **Pencil** on the plate. Drag a finger across the model, edit with Pencil and try a pointer. Turn the option off. | The finger orbits while Pencil and pointer can manipulate. A second Pencil tap does not frame the scene. Finger editing returns when disabled. |
+| Transform | Select an object and tap the active tool again. Nudge X by 0.1 mm, rotate Z by 5°, then resize a 20 mm cube by 105% from its original size. Undo each step. | The selected axis changes. A uniform resize gives a 21 mm edge. Interrupting a drag rolls back its preview. Check grouped moves and auto-drop separately. |
+| Profiles | Star a printer, filament and process. Search by vendor. Switch nozzle, change plate, then restart. | Starring never selects a preset. Favorites follow compatibility and search, with separate identities by kind, source, vendor and name. Project-only entries stay temporary. Check the restored selection and unsaved-edit prompt. |
+| Layers | Drag both handles past each other. Toggle one layer, step with the arrows, then leave single-layer mode. Re-slice while in single-layer mode. | The grabbed handle stays active. The lower limit is restored where possible. The new single-layer preview shows only its top layer. |
+| Toolpaths | Play, pause, scrub, step by one move, change layers and leave Preview. Toggle a line type in the legend. | Playback follows existing segments and stops on manual navigation or exit. Color and visibility affect only the preview. Playback speed is illustrative. Compare estimated time and filament with Summary. |
 
 ## Offline export checks
 

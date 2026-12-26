@@ -79,11 +79,22 @@ def check_touch(client):
     check_text(client / "Viewer/MetalCanvas.swift",
                ["configureInput(pencilOnly: pencilEditsOnly)", "fingerOrbit?.isEnabled = pencilOnly",
                 "[.pencil, .indirectPointer, .indirect]",
-                "beginDrag(at: start", "manipulation?.onEnd()"])
+                "beginDrag(at: start", "manipulation?.onEnd()", "manipulation?.onCancel()"])
     check_text(client / "Features/Plate/PlateTabView.swift",
                ["toolButtons([.move, .rotate, .scale])", "plate.pencilEditsOnly", "msaa: viewerMSAA",
                 "nudge: { dx, dy in keyboardMove", "actions.rotate(axis, angleStep)",
-                "apply(axis: .x, newScale: scale(.x) * factor)"])
+                "apply(axis: .x, newScale: scale(.x) * factor)", "document.cancelCanvasDrag()"])
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["let matches = visible", "let pinned = matches.filter", "ipadOrca.presetFavorites.v1",
+                "entry.origin == .system || entry.origin == .user", "selectAfterChooserCloses(kind, name)"])
+    check_text(client / "Features/Preview/LayerRangeSlider.swift",
+               ["@GestureState private var draggingUpper", "drag.startLocation.y", "onChange(target, target)"])
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["preview.playLayer", "preview.layerRange", "store.topLayerProgress == current",
+                "store.loadedIdentity == identity", "store.upperLayer == layer", "playback?.cancel()",
+                "scrubMoves(-1)", "scrubMoves(1)", "singleLayer: store.oneLayerMode"])
+    check_text(client / "Services/GcodePreviewStore.swift",
+               ["lowerLayer = oneLayerMode ? upperLayer : 0", "timeAfterLayer[upperLayer]"])
 
 
 def check(stage, pad):

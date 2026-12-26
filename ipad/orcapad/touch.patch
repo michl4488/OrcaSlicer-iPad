@@ -1,5 +1,121 @@
+diff --git a/Sources/OrcaPad/App/DesktopTheme.swift b/Sources/OrcaPad/App/DesktopTheme.swift
+index 205e853..5eea25d 100644
+--- a/Sources/OrcaPad/App/DesktopTheme.swift
++++ b/Sources/OrcaPad/App/DesktopTheme.swift
+@@ -26,5 +26,5 @@ enum AppTheme: String, CaseIterable, Identifiable {
+
+ private struct FollowsAppTheme: ViewModifier {
+-    @AppStorage(AppTheme.key) private var theme = AppTheme.dark
++    @AppStorage(AppTheme.key) private var theme = AppTheme.system
+
+     func body(content: Content) -> some View {
+@@ -39,7 +39,5 @@ extension View {
+ }
+
+-/// Desktop-OrcaSlicer look for the app shell: the panel greys of the desktop
+-/// application's two themes and its teal accent, plus the shell's fixed
+-/// metrics.
++/// iPad Orca chrome. Keep the Metal and SwiftUI canvas colours in sync.
+ enum DesktopTheme {
+     private static func color(
+@@ -53,12 +51,8 @@ enum DesktopTheme {
+     }
+
+-    /// OrcaSlicer's accent teal (#009688).
+-    static let accent = Color(red: 0.0, green: 150.0 / 255.0, blue: 136.0 / 255.0)
+-    /// Accent-coloured text: lighter on the dark panels.
+-    static let accentText = color(light: (0, 137, 123), dark: (77, 182, 172))
+-    /// The same on the top bar, which is dark in both themes.
+-    static let topBarAccentText = Color(red: 77.0 / 255.0, green: 182.0 / 255.0, blue: 172.0 / 255.0)
+-    /// Desktop's top bar keeps its dark grey and white text in light mode.
+-    static let topBarBackground = color(light: (38, 46, 48), dark: (43, 43, 47))
++    static let accent = Color(red: 0, green: 130.0 / 255.0, blue: 84.0 / 255.0)
++    static let accentText = color(light: (0, 112, 74), dark: (91, 219, 166))
++    static let topBarAccentText = color(light: (18, 26, 34), dark: (252, 252, 253))
++    static let topBarBackground = color(light: (255, 255, 255), dark: (43, 43, 47))
+     static let barBackground = color(light: (255, 255, 255), dark: (43, 43, 47))
+     static let panelBackground = color(light: (255, 255, 255), dark: (43, 43, 47))
+@@ -77,11 +71,11 @@ enum DesktopTheme {
+     static let outline = color(light: (172, 172, 172), dark: (118, 118, 121))
+
+-    /// 3D canvas background (desktop DEFAULT_BG_LIGHT_COLOR and _DARK).
++    /// Match the cool backdrop in the iPad layout.
+     static func canvasClearColor(_ scheme: ColorScheme) -> MTLClearColor {
+         scheme == .light
+-            ? MTLClearColor(red: 0.906, green: 0.906, blue: 0.906, alpha: 1)
++            ? MTLClearColor(red: 0.875, green: 0.898, blue: 0.941, alpha: 1)
+             : MTLClearColor(red: 0.329, green: 0.329, blue: 0.353, alpha: 1)
+     }
+-    static let canvasClear = color(light: (231, 231, 231), dark: (84, 84, 90))
++    static let canvasClear = color(light: (223, 229, 240), dark: (84, 84, 90))
+
+     static let topBarHeight: CGFloat = 48
+diff --git a/Sources/OrcaPad/App/DesktopTopBar.swift b/Sources/OrcaPad/App/DesktopTopBar.swift
+index 32b6880..464a610 100644
+--- a/Sources/OrcaPad/App/DesktopTopBar.swift
++++ b/Sources/OrcaPad/App/DesktopTopBar.swift
+@@ -18,8 +18,8 @@ struct DesktopTopBar<Leading: View>: View {
+         HStack(spacing: 0) {
+             leading
+-            if pages.isEmpty || sizeClass == .regular {
++            if sizeClass == .regular {
+                 tabs
+             } else {
+-                // A phone has no room for more: the row scrolls.
++                // Keep File and Slice reachable in narrow iPad windows.
+                 ScrollView(.horizontal, showsIndicators: false) {
+                     HStack(spacing: 0) { tabs }
+@@ -50,8 +50,8 @@ struct DesktopTopBar<Leading: View>: View {
+                         .minimumScaleFactor(0.8)
+                         .foregroundStyle(
+-                            selection == tab ? DesktopTheme.topBarAccentText : Color.white.opacity(0.78)
++                            selection == tab ? DesktopTheme.topBarAccentText : Color.primary.opacity(0.82)
+                         )
+                         .padding(.horizontal, sizeClass == .regular ? 18 : 6)
+-                        .frame(height: DesktopTheme.topBarHeight)
++                        .frame(minWidth: 44, minHeight: DesktopTheme.topBarHeight)
+                         .overlay(alignment: .bottom) {
+                             Rectangle()
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+index a4d57b0..e1ce280 100644
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -75,5 +75,6 @@ struct FileMenu: View {
+         } label: {
+             HStack(spacing: 3) {
+-                Text("File")
++                Image(systemName: "line.3.horizontal")
++                if sizeClass == .regular { Text("File") }
+                 if sizeClass == .regular {
+                     Image(systemName: "chevron.down").font(.caption2)
+@@ -81,11 +82,12 @@ struct FileMenu: View {
+             }
+             .font(.subheadline.weight(.semibold))
+-            .foregroundStyle(Color.white.opacity(0.9))
++            .foregroundStyle(DesktopTheme.topBarAccentText)
+             .padding(.horizontal, sizeClass == .regular ? 14 : 7)
+-            .frame(height: DesktopTheme.topBarHeight)
++            .frame(minWidth: 44, minHeight: DesktopTheme.topBarHeight)
+             .contentShape(Rectangle())
+         }
+         .buttonStyle(.plain)
+         .disabled(document.isBusy)
++        .accessibilityLabel("File")
+         .accessibilityIdentifier("menu.file")
+     }
+diff --git a/Sources/OrcaPad/App/PreferencesScreen.swift b/Sources/OrcaPad/App/PreferencesScreen.swift
+index fa04f55..2c0f763 100644
+--- a/Sources/OrcaPad/App/PreferencesScreen.swift
++++ b/Sources/OrcaPad/App/PreferencesScreen.swift
+@@ -16,5 +16,5 @@ struct PreferencesScreen: View {
+     // General
+     @AppStorage("units.inches") private var measureInches = false
+-    @AppStorage(AppTheme.key) private var theme = AppTheme.dark
++    @AppStorage(AppTheme.key) private var theme = AppTheme.system
+     @AppStorage(TipCatalog.Storage.enabledKey) private var tipsEnabled = true
+     @AppStorage("slice.auto") private var autoSlice = false
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 0c54882..2d76ad4 100644
+index 0c54882..75eab98 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -14,7 +130,13 @@ index 0c54882..2d76ad4 100644
 +                    nudge: { dx, dy in keyboardMove(dx: dx, dy: dy) },
                      rotate: { axis, degrees in
                          Task { await document.rotateSelected(axis: axis, degrees: degrees) }
-@@ -795,5 +797,7 @@ struct PlateTabView: View {
+@@ -761,4 +763,5 @@ struct PlateTabView: View {
+                 },
+                 onEnd: { Task { await document.commitSelectedTransform() } },
++                onCancel: { document.cancelCanvasDrag() },
+                 onPaint: { hit, viewDir in
+                     Task { await document.paint(at: hit, viewDir: viewDir) }
+@@ -795,5 +798,7 @@ struct PlateTabView: View {
                      canvasContextMenu(objectID: objectID, instanceID: instanceID)
                  }
 -                )
@@ -23,7 +145,7 @@ index 0c54882..2d76ad4 100644
 +                pencilEditsOnly: pencilEditsOnly
              )
              // MSAA rebuild: pipelines are compiled for the view's sample
-@@ -806,4 +810,25 @@ struct PlateTabView: View {
+@@ -806,10 +811,28 @@ struct PlateTabView: View {
      }
 
 +    private func toolButtons(_ modes: [GizmoMode]) -> some View {
@@ -49,12 +171,22 @@ index 0c54882..2d76ad4 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -901,4 +926,20 @@ struct PlateTabView: View {
+-    /// The Plate tab chrome: ONE wide, horizontally SCROLLABLE pill. The
+-    /// main tools are first-class buttons again (no nesting): Undo / Redo |
+-    /// Menu (file + clipboard + objects) | Arrange / Fill bed / Orient |
+-    /// Select / Move / Rotate / Scale / Lay flat | filament slot chips.
++    /// Keep transforms near Add even when later actions scroll off screen.
+     private var topBar: some View {
+         ScrollView(.horizontal, showsIndicators: false) {
+@@ -901,4 +924,23 @@ struct PlateTabView: View {
                  }
                  .disabled(document.isBusy)
 +                toolButtons([.move, .rotate, .scale])
 +                Button {
 +                    pencilEditsOnly.toggle()
++                    environment.status.report(.document, pencilEditsOnly
++                        ? "Edit with Apple Pencil or a pointer. Drag a finger to orbit."
++                        : "Finger editing enabled.")
 +                } label: {
 +                    ChromeToolLabel(symbol: "applepencil", label: "Pencil")
 +                        .foregroundStyle(pencilEditsOnly ? Color.white : Color.primary)
@@ -70,7 +202,7 @@ index 0c54882..2d76ad4 100644
 +                Divider().frame(height: 28)
                  PlateActionButton(
                      symbol: "plus.rectangle.on.rectangle", label: "Add plate",
-@@ -953,19 +994,5 @@ struct PlateTabView: View {
+@@ -953,19 +995,5 @@ struct PlateTabView: View {
                  // Slice lives in the app's top bar (desktop: top right).
                  Divider().frame(height: 28)
 -                ForEach(Array(GizmoMode.allCases.enumerated()), id: \.offset) { _, mode in
@@ -91,13 +223,20 @@ index 0c54882..2d76ad4 100644
 +                toolButtons(GizmoMode.allCases.filter { ![GizmoMode.move, .rotate, .scale].contains($0) })
                  // Filaments live in the sidebar's Filament block (desktop).
              }
-@@ -3355,4 +3382,5 @@ private struct ManipulationActions {
+@@ -1477,5 +1505,5 @@ struct PlateTabView: View {
+     }
+
+-    /// Desktop arrow keys: move the selection on the bed plane, 10 mm
++    /// Arrow keys and touch nudges share one commit path. Desktop keys move 10 mm
+     /// (Shift = the 1 mm snap step) — the same begin/preview/commit chain
+     /// the drag gesture runs (one "Move" undo step per key press).
+@@ -3355,4 +3383,5 @@ private struct ManipulationActions {
      /// Absolute transform + the undo-step label ("Move", "Scale", ...).
      let setTransform: (InstanceTransform, String) -> Void
 +    let nudge: (Double, Double) -> Void
      let rotate: (EngineAxis, Double) -> Void
      let resetRotation: () -> Void
-@@ -3555,4 +3583,17 @@ private struct ManipulationPanel: View {
+@@ -3555,4 +3584,17 @@ private struct ManipulationPanel: View {
      // (auto drop off, ABI v41) gets a Z field — the Bridge keeps floating
      // offsets instead of re-resting them.
 +    @State private var moveStep = 1.0
@@ -115,7 +254,7 @@ index 0c54882..2d76ad4 100644
 +
      private var movePanel: some View {
          VStack(alignment: .leading, spacing: 10) {
-@@ -3570,4 +3611,21 @@ private struct ManipulationPanel: View {
+@@ -3570,4 +3612,21 @@ private struct ManipulationPanel: View {
                  }
              }
 +            HStack(spacing: 4) {
@@ -137,21 +276,21 @@ index 0c54882..2d76ad4 100644
 +            }
              if let autoDrop, let onSetAutoDrop {
                  HStack(spacing: 8) {
-@@ -3611,5 +3669,5 @@ private struct RotatePanel: View {
+@@ -3611,5 +3670,5 @@ private struct RotatePanel: View {
      let actions: ManipulationActions
 
 -    static let step = 15.0
 +    @State private var angleStep = 15.0
 
      @State private var relativeDegrees = ""
-@@ -3639,5 +3697,5 @@ private struct RotatePanel: View {
+@@ -3639,5 +3698,5 @@ private struct RotatePanel: View {
                          Text(candidate.label)
                              .font(.body.weight(.semibold))
 -                            .frame(maxWidth: .infinity, minHeight: 36)
 +                            .frame(maxWidth: .infinity, minHeight: 44)
                              .foregroundStyle(axis == candidate ? Color.white : candidate.color)
                              .background(
-@@ -3672,18 +3730,26 @@ private struct RotatePanel: View {
+@@ -3672,18 +3731,26 @@ private struct RotatePanel: View {
                  .buttonStyle(.bordered)
                  Spacer()
 -                Button { actions.rotate(axis, -Self.step) } label: {
@@ -184,7 +323,7 @@ index 0c54882..2d76ad4 100644
 +                .accessibilityLabel("Rotate forward")
              }
              Button(role: .destructive) {
-@@ -3804,4 +3870,22 @@ private struct ScalePanel: View {
+@@ -3804,4 +3871,22 @@ private struct ScalePanel: View {
                  .buttonStyle(.bordered)
              }
 +            if uniform {
@@ -207,14 +346,14 @@ index 0c54882..2d76ad4 100644
 +            }
              // Scale percentages: one aligned row
              HStack(alignment: .bottom, spacing: 14) {
-@@ -3981,4 +4065,6 @@ private struct ToolsPanel<Content: View>: View {
+@@ -3981,4 +4066,6 @@ private struct ToolsPanel<Content: View>: View {
                          .font(.title3)
                          .foregroundStyle(.secondary)
 +                        .frame(width: 44, height: 44)
 +                        .contentShape(Rectangle())
                  }
                  .buttonStyle(.plain)
-@@ -3987,7 +4073,10 @@ private struct ToolsPanel<Content: View>: View {
+@@ -3987,7 +4074,10 @@ private struct ToolsPanel<Content: View>: View {
              .frame(height: 44)
              if expanded {
 -                content()
@@ -228,7 +367,7 @@ index 0c54882..2d76ad4 100644
 +                .transition(.opacity.combined(with: .move(edge: .bottom)))
              }
          }
-@@ -4084,9 +4173,9 @@ struct ChromeToolLabel: View {
+@@ -4084,9 +4174,9 @@ struct ChromeToolLabel: View {
                  .frame(height: 21)
              Text(label)
 -                .font(.system(size: 9))
@@ -240,6 +379,746 @@ index 0c54882..2d76ad4 100644
 +        .frame(minWidth: 48, minHeight: 44)
          .contentShape(Rectangle())
      }
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+index 8701908..db4dacf 100644
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -146,14 +146,17 @@ struct PrepareTabView: View {
+     /// everything scrolls together so the settings are not squeezed out.
+     private var editor: some View {
+-        Group {
++        GeometryReader { geometry in
++            // In short windows let the preset blocks scroll with their settings.
++            let fixedHeader = isRegular && geometry.size.height >= 600 &&
++                presets.filamentSlots.count <= 2
+             if processScope == .objects {
+                 VStack(spacing: 0) {
+                     // The narrow panel has no room for the other blocks here.
+-                    if isRegular { sidebarHeader.modifier(HeaderInsets()) } else {
++                    if fixedHeader { sidebarHeader.modifier(HeaderInsets()) } else {
+                         processBlock.modifier(HeaderInsets())
+                     }
+                     SidebarObjectsView()
+                 }
+-            } else if isRegular {
++            } else if fixedHeader {
+                 VStack(spacing: 0) {
+                     sidebarHeader.modifier(HeaderInsets())
+@@ -276,5 +279,5 @@ struct PrepareTabView: View {
+         }
+         .padding(.horizontal, 10)
+-        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
++        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+         .background(DesktopTheme.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+         .contentShape(RoundedRectangle(cornerRadius: 7))
+@@ -287,5 +290,5 @@ struct PrepareTabView: View {
+             Image(systemName: symbol)
+                 .font(.body)
+-                .frame(width: 40, height: 40)
++                .frame(width: 44, height: 44)
+                 .background(DesktopTheme.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+                 .contentShape(RoundedRectangle(cornerRadius: 7))
+@@ -298,9 +301,9 @@ struct PrepareTabView: View {
+     /// combo on iPad, a sheet on iPhone).
+     private func presetChooser(
+-        entries: [PresetEntry], selected: String, onSelect: @escaping (String) -> Void
++        kind: PresetKind, entries: [PresetEntry], selected: String, onSelect: @escaping (String) -> Void
+     ) -> some View {
+         List {
+             InlinePresetList(
+-                entries: entries,
++                kind: kind, entries: entries,
+                 selected: selected,
+                 filterCompatible: filterCompatible,
+@@ -326,5 +329,5 @@ struct PrepareTabView: View {
+         )) {
+             presetChooser(
+-                entries: presetList(for: kind),
++                kind: kind, entries: presetList(for: kind),
+                 selected: currentPreset(for: kind)
+             ) { name in
+@@ -402,5 +405,5 @@ struct PrepareTabView: View {
+                     }
+                     .font(.callout)
+-                    .frame(minHeight: 30)
++                    .frame(minHeight: 44)
+                     .contentShape(Rectangle())
+                 }
+@@ -506,5 +509,5 @@ struct PrepareTabView: View {
+             Image(systemName: "ellipsis.circle")
+                 .font(.body)
+-                .frame(width: 40, height: 30)
++                .frame(width: 44, height: 44)
+                 .contentShape(Rectangle())
+         }
+@@ -534,5 +537,5 @@ struct PrepareTabView: View {
+                     } label: {
+                         Image(systemName: "drop.halffull")
+-                            .frame(width: 40, height: 30)
++                            .frame(width: 44, height: 44)
+                             .contentShape(Rectangle())
+                     }
+@@ -544,5 +547,5 @@ struct PrepareTabView: View {
+                 } label: {
+                     Image(systemName: "minus")
+-                        .frame(width: 40, height: 30)
++                        .frame(width: 44, height: 44)
+                         .contentShape(Rectangle())
+                 }
+@@ -554,5 +557,5 @@ struct PrepareTabView: View {
+                 } label: {
+                     Image(systemName: "plus")
+-                        .frame(width: 40, height: 30)
++                        .frame(width: 44, height: 44)
+                         .contentShape(Rectangle())
+                 }
+@@ -599,5 +602,5 @@ struct PrepareTabView: View {
+                 .foregroundStyle(.white)
+                 .shadow(color: .black.opacity(0.7), radius: 1)
+-                .frame(width: 30, height: 40)
++                .frame(width: 44, height: 44)
+                 .background(Color(hex: colour) ?? .gray, in: RoundedRectangle(cornerRadius: 6))
+                 .overlay(
+@@ -625,5 +628,5 @@ struct PrepareTabView: View {
+         )) {
+             presetChooser(
+-                entries: presetList(for: .filament),
++                kind: .filament, entries: presetList(for: .filament),
+                 selected: slot.presetName
+             ) { name in
+@@ -656,5 +659,5 @@ struct PrepareTabView: View {
+                     PresetActionsMenu(kind: .process)
+                         .labelStyle(.iconOnly)
+-                        .frame(minWidth: 32, minHeight: 30)
++                        .frame(minWidth: 44, minHeight: 44)
+                 }
+             }
+@@ -689,5 +692,5 @@ struct PrepareTabView: View {
+         .font(.callout)
+         .padding(.horizontal, 10)
+-        .frame(minHeight: 36)
++        .frame(minHeight: 44)
+         .background(DesktopTheme.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+     }
+@@ -713,5 +716,5 @@ struct PrepareTabView: View {
+             .font(.caption.weight(.medium))
+             .fixedSize()
+-            .frame(minHeight: 30)
++            .frame(minHeight: 44)
+             .contentShape(Rectangle())
+         }
+@@ -982,5 +985,5 @@ struct PrepareTabView: View {
+             if expandedKind == kind {
+                 InlinePresetList(
+-                    entries: presetList(for: kind),
++                    kind: kind, entries: presetList(for: kind),
+                     selected: currentPreset(for: kind),
+                     filterCompatible: filterCompatible,
+@@ -1354,5 +1357,20 @@ private struct HeaderInsets: ViewModifier {
+ }
+
++private struct PresetFavorite: Codable, Hashable {
++    let kind: Int32
++    let origin: UInt8
++    let vendor: String
++    let name: String
++
++    init(_ kind: PresetKind, _ entry: PresetEntry) {
++        self.kind = kind.rawValue
++        origin = entry.origin.rawValue
++        vendor = entry.vendor
++        name = entry.name
++    }
++}
++
+ private struct InlinePresetList: View {
++    let kind: PresetKind
+     let entries: [PresetEntry]
+     let selected: String
+@@ -1365,14 +1383,16 @@ private struct InlinePresetList: View {
+     @State private var search = ""
+     @State private var showIncompatible = false
++    @AppStorage("ipadOrca.presetFavorites.v1") private var favoritesData = Data()
+
+     private var visible: [PresetEntry] {
+-        let filtering = globalFilter ? !showIncompatible : false
++        let filtering = filterCompatible && globalFilter && !showIncompatible
+         var list = filtering && entries.contains(where: { !$0.isCompatible })
+             ? entries.filter(\.isCompatible)
+             : entries
+-        if !search.isEmpty {
++        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
++        if !query.isEmpty {
+             list = list.filter {
+-                $0.name.localizedCaseInsensitiveContains(search) ||
+-                    $0.vendor.localizedCaseInsensitiveContains(search)
++                $0.name.localizedCaseInsensitiveContains(query) ||
++                    $0.vendor.localizedCaseInsensitiveContains(query)
+             }
+         }
+@@ -1380,6 +1400,9 @@ private struct InlinePresetList: View {
+     }
+
+-    private var groups: [(vendor: String, entries: [PresetEntry])] {
+-        let visibleList = visible
++    private func groups(_ favorites: Set<PresetFavorite>) -> [(vendor: String, entries: [PresetEntry])] {
++        // Use only the engine's current entries, after filtering for this printer.
++        let matches = visible
++        let pinned = matches.filter { favorites.contains(PresetFavorite(kind, $0)) }
++        let visibleList = matches.filter { !favorites.contains(PresetFavorite(kind, $0)) }
+         let others = visibleList.filter { $0.origin != .system }
+         let byVendor = Dictionary(grouping: visibleList.filter { $0.origin == .system }) {
+@@ -1387,4 +1410,5 @@ private struct InlinePresetList: View {
+         }
+         var result: [(String, [PresetEntry])] = []
++        if !pinned.isEmpty { result.append(("Favorites", pinned)) }
+         if !others.isEmpty { result.append(("Project / user", others)) }
+         result.append(contentsOf: byVendor.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 })
+@@ -1393,4 +1417,6 @@ private struct InlinePresetList: View {
+
+     var body: some View {
++        let favorites = (try? JSONDecoder().decode(Set<PresetFavorite>.self, from: favoritesData)) ?? []
++        let sections = groups(favorites)
+         Section {
+             HStack(spacing: 8) {
+@@ -1402,35 +1428,72 @@ private struct InlinePresetList: View {
+                     .autocorrectionDisabled()
+                     .textInputAutocapitalization(.never)
++                if !search.isEmpty {
++                    Button { search = "" } label: {
++                        Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
++                    }
++                    .buttonStyle(.borderless)
++                    .accessibilityLabel("Clear search")
++                }
+             }
++            .frame(minHeight: 44)
+             .font(.callout)
+-            if entries.contains(where: { !$0.isCompatible }) {
++            if filterCompatible && globalFilter && entries.contains(where: { !$0.isCompatible }) {
+                 Toggle("Show incompatible presets", isOn: $showIncompatible)
+-                    .font(.caption)
++                    .font(.callout)
++            }
++            if sections.isEmpty {
++                Text("No matching presets").foregroundStyle(.secondary)
+             }
+         }
+-        ForEach(groups, id: \.vendor) { group in
++        ForEach(sections, id: \.vendor) { group in
+             Section(group.vendor) {
+                 ForEach(group.entries, id: \.name) { entry in
+-                    Button {
+-                        onSelect(entry.name)
+-                    } label: {
+-                        HStack {
+-                            if entry.name == selected {
+-                                Image(systemName: "checkmark")
+-                                    .foregroundStyle(Color.accentColor)
+-                            }
+-                            Text(entry.name)
+-                                .foregroundStyle(entry.isCompatible ? Color.primary : Color.secondary)
+-                                .lineLimit(1)
+-                                .minimumScaleFactor(0.6)
+-                            if !entry.isCompatible {
+-                                Image(systemName: "exclamationmark.triangle")
+-                                    .font(.caption2)
+-                                    .foregroundStyle(.orange)
+-                            }
+-                            Spacer()
+-                        }
++                    row(entry, favorites: favorites)
++                }
++            }
++        }
++    }
++
++    private func row(_ entry: PresetEntry, favorites: Set<PresetFavorite>) -> some View {
++        let key = PresetFavorite(kind, entry)
++        let marked = favorites.contains(key)
++        return HStack(spacing: 4) {
++            Button {
++                onSelect(entry.name)
++            } label: {
++                HStack {
++                    if entry.name == selected {
++                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                     }
++                    Text(entry.name)
++                        .foregroundStyle(entry.isCompatible ? Color.primary : Color.secondary)
++                        .multilineTextAlignment(.leading)
++                        .lineLimit(2)
++                    if !entry.isCompatible {
++                        Image(systemName: "exclamationmark.triangle")
++                            .foregroundStyle(.orange)
++                            .accessibilityLabel("Incompatible")
++                    }
++                    Spacer(minLength: 0)
++                }
++                .frame(minHeight: 44)
++                .contentShape(Rectangle())
++            }
++            .buttonStyle(.plain)
++            .accessibilityAddTraits(entry.name == selected ? .isSelected : [])
++            if entry.origin == .system || entry.origin == .user {
++                Button {
++                    var updated = favorites
++                    if marked { updated.remove(key) } else { updated.insert(key) }
++                    if let encoded = try? JSONEncoder().encode(updated) { favoritesData = encoded }
++                } label: {
++                    Image(systemName: marked ? "star.fill" : "star")
++                        .foregroundStyle(marked ? Color.orange : Color.secondary)
++                        .frame(width: 44, height: 44)
++                        .contentShape(Rectangle())
+                 }
++                .buttonStyle(.borderless)
++                .accessibilityLabel((marked ? "Remove favorite " : "Favorite ") + entry.name)
++                .accessibilityIdentifier("presets.favorite." + entry.name)
+             }
+         }
+diff --git a/Sources/OrcaPad/Features/Preview/LayerRangeSlider.swift b/Sources/OrcaPad/Features/Preview/LayerRangeSlider.swift
+index 6810ab4..2a43828 100644
+--- a/Sources/OrcaPad/Features/Preview/LayerRangeSlider.swift
++++ b/Sources/OrcaPad/Features/Preview/LayerRangeSlider.swift
+@@ -15,9 +15,10 @@ struct LayerRangeSlider: View {
+     let upper: Int
+     let maximum: Int
++    let singleLayer: Bool
+     let label: (Int) -> String
+     let onChange: (_ lower: Int, _ upper: Int) -> Void
+
+     private let thumbSize: CGFloat = 26
+-    @State private var draggingUpper = false
++    @GestureState private var draggingUpper: Bool? = nil
+
+     var body: some View {
+@@ -36,6 +37,8 @@ struct LayerRangeSlider: View {
+                     .offset(y: y(upper, height) + thumbSize / 2)
+
++                if !singleLayer && lower != upper {
++                    thumb(value: lower, height: height, isUpper: false)
++                }
+                 thumb(value: upper, height: height, isUpper: true)
+-                thumb(value: lower, height: height, isUpper: false)
+             }
+             .frame(maxWidth: .infinity)
+@@ -44,12 +47,14 @@ struct LayerRangeSlider: View {
+             .gesture(
+                 DragGesture(minimumDistance: 0, coordinateSpace: .named("layer-track"))
++                    .updating($draggingUpper) { drag, handle, _ in
++                        if handle == nil { handle = upperHandle(at: drag.startLocation.y, height: height) }
++                    }
+                     .onChanged { drag in
+-                        // Decide the target thumb ONCE per drag: whichever
+-                        // thumb center is nearest the touch (ties -> upper).
+-                        let distanceUpper = abs(drag.location.y - (y(upper, height) + thumbSize / 2))
+-                        let distanceLower = abs(drag.location.y - (y(lower, height) + thumbSize / 2))
+                         let target = value(at: drag.location.y, height: height)
+-                        if distanceUpper <= distanceLower {
+-                            onChange(min(lower, target), max(target, lower))
++                        let selectedUpper = draggingUpper ?? upperHandle(at: drag.startLocation.y, height: height)
++                        if singleLayer {
++                            onChange(target, target)
++                        } else if selectedUpper {
++                            onChange(lower, max(target, lower))
+                         } else {
+                             onChange(min(target, upper), upper)
+@@ -60,4 +65,11 @@ struct LayerRangeSlider: View {
+     }
+
++    private func upperHandle(at start: CGFloat, height: CGFloat) -> Bool {
++        let midpoint = (y(upper, height) + y(lower, height) + thumbSize) / 2
++        if singleLayer || upper == 0 { return true }
++        if lower == maximum { return false }
++        return start <= midpoint
++    }
++
+     private func y(_ value: Int, _ height: CGFloat) -> CGFloat {
+         guard maximum > 0 else { return height }
+@@ -78,4 +90,5 @@ struct LayerRangeSlider: View {
+                 .shadow(radius: 2)
+             Text(label(current))
++                .opacity(isUpper || abs(y(lower, height) - y(upper, height)) >= thumbSize ? 1 : 0)
+                 .font(.caption2.monospaced())
+                 .padding(.horizontal, 6)
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+index 23aa5b5..a4e39a0 100644
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -25,4 +25,7 @@ struct PreviewTabView: View {
+     /// Desktop "Jump to layer": typed layer number.
+     @State private var jumpLayerText = ""
++    @State private var savedRange: (identity: String?, lower: Int)?
++    @Environment(\.scenePhase) private var scenePhase
++    @State private var playback: Task<Void, Never>?
+     /// Desktop layer ticks: custom G-code (pause / colour change / custom).
+     @State private var ticksPresented = false
+@@ -316,42 +319,29 @@ struct PreviewTabView: View {
+             .ignoresSafeArea()
+
+-            // One wide top pill bar (Plate-style chrome): Scheme | View |
+-            // Open | Share. The former left dock is gone.
++            // The overlay reserves its own control heights in Split View.
+             VStack(spacing: 8) {
+-                topBar
+-                    .padding(.horizontal, 12)
+-                    .padding(.top, 8)
+-                if showLegend {
+-                    legend
+-                        // Desktop corner, clear of the layer slider's labels.
+-                        .frame(maxWidth: .infinity, alignment: isRegular ? .trailing : .leading)
+-                        .padding(.leading, 12)
+-                        .padding(.trailing, isRegular ? 112 : 12)
++                topBar.padding(.horizontal, 12)
++                HStack(alignment: .top, spacing: 0) {
++                    if showLegend {
++                        ScrollView {
++                            legend
++                        }
++                        .scrollBounceBehavior(.basedOnSize)
++                        .frame(maxWidth: isRegular ? 240 : 190)
++                    }
++                    Spacer(minLength: 0)
++                    layerRail
+                 }
+-                Spacer()
+-            }
+-
+-            // Right: desktop-style vertical layer range slider.
+-            HStack {
+-                Spacer()
+-                LayerRangeSlider(
+-                    lower: store.lowerLayer,
+-                    upper: store.upperLayer,
+-                    maximum: max(store.layerCount - 1, 0),
+-                    label: layerLabel,
+-                    onChange: { store.setLayerRange(lower: $0, upper: $1) }
+-                )
+-                .frame(width: 44)
+-                .frame(maxHeight: .infinity)
+-                .padding(.trailing, 12)
+-            }
+-            .padding(.top, 70)
+-            .padding(.bottom, 110)
+-
+-            VStack {
+-                Spacer()
++                .padding(.horizontal, 12)
+                 bottomPanel
+             }
++            .padding(.top, 8)
++        }
++        .onDisappear { stopPlayback() }
++        .onChange(of: scenePhase) { _, phase in
++            if phase != .active { stopPlayback() }
+         }
++        .onChange(of: store.loadedIdentity) { _, _ in stopPlayback() }
++        .onChange(of: store.upperLayer) { _, _ in stopPlayback() }
+         // Hardware-keyboard parity for the preview sliders (desktop arrow
+         // keys): hidden zero-size buttons — the same mechanism the Plate
+@@ -388,5 +378,5 @@ struct PreviewTabView: View {
+         Button("Move forward ×5", action: { scrubMoves(5) })
+             .keyboardShortcut(.rightArrow, modifiers: .shift)
+-        Button("One layer mode", action: { store.oneLayerMode.toggle() })
++        Button("One layer mode", action: { toggleSingleLayer() })
+             .keyboardShortcut("l", modifiers: [])
+         Button("G-code window", action: { lineWindowPresented.toggle() })
+@@ -394,14 +384,124 @@ struct PreviewTabView: View {
+     }
+
+-    /// Translates the visible layer band (top handle first, span kept);
+-    /// in one-layer mode the store collapses it to single-layer walking.
++    private func toggleSingleLayer() {
++        if store.oneLayerMode {
++            store.oneLayerMode = false
++            let lower = savedRange?.identity == store.loadedIdentity ? savedRange?.lower ?? 0 : 0
++            store.setLayerRange(lower: min(lower, store.upperLayer), upper: store.upperLayer)
++            savedRange = nil
++        } else {
++            savedRange = (store.loadedIdentity, store.lowerLayer)
++            store.oneLayerMode = true
++        }
++    }
++
++    private var layerRail: some View {
++        GeometryReader { proxy in
++            VStack(spacing: 2) {
++                if proxy.size.height >= 195 {
++                    Text("\(store.upperLayer + 1)/\(store.layerCount)")
++                        .font(.caption.monospacedDigit().weight(.semibold))
++                        .lineLimit(1)
++                        .minimumScaleFactor(0.6)
++                        .padding(.top, 6)
++                }
++                LayerRangeSlider(
++                    lower: store.lowerLayer, upper: store.upperLayer,
++                    maximum: max(store.layerCount - 1, 0),
++                    singleLayer: store.oneLayerMode,
++                    label: layerLabel,
++                    onChange: { store.setLayerRange(lower: $0, upper: $1) }
++                )
++                .frame(width: 44)
++                .accessibilityElement(children: .ignore)
++                .accessibilityLabel("Visible layers")
++                .accessibilityValue("\(store.lowerLayer + 1) to \(store.upperLayer + 1) of \(store.layerCount)")
++                .accessibilityAdjustableAction { direction in
++                    switch direction {
++                    case .increment: stepLayer(1)
++                    case .decrement: stepLayer(-1)
++                    @unknown default: break
++                    }
++                }
++                .accessibilityIdentifier("preview.layerRange")
++                if proxy.size.height >= 195 {
++                    stepButton("chevron.up", "Next layer", disabled: store.upperLayer >= store.layerCount - 1) {
++                        stepLayer(1)
++                    }
++                    if proxy.size.height >= 260 {
++                        Button(action: toggleSingleLayer) {
++                            Image(systemName: store.oneLayerMode ? "1.circle.fill" : "square.3.layers.3d")
++                                .frame(width: 44, height: 44)
++                                .contentShape(Rectangle())
++                        }
++                        .accessibilityLabel("One layer mode")
++                        .accessibilityValue(store.oneLayerMode ? "On" : "Off")
++                    }
++                    stepButton("chevron.down", "Previous layer", disabled: store.upperLayer == 0) {
++                        stepLayer(-1)
++                    }
++                }
++            }
++            .frame(maxWidth: .infinity, maxHeight: .infinity)
++        }
++        .frame(width: 64)
++        .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 12))
++    }
++
++    private func stepButton(
++        _ symbol: String, _ title: String, disabled: Bool, action: @escaping () -> Void
++    ) -> some View {
++        Button(action: action) {
++            Image(systemName: symbol)
++                .frame(width: 44, height: 44)
++                .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .disabled(disabled)
++        .accessibilityLabel(title)
++        .accessibilityIdentifier("preview." + symbol)
++    }
++
++    /// Keep the bottom of a full stack anchored when stepping back and forth.
+     private func stepLayer(_ delta: Int) {
+         let last = max(store.layerCount - 1, 0)
+         let span = store.upperLayer - store.lowerLayer
+         let target = min(max(store.upperLayer + delta, 0), last)
+-        store.setLayerRange(lower: max(0, target - span), upper: target)
++        let lower = store.lowerLayer == 0 ? 0 : max(0, target - span)
++        store.setLayerRange(lower: lower, upper: target)
++    }
++
++    private func stopPlayback() {
++        playback?.cancel()
++        playback = nil
++    }
++
++    // Visual progress through the existing layer segments, not a print-time simulation.
++    private func togglePlayback() {
++        if playback != nil {
++            stopPlayback()
++            return
++        }
++        let end = store.topLayerSegmentCount
++        guard end > 0, scenePhase == .active else { return }
++        let identity = store.loadedIdentity
++        let layer = store.upperLayer
++        if store.topLayerProgress == end { store.setTopLayerProgress(0) }
++        let start = store.topLayerProgress
++        let step = max(1, (end + 239) / 240)
++        playback = Task { @MainActor in
++            defer { if !Task.isCancelled { playback = nil } }
++            for current in stride(from: start, to: end, by: step) {
++                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
++                guard !Task.isCancelled, scenePhase == .active,
++                      store.loadedIdentity == identity, store.upperLayer == layer,
++                      store.topLayerProgress == current else { return }
++                store.setTopLayerProgress(min(end, current + step))
++            }
++        }
+     }
+
+     private func scrubMoves(_ delta: Int) {
++        stopPlayback()
+         store.setTopLayerProgress(store.topLayerProgress + delta)
+     }
+@@ -409,5 +509,5 @@ struct PreviewTabView: View {
+     private func layerLabel(_ index: Int) -> String {
+         guard let layer = store.layer(at: index) else { return "\(index + 1)" }
+-        return String(format: "%d · %.2f", index + 1, layer.z)
++        return String(format: "%d · %.2f mm", index + 1, layer.z)
+     }
+
+@@ -417,5 +517,5 @@ struct PreviewTabView: View {
+         guard let layer = Int(trimmed) else { return }
+         let last = max(store.layerCount - 1, 0)
+-        let target = min(max(layer - 1, 0), last)
++        let target = min(max(layer, 1) - 1, last)
+         store.setLayerRange(lower: min(store.lowerLayer, target), upper: target)
+         jumpLayerText = ""
+@@ -475,5 +575,5 @@ struct PreviewTabView: View {
+                 }
+                 barToggle("1.circle", "1 layer", store.oneLayerMode) {
+-                    store.oneLayerMode.toggle()
++                    toggleSingleLayer()
+                 }
+                 barToggle("list.bullet.rectangle", "Legend", showLegend) {
+@@ -560,10 +660,15 @@ struct PreviewTabView: View {
+     /// screen the slider gets a row of its own.
+     private var bottomPanel: some View {
+-        let layout = isRegular
+-            ? AnyLayout(HStackLayout(spacing: 10))
+-            : AnyLayout(VStackLayout(spacing: 6))
+-        return layout {
+-            HStack(spacing: 10) { moveSlider }
+-            HStack(spacing: 10) { layerControls }
++        ViewThatFits(in: .horizontal) {
++            if isRegular {
++                HStack(spacing: 6) {
++                    HStack(spacing: 4) { moveSlider }.frame(minWidth: 300)
++                    HStack(spacing: 4) { layerControls }
++                }
++            }
++            VStack(spacing: 6) {
++                HStack(spacing: 4) { moveSlider }
++                HStack(spacing: 4) { layerControls }
++            }
+         }
+         .padding(.horizontal, 16)
+@@ -576,14 +681,37 @@ struct PreviewTabView: View {
+     @ViewBuilder
+     private var moveSlider: some View {
+-            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+-                .foregroundStyle(.secondary)
++            Button(action: togglePlayback) {
++                Image(systemName: playback == nil ? "play.fill" : "pause.fill")
++                    .foregroundStyle(.white)
++                    .frame(width: 44, height: 44)
++                    .background(DesktopTheme.accent, in: RoundedRectangle(cornerRadius: 8))
++            }
++            .buttonStyle(.plain)
++            .disabled(store.topLayerSegmentCount == 0)
++            .accessibilityLabel(playback == nil ? "Play current layer" : "Pause current layer")
++            .accessibilityIdentifier("preview.playLayer")
++            stepButton("backward.end", "Previous move", disabled: store.topLayerProgress == 0) {
++                scrubMoves(-1)
++            }
+             Slider(
+                 value: Binding(
+                     get: { Double(store.topLayerProgress) },
+-                    set: { store.setTopLayerProgress(Int($0.rounded())) }
++                    set: { value in
++                        stopPlayback()
++                        store.setTopLayerProgress(Int(value.rounded()))
++                    }
+                 ),
+                 in: 0...Double(max(store.topLayerSegmentCount, 1)),
+-                step: 1
++                step: 1,
++                onEditingChanged: { editing in if editing { stopPlayback() } }
+             )
++            .disabled(store.topLayerSegmentCount == 0)
++            .accessibilityLabel("Move in current layer")
++            .accessibilityValue("\(store.topLayerProgress) of \(store.topLayerSegmentCount)")
++            .accessibilityIdentifier("preview.moves")
++            stepButton("forward.end", "Next move",
++                       disabled: store.topLayerProgress >= store.topLayerSegmentCount) {
++                scrubMoves(1)
++            }
+     }
+
+@@ -656,6 +784,9 @@ struct PreviewTabView: View {
+                     .keyboardType(.numberPad)
+                     .onSubmit(jumpToLayer)
+-                Button("Go", action: jumpToLayer)
+-                    .buttonStyle(.borderless)
++                Button(action: jumpToLayer) {
++                    Text("Go").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
++                }
++                .buttonStyle(.borderless)
++                .accessibilityLabel("Jump to layer")
+             }
+     }
+@@ -681,13 +812,16 @@ struct PreviewTabView: View {
+                                 .opacity(hidden ? 0.25 : 1)
+                             Text(ToolpathRole.name(summary.role))
+-                                .font(.caption2)
++                                .font(.callout)
+                                 .foregroundStyle(hidden ? .tertiary : .primary)
+                             Spacer(minLength: 6)
+                             Text(roleTime(summary))
+-                                .font(.caption2.monospaced())
++                                .font(.caption2.monospacedDigit())
+                                 .foregroundStyle(.secondary)
+                         }
++                        .frame(minHeight: 44)
++                        .contentShape(Rectangle())
+                     }
+                     .buttonStyle(.plain)
++                    .accessibilityValue(hidden ? "Hidden" : "Visible")
+                 }
+             case .speed:
+diff --git a/Sources/OrcaPad/Services/GcodePreviewStore.swift b/Sources/OrcaPad/Services/GcodePreviewStore.swift
+index e7d5600..6105d73 100644
+--- a/Sources/OrcaPad/Services/GcodePreviewStore.swift
++++ b/Sources/OrcaPad/Services/GcodePreviewStore.swift
+@@ -204,12 +204,8 @@ final class GcodePreviewStore {
+     }
+
+-    /// Estimated time remaining after the visible top layer.
++    /// Cache one duration per layer so each scrub update is constant time.
++    private var timeAfterLayer: [Float] = []
+     var remainingSeconds: Float {
+-        guard let toolpath else { return 0 }
+-        var remaining: Float = 0
+-        for index in (upperLayer + 1)..<max(upperLayer + 1, toolpath.layers.count) {
+-            remaining += toolpath.layers[index].timeSeconds
+-        }
+-        return remaining
++        timeAfterLayer.indices.contains(upperLayer) ? timeAfterLayer[upperLayer] : 0
+     }
+
+@@ -346,6 +342,13 @@ final class GcodePreviewStore {
+         extrusionSeconds = roleTimes.values.reduce(0, +)
+         hiddenRoles = []
+-        lowerLayer = 0
++        var remaining = Float.zero
++        var times = Array(repeating: Float.zero, count: toolpath.layers.count)
++        for index in toolpath.layers.indices.reversed() {
++            times[index] = remaining
++            remaining += toolpath.layers[index].timeSeconds
++        }
++        timeAfterLayer = times
+         upperLayer = max(toolpath.layers.count - 1, 0)
++        lowerLayer = oneLayerMode ? upperLayer : 0
+         topLayerProgress = topLayerSegmentCount
+         installColorPrintData()
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+index d801655..2c76c4e 100644
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -2519,4 +2519,12 @@ final class DocumentStore {
+     }
+
++    func cancelCanvasDrag() {
++        pending = nil
++        manipulationBase = nil
++        groupBases.removeAll()
++        setVLHDrag(nil)
++        clearPreview()
++    }
++
+     func beginManipulation() {
+         guard !isBusy else { return }
 diff --git a/Sources/OrcaPad/Viewer/GcodeCanvas.swift b/Sources/OrcaPad/Viewer/GcodeCanvas.swift
 index 874266b..69398c7 100644
 --- a/Sources/OrcaPad/Viewer/GcodeCanvas.swift
@@ -257,22 +1136,28 @@ index 874266b..69398c7 100644
          }
 
 diff --git a/Sources/OrcaPad/Viewer/MetalCanvas.swift b/Sources/OrcaPad/Viewer/MetalCanvas.swift
-index 3c47feb..f690079 100644
+index 3c47feb..2302437 100644
 --- a/Sources/OrcaPad/Viewer/MetalCanvas.swift
 +++ b/Sources/OrcaPad/Viewer/MetalCanvas.swift
-@@ -166,4 +166,5 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -118,4 +118,5 @@ struct CanvasManipulation {
+     let onCycleRotationAxis: () -> Void
+     let onEnd: () -> Void
++    let onCancel: () -> Void
+     /// Paint mode (ABI v36): engine world hit point + view direction of the
+     /// tap (desktop painter strokes; one stroke per tap). LAST member: the
+@@ -166,4 +167,5 @@ struct MetalCanvas: UIViewRepresentable {
      /// Plate tab rebuilds the canvas (`.id(...)`) when this flips.
      var msaa: Bool = true
 +    var pencilEditsOnly = false
 
      func makeCoordinator() -> Coordinator {
-@@ -190,4 +191,5 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -190,4 +192,5 @@ struct MetalCanvas: UIViewRepresentable {
          (view as? CanvasView)?.wake()
          let coordinator = context.coordinator
 +        coordinator.configureInput(pencilOnly: pencilEditsOnly)
          coordinator.manipulation = manipulation
          coordinator.lastVolumeOfSelection = scene.selectedVolumeID
-@@ -276,4 +278,20 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -276,4 +279,20 @@ struct MetalCanvas: UIViewRepresentable {
      final class Coordinator: NSObject {
          var renderer: Renderer?
 +        private let cameraGestures = CameraGesturePair()
@@ -293,7 +1178,7 @@ index 3c47feb..f690079 100644
 +        }
          var lastDocumentID: DocumentID?
          var lastDocumentRevision: DocumentRevision?
-@@ -313,4 +331,7 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -313,4 +332,7 @@ struct MetalCanvas: UIViewRepresentable {
              let doubleTap = UITapGestureRecognizer(target: self, action: #selector(onDoubleTap(_:)))
              doubleTap.numberOfTapsRequired = 2
 +            // Two quick Pencil marks must not trigger a camera reset.
@@ -301,7 +1186,7 @@ index 3c47feb..f690079 100644
 +                .map { NSNumber(value: $0.rawValue) }
              view.addGestureRecognizer(doubleTap)
 
-@@ -323,4 +344,12 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -323,4 +345,12 @@ struct MetalCanvas: UIViewRepresentable {
              drag.maximumNumberOfTouches = 1
              view.addGestureRecognizer(drag)
 +            editTap = tap
@@ -314,13 +1199,13 @@ index 3c47feb..f690079 100644
 +            fingerOrbit = orbit
 
              let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan(_:)))
-@@ -331,4 +360,5 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -331,4 +361,5 @@ struct MetalCanvas: UIViewRepresentable {
              let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
              view.addGestureRecognizer(pinch)
 +            cameraGestures.connect(pan, pinch)
 
              // Desktop right-click: a long press (or a pointer's secondary
-@@ -515,5 +545,9 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -515,5 +546,9 @@ struct MetalCanvas: UIViewRepresentable {
              switch gesture.state {
              case .began:
 -                dragState = beginDrag(at: location, in: view, renderer: renderer)
@@ -331,3 +1216,20 @@ index 3c47feb..f690079 100644
 +                    ? .orbit : beginDrag(at: start, in: view, renderer: renderer)
              case .changed:
                  switch dragState {
+@@ -560,5 +595,15 @@ struct MetalCanvas: UIViewRepresentable {
+                     gesture.setTranslation(.zero, in: gesture.view)
+                 }
+-            case .ended, .cancelled, .failed:
++            case .cancelled, .failed:
++                // A second finger or a system interruption can cancel a drag.
++                // Never turn that interruption into an edit or an undo entry.
++                switch dragState {
++                case .move, .rotate, .scale, .vlh: manipulation?.onCancel()
++                case .layFlatPlane: manipulation?.onHighlightFlattenPlane(nil)
++                case .marquee: renderer.setMarquee(nil)
++                case .orbit, .none: break
++                }
++                dragState = nil
++            case .ended:
+                 switch dragState {
+                 case .layFlatPlane:
