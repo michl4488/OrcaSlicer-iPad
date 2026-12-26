@@ -71,6 +71,21 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_touch(client):
+    for canvas in ("MetalCanvas", "GcodeCanvas"):
+        check_text(client / f"Viewer/{canvas}.swift", ["cameraGestures.connect(pan, pinch)"])
+    check_text(client / "Viewer/CameraGesturePair.swift",
+               ["gestureRecognizer === pan && other === pinch", "gestureRecognizer === pinch && other === pan"])
+    check_text(client / "Viewer/MetalCanvas.swift",
+               ["configureInput(pencilOnly: pencilEditsOnly)", "fingerOrbit?.isEnabled = pencilOnly",
+                "[.pencil, .indirectPointer, .indirect]",
+                "beginDrag(at: start", "manipulation?.onEnd()"])
+    check_text(client / "Features/Plate/PlateTabView.swift",
+               ["toolButtons([.move, .rotate, .scale])", "plate.pencilEditsOnly", "msaa: viewerMSAA",
+                "nudge: { dx, dy in keyboardMove", "actions.rotate(axis, angleStep)",
+                "apply(axis: .x, newScale: scale(.x) * factor)"])
+
+
 def check(stage, pad):
     bridge = pad / "Bridge"
     check_text(bridge / "engine-cxx/orca_bridge.h", ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)"])
@@ -95,6 +110,7 @@ def check(stage, pad):
     types = {uti.split(".")[-1] for item in info["CFBundleDocumentTypes"] for uti in item["LSItemContentTypes"]}
     require({"stl", "3mf"} <= types, "missing Files document type")
     client = stage / "Sources/OrcaPad"
+    check_touch(client)
     app = client / "App"
     check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",
                                        "lastOutcome?.jobID", "selectedTab = .preview", "PreviewTabView()"],

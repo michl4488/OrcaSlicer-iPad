@@ -43,6 +43,8 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     cd "$stage"
     export GIT_CEILING_DIRECTORIES="$out"
     git apply --no-index --whitespace=error "$here/offline.patch"
+    git apply --no-index --whitespace=error "$here/touch.patch"
+    cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins
     bash -n Distribution/build-sideload.sh

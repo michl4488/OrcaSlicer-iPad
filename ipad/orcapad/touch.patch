@@ -1,0 +1,333 @@
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+index 0c54882..2d76ad4 100644
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -24,4 +24,5 @@ struct PlateTabView: View {
+     @State private var objectsPresented = false
+     @State private var gizmoMode: GizmoMode = .move
++    @AppStorage("ipadOrca.pencilEditsOnly") private var pencilEditsOnly = false
+     /// The tools half-modal: collapsed = touch manipulation, expanded =
+     /// numeric entry (per user spec).
+@@ -328,4 +329,5 @@ struct PlateTabView: View {
+                         Task { await document.setSelectedTransform(newTransform, label: label) }
+                     },
++                    nudge: { dx, dy in keyboardMove(dx: dx, dy: dy) },
+                     rotate: { axis, degrees in
+                         Task { await document.rotateSelected(axis: axis, degrees: degrees) }
+@@ -795,5 +797,7 @@ struct PlateTabView: View {
+                     canvasContextMenu(objectID: objectID, instanceID: instanceID)
+                 }
+-                )
++                ),
++                msaa: viewerMSAA,
++                pencilEditsOnly: pencilEditsOnly
+             )
+             // MSAA rebuild: pipelines are compiled for the view's sample
+@@ -806,4 +810,25 @@ struct PlateTabView: View {
+     }
+
++    private func toolButtons(_ modes: [GizmoMode]) -> some View {
++        ForEach(Array(modes.enumerated()), id: \.offset) { _, mode in
++            Button {
++                let reopen = gizmoMode == mode && document.selection != nil && !toolsExpanded
++                gizmoMode = mode
++                toolsExpanded = reopen
++            } label: {
++                ChromeToolLabel(symbol: mode.symbol, label: mode.menuLabel)
++                    .foregroundStyle(gizmoMode == mode ? Color.white : Color.primary)
++                    .background(
++                        gizmoMode == mode ? Color.accentColor : Color.clear,
++                        in: RoundedRectangle(cornerRadius: 10)
++                    )
++            }
++            .buttonStyle(.plain)
++            .accessibilityIdentifier("plate.tool." + mode.rawValue)
++            .accessibilityAddTraits(gizmoMode == mode ? .isSelected : [])
++            .disabled(document.isBusy)
++        }
++    }
++
+     // MARK: File / object actions (top-right)
+
+@@ -901,4 +926,20 @@ struct PlateTabView: View {
+                 }
+                 .disabled(document.isBusy)
++                toolButtons([.move, .rotate, .scale])
++                Button {
++                    pencilEditsOnly.toggle()
++                } label: {
++                    ChromeToolLabel(symbol: "applepencil", label: "Pencil")
++                        .foregroundStyle(pencilEditsOnly ? Color.white : Color.primary)
++                        .background(pencilEditsOnly ? Color.accentColor : Color.clear,
++                                    in: RoundedRectangle(cornerRadius: 10))
++                }
++                .buttonStyle(.plain)
++                .disabled(document.isBusy)
++                .accessibilityLabel("Use Pencil for editing and fingers for camera control")
++                .accessibilityValue(pencilEditsOnly ? "On" : "Off")
++                .accessibilityIdentifier("plate.pencilEditsOnly")
++                .help("Pencil and pointer edit the model. Drag a finger to orbit.")
++                Divider().frame(height: 28)
+                 PlateActionButton(
+                     symbol: "plus.rectangle.on.rectangle", label: "Add plate",
+@@ -953,19 +994,5 @@ struct PlateTabView: View {
+                 // Slice lives in the app's top bar (desktop: top right).
+                 Divider().frame(height: 28)
+-                ForEach(Array(GizmoMode.allCases.enumerated()), id: \.offset) { _, mode in
+-                    Button {
+-                        gizmoMode = mode
+-                        toolsExpanded = false
+-                    } label: {
+-                        ChromeToolLabel(symbol: mode.symbol, label: mode.menuLabel)
+-                            .foregroundStyle(gizmoMode == mode ? Color.white : Color.primary)
+-                            .background(
+-                                gizmoMode == mode ? Color.accentColor : Color.clear,
+-                                in: RoundedRectangle(cornerRadius: 10)
+-                            )
+-                    }
+-                    .buttonStyle(.plain)
+-                    .disabled(document.isBusy)
+-                }
++                toolButtons(GizmoMode.allCases.filter { ![GizmoMode.move, .rotate, .scale].contains($0) })
+                 // Filaments live in the sidebar's Filament block (desktop).
+             }
+@@ -3355,4 +3382,5 @@ private struct ManipulationActions {
+     /// Absolute transform + the undo-step label ("Move", "Scale", ...).
+     let setTransform: (InstanceTransform, String) -> Void
++    let nudge: (Double, Double) -> Void
+     let rotate: (EngineAxis, Double) -> Void
+     let resetRotation: () -> Void
+@@ -3555,4 +3583,17 @@ private struct ManipulationPanel: View {
+     // (auto drop off, ABI v41) gets a Z field — the Bridge keeps floating
+     // offsets instead of re-resting them.
++    @State private var moveStep = 1.0
++
++    private func nudge(_ symbol: String, _ axis: String, dx: Double, dy: Double) -> some View {
++        Button { actions.nudge(dx * moveStep, dy * moveStep) } label: {
++            Image(systemName: symbol)
++                .frame(minWidth: 44, minHeight: 44)
++                .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel("Move " + axis)
++        .accessibilityValue("\(moveStep.formatted()) mm")
++    }
++
+     private var movePanel: some View {
+         VStack(alignment: .leading, spacing: 10) {
+@@ -3570,4 +3611,21 @@ private struct ManipulationPanel: View {
+                 }
+             }
++            HStack(spacing: 4) {
++                Menu {
++                    Picker("Move step", selection: $moveStep) {
++                        ForEach([0.1, 1.0, 10.0], id: \.self) { step in
++                            Text("\(step.formatted()) mm").tag(step)
++                        }
++                    }
++                } label: {
++                    Text("\(moveStep.formatted()) mm").monospacedDigit().frame(minHeight: 44)
++                }
++                .accessibilityLabel("Move step")
++                Spacer(minLength: 0)
++                nudge("arrow.left", "−X", dx: -1, dy: 0)
++                nudge("arrow.right", "+X", dx: 1, dy: 0)
++                nudge("arrow.down", "−Y", dx: 0, dy: -1)
++                nudge("arrow.up", "+Y", dx: 0, dy: 1)
++            }
+             if let autoDrop, let onSetAutoDrop {
+                 HStack(spacing: 8) {
+@@ -3611,5 +3669,5 @@ private struct RotatePanel: View {
+     let actions: ManipulationActions
+
+-    static let step = 15.0
++    @State private var angleStep = 15.0
+
+     @State private var relativeDegrees = ""
+@@ -3639,5 +3697,5 @@ private struct RotatePanel: View {
+                         Text(candidate.label)
+                             .font(.body.weight(.semibold))
+-                            .frame(maxWidth: .infinity, minHeight: 36)
++                            .frame(maxWidth: .infinity, minHeight: 44)
+                             .foregroundStyle(axis == candidate ? Color.white : candidate.color)
+                             .background(
+@@ -3672,18 +3730,26 @@ private struct RotatePanel: View {
+                 .buttonStyle(.bordered)
+                 Spacer()
+-                Button { actions.rotate(axis, -Self.step) } label: {
++                Button { actions.rotate(axis, -angleStep) } label: {
+                     Image(systemName: "minus")
+                         .frame(width: 34, height: 34)
+                 }
+                 .buttonStyle(.bordered)
+-                Text("15°")
+-                    .font(.caption.monospaced())
+-                    .foregroundStyle(.secondary)
+-                    .fixedSize()
+-                Button { actions.rotate(axis, Self.step) } label: {
++                .accessibilityLabel("Rotate backward")
++                Menu {
++                    Picker("Rotation step", selection: $angleStep) {
++                        ForEach([1.0, 5.0, 15.0, 45.0, 90.0], id: \.self) { degrees in
++                            Text("\(Int(degrees))°").tag(degrees)
++                        }
++                    }
++                } label: {
++                    Text("\(Int(angleStep))°").monospacedDigit().frame(minWidth: 44, minHeight: 44)
++                }
++                .accessibilityLabel("Rotation step")
++                Button { actions.rotate(axis, angleStep) } label: {
+                     Image(systemName: "plus")
+                         .frame(width: 34, height: 34)
+                 }
+                 .buttonStyle(.bordered)
++                .accessibilityLabel("Rotate forward")
+             }
+             Button(role: .destructive) {
+@@ -3804,4 +3870,22 @@ private struct ScalePanel: View {
+                 .buttonStyle(.bordered)
+             }
++            if uniform {
++                HStack(spacing: 8) {
++                    Text("Size ×").font(.caption).foregroundStyle(.secondary)
++                    Spacer()
++                    ForEach([0.95, 0.99, 1.01, 1.05], id: \.self) { factor in
++                        Button {
++                            apply(axis: .x, newScale: scale(.x) * factor)
++                        } label: {
++                            Text(factor.formatted(.percent.precision(.fractionLength(0))))
++                                .font(.callout.monospacedDigit())
++                                .frame(minWidth: 44, minHeight: 44)
++                                .contentShape(Rectangle())
++                        }
++                        .buttonStyle(.plain)
++                        .accessibilityHint("Relative to the current size")
++                    }
++                }
++            }
+             // Scale percentages: one aligned row
+             HStack(alignment: .bottom, spacing: 14) {
+@@ -3981,4 +4065,6 @@ private struct ToolsPanel<Content: View>: View {
+                         .font(.title3)
+                         .foregroundStyle(.secondary)
++                        .frame(width: 44, height: 44)
++                        .contentShape(Rectangle())
+                 }
+                 .buttonStyle(.plain)
+@@ -3987,7 +4073,10 @@ private struct ToolsPanel<Content: View>: View {
+             .frame(height: 44)
+             if expanded {
+-                content()
+-                    .padding(.top, 4)
+-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
++                ViewThatFits(in: .vertical) {
++                    content().fixedSize(horizontal: false, vertical: true)
++                    ScrollView { content() }
++                }
++                .padding(.top, 4)
++                .transition(.opacity.combined(with: .move(edge: .bottom)))
+             }
+         }
+@@ -4084,9 +4173,9 @@ struct ChromeToolLabel: View {
+                 .frame(height: 21)
+             Text(label)
+-                .font(.system(size: 9))
++                .font(.system(size: 11, weight: .medium))
+                 .lineLimit(1)
+                 .minimumScaleFactor(0.8)
+         }
+-        .frame(minWidth: 44, minHeight: 40)
++        .frame(minWidth: 48, minHeight: 44)
+         .contentShape(Rectangle())
+     }
+diff --git a/Sources/OrcaPad/Viewer/GcodeCanvas.swift b/Sources/OrcaPad/Viewer/GcodeCanvas.swift
+index 874266b..69398c7 100644
+--- a/Sources/OrcaPad/Viewer/GcodeCanvas.swift
++++ b/Sources/OrcaPad/Viewer/GcodeCanvas.swift
+@@ -61,4 +61,5 @@ struct GcodeCanvas: UIViewRepresentable {
+     final class Coordinator: NSObject {
+         var renderer: ToolpathRenderer?
++        private let cameraGestures = CameraGesturePair()
+         var appliedFrameRequest: Int?
+         private var lastBounds: (SIMD3<Float>, SIMD3<Float>, EngineBed)?
+@@ -83,4 +84,5 @@ struct GcodeCanvas: UIViewRepresentable {
+             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
+             view.addGestureRecognizer(pinch)
++            cameraGestures.connect(pan, pinch)
+         }
+
+diff --git a/Sources/OrcaPad/Viewer/MetalCanvas.swift b/Sources/OrcaPad/Viewer/MetalCanvas.swift
+index 3c47feb..f690079 100644
+--- a/Sources/OrcaPad/Viewer/MetalCanvas.swift
++++ b/Sources/OrcaPad/Viewer/MetalCanvas.swift
+@@ -166,4 +166,5 @@ struct MetalCanvas: UIViewRepresentable {
+     /// Plate tab rebuilds the canvas (`.id(...)`) when this flips.
+     var msaa: Bool = true
++    var pencilEditsOnly = false
+
+     func makeCoordinator() -> Coordinator {
+@@ -190,4 +191,5 @@ struct MetalCanvas: UIViewRepresentable {
+         (view as? CanvasView)?.wake()
+         let coordinator = context.coordinator
++        coordinator.configureInput(pencilOnly: pencilEditsOnly)
+         coordinator.manipulation = manipulation
+         coordinator.lastVolumeOfSelection = scene.selectedVolumeID
+@@ -276,4 +278,20 @@ struct MetalCanvas: UIViewRepresentable {
+     final class Coordinator: NSObject {
+         var renderer: Renderer?
++        private let cameraGestures = CameraGesturePair()
++        private weak var editTap: UITapGestureRecognizer?
++        private weak var editDrag: UIPanGestureRecognizer?
++        private weak var fingerOrbit: UIPanGestureRecognizer?
++        private var restricted: Bool?
++
++        func configureInput(pencilOnly: Bool) {
++            guard restricted != pencilOnly else { return }
++            restricted = pencilOnly
++            var types: [UITouch.TouchType] = [.pencil, .indirectPointer, .indirect]
++            if !pencilOnly { types.append(.direct) }
++            let allowed = types.map { NSNumber(value: $0.rawValue) }
++            editTap?.allowedTouchTypes = allowed
++            editDrag?.allowedTouchTypes = allowed
++            fingerOrbit?.isEnabled = pencilOnly
++        }
+         var lastDocumentID: DocumentID?
+         var lastDocumentRevision: DocumentRevision?
+@@ -313,4 +331,7 @@ struct MetalCanvas: UIViewRepresentable {
+             let doubleTap = UITapGestureRecognizer(target: self, action: #selector(onDoubleTap(_:)))
+             doubleTap.numberOfTapsRequired = 2
++            // Two quick Pencil marks must not trigger a camera reset.
++            doubleTap.allowedTouchTypes = [UITouch.TouchType.direct, .indirectPointer, .indirect]
++                .map { NSNumber(value: $0.rawValue) }
+             view.addGestureRecognizer(doubleTap)
+
+@@ -323,4 +344,12 @@ struct MetalCanvas: UIViewRepresentable {
+             drag.maximumNumberOfTouches = 1
+             view.addGestureRecognizer(drag)
++            editTap = tap
++            editDrag = drag
++            let orbit = UIPanGestureRecognizer(target: self, action: #selector(onDrag(_:)))
++            orbit.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
++            orbit.maximumNumberOfTouches = 1
++            orbit.isEnabled = false
++            view.addGestureRecognizer(orbit)
++            fingerOrbit = orbit
+
+             let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan(_:)))
+@@ -331,4 +360,5 @@ struct MetalCanvas: UIViewRepresentable {
+             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
+             view.addGestureRecognizer(pinch)
++            cameraGestures.connect(pan, pinch)
+
+             // Desktop right-click: a long press (or a pointer's secondary
+@@ -515,5 +545,9 @@ struct MetalCanvas: UIViewRepresentable {
+             switch gesture.state {
+             case .began:
+-                dragState = beginDrag(at: location, in: view, renderer: renderer)
++                // Test the original contact, before UIKit's pan recognition threshold.
++                let delta = gesture.translation(in: view)
++                let start = CGPoint(x: location.x - delta.x, y: location.y - delta.y)
++                dragState = gesture === fingerOrbit
++                    ? .orbit : beginDrag(at: start, in: view, renderer: renderer)
+             case .changed:
+                 switch dragState {
