@@ -6,7 +6,8 @@
 - Reproduced a serial-only stall. The barrier in OrcaSlicer Thread.cpp uses the current arena size even when global_control allows only one thread. The measurement driver now enters a one-slot arena for serial tests, passes an explicit output directory and isolates vendor caches per run. No changes to the original engine or automatic concurrency.
 - A diagnostic run of all five models in each mode produced matching settings, layer heights, material, motions and commands. ABI 45 read back all ten previews. The cube had 100 layers and 44,699 segments. The 500,000-triangle fixture had 300 layers and 1,217,177 segments.
 - **Print validation blocked.** All ten runs reported 1000C001. The pinned A1 settings specify a 65 °C plate and 45 °C filament vitrification threshold. GCodeProcessor checks the threshold directly. Desktop Plater.cpp describes a risk of clogging in an enclosed environment. The pyramid also reported the two traditional timelapse compatibility codes 10018003 and 1000C003. Keep the profiles and bridge severity unchanged. Compare the desktop reference and review the warnings before any print validation.
-- Next collect repeated cold-cache host diagnostics, check the unsigned Mac job and verify the same STL and profiles on the signed device. Keep device and desktop results separate.
+- [Thirty cold-cache Release measurements](orcapad/HOST_RESULTS.md) completed with matching output per model. All were blocked by the original warnings. Median processing of the complex model took 5.675 s with one slot and 3.363 s with automatic scheduling on this host. Small-model processing was slower with automatic scheduling. No tuning decision follows from the host alone.
+- Next check the unsigned Mac job, triage ThreadSanitizer separately and verify the same STL and profiles on the signed device.
 
 ## 2026-12-26 · Unsigned build host
 
