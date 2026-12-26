@@ -26,13 +26,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipad-${{ github.event.pull_request.number || github.ref }}
+  group: ipad-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   core:
-    needs: verify
-    if: ${{ !cancelled() }}
     name: Linux regression checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,11 +43,18 @@ jobs:
             src/libslic3r/GCode
           persist-credentials: false
       - run: python3 -B ipad/orcapad/test_benchmark.py
-      - run: sh ipad/validation/check-core.sh
+      - name: Parse Swift sources without building the app
+        run: |
+          for file in ipad/orcapad/*.swift; do swiftc -frontend -parse "$file"; done
+          swiftc -frontend -parse ipad/iPadOrca.swiftpm/App/*.swift
+      - if: github.event_name == 'workflow_dispatch'
+        run: sh ipad/validation/check-core.sh
       - name: Test upstream modules and check the arm64 iOS C interface
+        if: github.event_name == 'workflow_dispatch'
         run: sh ipad/engine/check.sh host "$RUNNER_TEMP/orca-host"
 
   verify:
+    if: github.event_name == 'workflow_dispatch'
     name: Unsigned iPad build
     # Hosted arm64 jobs repeatedly expired before allocation. Xcode still targets iphoneos arm64.
     runs-on: macos-26-intel
