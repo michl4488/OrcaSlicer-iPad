@@ -28,12 +28,13 @@ func checkPreviewLoads() async {
 
     // An explicit external open supersedes a successful but slower slice.
     // If the external read fails, surface that failure and allow recovery.
+    events.removeAll()
     await queue.submit {
         await queue.submit { "external failure" } install: { events.append($0) }
         return "obsolete slice"
     } install: { events.append($0) }
     await queue.submit { "retry" } install: { events.append($0) }
-    precondition(events.count == 5 && events.suffix(2) == ["external failure", "retry"])
+    precondition(events == ["external failure", "retry"], "Unexpected publication order: \(events)")
 }
 
 await checkPreviewLoads()

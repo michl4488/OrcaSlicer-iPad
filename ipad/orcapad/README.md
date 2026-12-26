@@ -97,6 +97,12 @@ After provisioning, test **iPad Orca** offline. Keep printer connections and pri
 3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
 4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
 
+## Rapid preview changes
+
+Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.
+
+On the iPad, start loading a large toolpath, then slice a small, visibly different model while Preview is still loading. Return to Preview and compare the file name, layer count, colors, warnings and export availability with the newest slice. Repeat with a combined plate preview, then explicitly open a local G-code file. Returning to the tab must preserve that file until a new slice arrives. An older read failure must never replace a newer result. Check that the next valid file loads after an error.
+
 ## Touch and Pencil checks
 
 Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.
