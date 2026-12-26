@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## 0.0.5 · Build 5
+
+The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) demonstrated Swift/C++ integration (0.0.4) and device linking (0.0.5) under the previous version number. The active offline build now targets 0.0.5 (5). Verify these values in the next archive. The separate geometry prototype stays at 0.0.3.
+
+For 0.0.6, install the signed app on an iPad, launch it and inspect a model in the Metal viewer.
+
 ## 2026-12-26 · Unsigned iPad archive verified
 
 - [Both jobs passed at 1efd9eff](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954/job/160479487272) shows Xcode 26.6 built the device library from 499 objects before the OCCT merge, linked the app and completed the Release archive. The checks verified arm64, iPad family, iOS 17.0 minimum, bundle ID `io.github.michl4488.iPadOrca`, version 0.0.3 (3), source identity and packaged resources. The temporary unsigned IPA was 32,689,541 bytes. CI did not upload it. Linux regressions also passed.

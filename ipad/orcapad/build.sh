@@ -54,7 +54,7 @@ for tool in brew xcodegen xcrun xcodebuild cmake ninja; do
 done
 case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
 export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
-export BUILD_NUMBER=3 MARKETING_VERSION=0.0.3
+export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
 export ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
 git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"

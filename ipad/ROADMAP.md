@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.3 — unsigned iPad archive verified**
+**Current version · 0.0.5 (build 5) — original engine linked for iPadOS arm64**
 
 **Next print milestone · 0.1.0 — first successful print from an iPad-generated file**
 
