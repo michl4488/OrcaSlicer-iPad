@@ -7,6 +7,7 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - The archive command previously masked 0.0.3 (3) defaults in the generated project. XcodeGen now uses the same environment values for local signing and the unsigned archive. [Project mode](orcapad/README.md#generate-the-signing-project) stops after generating the project.
 - Preview now reuses the existing Prepare warning list for the loaded slice job. The warning sheet retains G-code warning IDs for comparison with the offline logs. The original severity, engine and profile data are unchanged.
 - Local Linux checks passed for the staged patch, all 106 Swift files (syntax), 14,949 profile files and seven regression tests. A shell test with a substitute generator checked the project-only path and two sets of version and bundle inputs. Actual Xcode validation is separate.
+- The [Mac job on 214025f8](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51968398442) failed to resolve github.com while fetching cereal after compiling OCCT. Linux passed. Device and project builds now run the pinned dependency fetch before OCCT with up to two retries for transient network failures. The local cache passed. Shell fixtures verified cache success, network recovery, persistent DNS failure, bad pin, checksum failure and cancellation.
 - Next confirm the new project settings in CI, then [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. No signed device results yet.
 
 ## 2026-12-26 · Unsigned iPad archive verified

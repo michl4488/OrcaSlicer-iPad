@@ -60,7 +60,10 @@ export ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse 
 git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
-"$(brew --prefix)/bin/bash" "$pad/Bridge/build-xcframework.sh" "$stage/Prebuilt"
+brew_bash="$(brew --prefix)/bin/bash"
+# Populate the same cache build-core checks, before the lengthy OCCT build.
+"$brew_bash" "$here/prefetch.sh" "$pad/Bridge/engine-sources.sh"
+"$brew_bash" "$pad/Bridge/build-xcframework.sh" "$stage/Prebuilt"
 slice="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64"
 cmp "$pad/Bridge/engine-cxx/orca_bridge.h" "$slice/Headers/orca_bridge.h" ||
     fail "packaged bridge header does not match the pinned source"

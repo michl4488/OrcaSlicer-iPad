@@ -26,11 +26,12 @@ if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-host
     DEVELOPER_DIR=$(sed -n 's/^DEVELOPER_DIR=//p' "$selection" | tail -1)
     : "${DEVELOPER_DIR:?No Xcode selected}"
     export DEVELOPER_DIR
-    export HOMEBREW_NO_AUTO_UPDATE=1
+    # Keep the runner's installed tools instead of rebuilding newer versions.
+    export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1
     brew install bash gmp mpfr cmake ninja
     version=2.46.0
     checksum=4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
-    curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+    curl -fsSL --retry 2 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
       "https://github.com/yonaskolb/XcodeGen/releases/download/$version/xcodegen.zip"
     echo "$checksum  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
     ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP"
