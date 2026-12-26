@@ -1,5 +1,9 @@
 # iPad Orca development status
 
+## 2026-12-26 · Unsigned build host
+
+[The second arm64 job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51903909016/job/160473495188) also expired before runner acquisition. GitHub cited arm64 capacity constraints. Linux regression checks passed. Use the standard hosted `macos-26-intel` image in the same workflow. The device target remains `arm64-apple-ios17.0` with the iPhoneOS SDK. Neither the host architecture nor this unsigned build provides device performance evidence. Check runner acquisition, archive and app link separately.
+
 ## 2026-12-26 · Profile integrity and host instrumentation
 
 - The staged resources match all 14,949 JSON files in the approved engine profile tree byte for byte. Its catalogs list 1,483 machines, 9,131 filaments and 3,799 processes, including inherited entries. These counts do not establish the number of selectable profiles.
