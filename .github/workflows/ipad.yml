@@ -1,5 +1,8 @@
 name: iPad Orca
 on:
+  schedule:
+    - cron: '0 3 * * *'
+      timezone: Europe/Berlin
   workflow_dispatch:
   push:
     branches: [main]
@@ -30,7 +33,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  nightly:
+    if: github.event_name == 'schedule'
+    name: Check for changes since the last successful iPad archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
+    steps:
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          # A successful run can have skipped the Mac job. Check the job itself.
+          runs=$(for event in schedule workflow_dispatch; do
+            gh api --paginate "$api/actions/workflows/ipad.yml/runs?branch=main&event=$event&status=success&per_page=100" \
+              --jq '.workflow_runs[] | [.id,.head_sha] | @tsv'
+          done | sort -rn)
+          base=""
+          while read -r id sha; do
+            [[ -n "$id" ]] || continue
+            result=$(gh api "$api/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "Unsigned iPad build") | .conclusion')
+            if [[ "$result" == success ]]; then base="$sha"; break; fi
+          done <<< "$runs"
+
+          build=true
+          if [[ "$base" == "$GITHUB_SHA" ]]; then
+            build=false
+          elif [[ -n "$base" ]]; then
+            # GitHub caps comparisons at 300 files. Build when the list may be incomplete.
+            build=$(gh api "$api/compare/$base...$GITHUB_SHA?per_page=1" | jq -r '
+              .status != "ahead" or (.files | length) >= 300 or
+              any(.files[] | (.filename, .previous_filename) | strings;
+                . == ".github/workflows/ipad.yml" or
+                (startswith("ipad/") and ((endswith(".md") or endswith(".html")) | not)) or
+                startswith("deps_src/clipper2/") or
+                startswith("src/libslic3r/MaterialType.") or
+                startswith("src/libslic3r/GCode/PchipInterpolatorHelper."))')
+          fi
+          echo "Previous archive: ${base:-none}, build: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   core:
+    needs: nightly
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.nightly.outputs.build == 'true') }}
     name: Linux regression checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -47,14 +98,15 @@ jobs:
         run: |
           for file in ipad/orcapad/*.swift; do swiftc -frontend -parse "$file"; done
           swiftc -frontend -parse ipad/iPadOrca.swiftpm/App/*.swift
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: sh ipad/validation/check-core.sh
       - name: Test upstream modules and check the arm64 iOS C interface
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: sh ipad/engine/check.sh host "$RUNNER_TEMP/orca-host"
 
   verify:
-    if: github.event_name == 'workflow_dispatch'
+    needs: core
+    if: ${{ !cancelled() && needs.core.result == 'success' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     name: Unsigned iPad build
     # Hosted arm64 jobs repeatedly expired before allocation. Xcode still targets iphoneos arm64.
     runs-on: macos-26-intel
