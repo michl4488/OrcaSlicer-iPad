@@ -742,7 +742,7 @@ index 6810ab4..2a43828 100644
                  .font(.caption2.monospaced())
                  .padding(.horizontal, 6)
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-index 23aa5b5..a4e39a0 100644
+index 23aa5b5..c3f2dbb 100644
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 @@ -25,4 +25,7 @@ struct PreviewTabView: View {
@@ -753,7 +753,39 @@ index 23aa5b5..a4e39a0 100644
 +    @State private var playback: Task<Void, Never>?
      /// Desktop layer ticks: custom G-code (pause / colour change / custom).
      @State private var ticksPresented = false
-@@ -316,42 +319,29 @@ struct PreviewTabView: View {
+@@ -92,5 +95,4 @@ struct PreviewTabView: View {
+             guard let outcome = environment.slicing.lastOutcome,
+                   consumedSliceJob != outcome.jobID else { return }
+-            consumedSliceJob = outcome.jobID
+             // ColorPrint scheme inputs: the slot colours + colour-change
+             // ticks captured at load (ticks are document state; a re-slice
+@@ -98,4 +100,8 @@ struct PreviewTabView: View {
+             let filamentColours = environment.presets.filamentSlots.map(\.colour)
+             let colourChanges = (await environment.document.customGcodes()) ?? []
++            // A newer slice or an explicit file open can win during the await.
++            guard !Task.isCancelled, environment.slicing.lastOutcome?.jobID == outcome.jobID,
++                  consumedSliceJob != outcome.jobID else { return }
++            consumedSliceJob = outcome.jobID
+             if outcome.plateSections.isEmpty {
+                 await store.load(
+@@ -122,5 +128,7 @@ struct PreviewTabView: View {
+                 )
+             }
+-            frameRequest += 1
++        }
++        .onChange(of: store.loadedIdentity) { _, identity in
++            if identity != nil { frameRequest += 1 }
+         }
+         .fileImporter(
+@@ -236,6 +244,6 @@ struct PreviewTabView: View {
+                     return
+                 }
++                consumedSliceJob = environment.slicing.lastOutcome?.jobID
+                 await store.load(url: copy, identity: "external:\(UUID().uuidString)")
+-                frameRequest += 1
+             }
+         case .failure(let error):
+@@ -316,42 +324,29 @@ struct PreviewTabView: View {
              .ignoresSafeArea()
 
 -            // One wide top pill bar (Plate-style chrome): Scheme | View |
@@ -807,23 +839,23 @@ index 23aa5b5..a4e39a0 100644
                  bottomPanel
              }
 +            .padding(.top, 8)
-+        }
+         }
 +        .onDisappear { stopPlayback() }
 +        .onChange(of: scenePhase) { _, phase in
 +            if phase != .active { stopPlayback() }
-         }
++        }
 +        .onChange(of: store.loadedIdentity) { _, _ in stopPlayback() }
 +        .onChange(of: store.upperLayer) { _, _ in stopPlayback() }
          // Hardware-keyboard parity for the preview sliders (desktop arrow
          // keys): hidden zero-size buttons — the same mechanism the Plate
-@@ -388,5 +378,5 @@ struct PreviewTabView: View {
+@@ -388,5 +383,5 @@ struct PreviewTabView: View {
          Button("Move forward ×5", action: { scrubMoves(5) })
              .keyboardShortcut(.rightArrow, modifiers: .shift)
 -        Button("One layer mode", action: { store.oneLayerMode.toggle() })
 +        Button("One layer mode", action: { toggleSingleLayer() })
              .keyboardShortcut("l", modifiers: [])
          Button("G-code window", action: { lineWindowPresented.toggle() })
-@@ -394,14 +384,124 @@ struct PreviewTabView: View {
+@@ -394,14 +389,124 @@ struct PreviewTabView: View {
      }
 
 -    /// Translates the visible layer band (top handle first, span kept);
@@ -951,28 +983,28 @@ index 23aa5b5..a4e39a0 100644
 +        stopPlayback()
          store.setTopLayerProgress(store.topLayerProgress + delta)
      }
-@@ -409,5 +509,5 @@ struct PreviewTabView: View {
+@@ -409,5 +514,5 @@ struct PreviewTabView: View {
      private func layerLabel(_ index: Int) -> String {
          guard let layer = store.layer(at: index) else { return "\(index + 1)" }
 -        return String(format: "%d · %.2f", index + 1, layer.z)
 +        return String(format: "%d · %.2f mm", index + 1, layer.z)
      }
 
-@@ -417,5 +517,5 @@ struct PreviewTabView: View {
+@@ -417,5 +522,5 @@ struct PreviewTabView: View {
          guard let layer = Int(trimmed) else { return }
          let last = max(store.layerCount - 1, 0)
 -        let target = min(max(layer - 1, 0), last)
 +        let target = min(max(layer, 1) - 1, last)
          store.setLayerRange(lower: min(store.lowerLayer, target), upper: target)
          jumpLayerText = ""
-@@ -475,5 +575,5 @@ struct PreviewTabView: View {
+@@ -475,5 +580,5 @@ struct PreviewTabView: View {
                  }
                  barToggle("1.circle", "1 layer", store.oneLayerMode) {
 -                    store.oneLayerMode.toggle()
 +                    toggleSingleLayer()
                  }
                  barToggle("list.bullet.rectangle", "Legend", showLegend) {
-@@ -560,10 +660,15 @@ struct PreviewTabView: View {
+@@ -560,10 +665,15 @@ struct PreviewTabView: View {
      /// screen the slider gets a row of its own.
      private var bottomPanel: some View {
 -        let layout = isRegular
@@ -994,7 +1026,7 @@ index 23aa5b5..a4e39a0 100644
 +            }
          }
          .padding(.horizontal, 16)
-@@ -576,14 +681,37 @@ struct PreviewTabView: View {
+@@ -576,14 +686,37 @@ struct PreviewTabView: View {
      @ViewBuilder
      private var moveSlider: some View {
 -            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -1036,7 +1068,7 @@ index 23aa5b5..a4e39a0 100644
 +            }
      }
 
-@@ -656,6 +784,9 @@ struct PreviewTabView: View {
+@@ -656,6 +789,9 @@ struct PreviewTabView: View {
                      .keyboardType(.numberPad)
                      .onSubmit(jumpToLayer)
 -                Button("Go", action: jumpToLayer)
@@ -1048,7 +1080,7 @@ index 23aa5b5..a4e39a0 100644
 +                .accessibilityLabel("Jump to layer")
              }
      }
-@@ -681,13 +812,16 @@ struct PreviewTabView: View {
+@@ -681,13 +817,16 @@ struct PreviewTabView: View {
                                  .opacity(hidden ? 0.25 : 1)
                              Text(ToolpathRole.name(summary.role))
 -                                .font(.caption2)
@@ -1068,10 +1100,31 @@ index 23aa5b5..a4e39a0 100644
                  }
              case .speed:
 diff --git a/Sources/OrcaPad/Services/GcodePreviewStore.swift b/Sources/OrcaPad/Services/GcodePreviewStore.swift
-index e7d5600..6105d73 100644
+index e7d5600..190246e 100644
 --- a/Sources/OrcaPad/Services/GcodePreviewStore.swift
 +++ b/Sources/OrcaPad/Services/GcodePreviewStore.swift
-@@ -204,12 +204,8 @@ final class GcodePreviewStore {
+@@ -181,5 +181,19 @@ final class GcodePreviewStore {
+     var extruderStats: [ExtruderStats] { toolpath?.extruders ?? [] }
+
+-    private var isLoading = false
++    private let loads = PreviewLoadQueue()
++
++    private func beginLoading() {
++        phase = .loading
++        // Release the previous toolpath before parsing a large replacement.
++        loadedIdentity = nil
++        loadedURL = nil
++        loadedPath = nil
++        toolpath = nil
++        sections = []
++        timeAfterLayer = []
++        lowerLayer = 0
++        upperLayer = 0
++        topLayerProgress = 0
++    }
+
+     var layerCount: Int { toolpath?.layers.count ?? 0 }
+@@ -204,12 +218,8 @@ final class GcodePreviewStore {
      }
 
 -    /// Estimated time remaining after the visible top layer.
@@ -1087,7 +1140,83 @@ index e7d5600..6105d73 100644
 +        timeAfterLayer.indices.contains(upperLayer) ? timeAfterLayer[upperLayer] : 0
      }
 
-@@ -346,6 +342,13 @@ final class GcodePreviewStore {
+@@ -232,20 +242,20 @@ final class GcodePreviewStore {
+         colourChanges: [EnginePlater.CustomGcodeItem] = []
+     ) async {
+-        guard !isLoading, loadedIdentity != identity else { return }
+-        isLoading = true
+-        phase = .loading
+-        colorPrintInputs = (filamentColours: filamentColours, changes: colourChanges)
+-        let result = await BackgroundWork.run(operation: "load gcode preview") {
+-            try EngineGcode.loadToolpath(path: url.path, origin: origin)
+-        }
+-        isLoading = false
+-        switch result {
+-        case .success(let toolpath):
+-            loadedIdentity = identity
+-            loadedURL = url
+-            sections = []
+-            install(toolpath, path: "\(identity)|\(url.path)")
+-        case .failure(let failure):
+-            phase = .failed(failure)
++        guard loadedIdentity != identity else { return }
++        beginLoading()
++        await loads.submit {
++            await BackgroundWork.run(operation: "load gcode preview") {
++                try EngineGcode.loadToolpath(path: url.path, origin: origin)
++            }
++        } install: { [self] result in
++            colorPrintInputs = (filamentColours: filamentColours, changes: colourChanges)
++            switch result {
++            case .success(let toolpath):
++                loadedIdentity = identity
++                loadedURL = url
++                install(toolpath, path: "\(identity)|\(url.path)")
++            case .failure(let failure):
++                phase = .failed(failure)
++            }
+         }
+     }
+@@ -262,21 +272,21 @@ final class GcodePreviewStore {
+         colourChanges: [EnginePlater.CustomGcodeItem] = []
+     ) async {
+-        guard !isLoading, loadedIdentity != identity else { return }
+-        isLoading = true
+-        phase = .loading
+-        colorPrintInputs = (filamentColours: filamentColours, changes: colourChanges)
+-        let result = await BackgroundWork.run(operation: "load gcode plate sections") {
+-            try EngineGcode.loadPlateSections(path: url.path, origins: origins)
+-        }
+-        isLoading = false
+-        switch result {
+-        case .success(let loaded):
+-            loadedIdentity = identity
+-            loadedURL = url
+-            sections = loaded.sections
+-            install(loaded.toolpath, path: "\(identity)|\(url.path)|plates")
+-        case .failure(let failure):
+-            sections = []
+-            phase = .failed(failure)
++        guard loadedIdentity != identity else { return }
++        beginLoading()
++        await loads.submit {
++            await BackgroundWork.run(operation: "load gcode plate sections") {
++                try EngineGcode.loadPlateSections(path: url.path, origins: origins)
++            }
++        } install: { [self] result in
++            colorPrintInputs = (filamentColours: filamentColours, changes: colourChanges)
++            switch result {
++            case .success(let loaded):
++                loadedIdentity = identity
++                loadedURL = url
++                sections = loaded.sections
++                install(loaded.toolpath, path: "\(identity)|\(url.path)|plates")
++            case .failure(let failure):
++                phase = .failed(failure)
++            }
+         }
+     }
+@@ -346,6 +356,13 @@ final class GcodePreviewStore {
          extrusionSeconds = roleTimes.values.reduce(0, +)
          hiddenRoles = []
 -        lowerLayer = 0

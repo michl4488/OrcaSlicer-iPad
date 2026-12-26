@@ -4,7 +4,9 @@ from contextlib import redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +46,14 @@ class OfflineTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+
+    @unittest.skipUnless(shutil.which("swift"), "Swift interpreter unavailable")
+    def test_preview_load_queue(self):
+        here = Path(__file__).resolve().parent
+        code = (here / "PreviewLoadQueue.swift").read_text()
+        tests = (here / "tests/PreviewLoadChecks.swift").read_text()
+        subprocess.run(["swift", "-swift-version", "6", "-"], input=code + "\n" + tests,
+                       text=True, check=True, timeout=45)
 
     def test_existing_models(self):
         expected = {"Cube": (12, 8000), "Pyramid": (6, 8000 / 3),

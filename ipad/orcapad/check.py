@@ -94,7 +94,13 @@ def check_touch(client):
                 "store.loadedIdentity == identity", "store.upperLayer == layer", "playback?.cancel()",
                 "scrubMoves(-1)", "scrubMoves(1)", "singleLayer: store.oneLayerMode"])
     check_text(client / "Services/GcodePreviewStore.swift",
-               ["lowerLayer = oneLayerMode ? upperLayer : 0", "timeAfterLayer[upperLayer]"])
+               ["lowerLayer = oneLayerMode ? upperLayer : 0", "timeAfterLayer[upperLayer]",
+                "private let loads = PreviewLoadQueue()"], ["guard !isLoading"])
+    store = (client / "Services/GcodePreviewStore.swift").read_text()
+    require(store.count("await loads.submit {") == 2, "both preview readers must use the same queue")
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["guard !Task.isCancelled, environment.slicing.lastOutcome?.jobID == outcome.jobID",
+                "consumedSliceJob = environment.slicing.lastOutcome?.jobID"])
 
 
 def check(stage, pad):
