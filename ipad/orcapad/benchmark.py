@@ -72,24 +72,25 @@ def inspect_gcode(path):
                 settings_sha256=fingerprint(settings))
 
 
-def timed(command, folder):
+def timed(command, folder, diagnose=False):
     with (folder / "process.log").open("wb") as log:
         start = time.perf_counter()
         with subprocess.Popen(command, cwd=folder, stdout=log, stderr=subprocess.STDOUT) as child:
             _, status, usage = os.wait4(child.pid, 0)
             wall = time.perf_counter() - start
             child.returncode = os.waitstatus_to_exitcode(status)
-            if child.returncode:
+            if child.returncode and not (diagnose and child.returncode == 3):
                 raise RuntimeError(f"Exit {child.returncode}, see {folder / 'process.log'}")
     cpu = usage.ru_utime + usage.ru_stime
-    return dict(wall_s=wall, process_cpu_s=cpu, mean_cpu_cores=cpu / wall,
+    return dict(exit_code=child.returncode, wall_s=wall, process_cpu_s=cpu, mean_cpu_cores=cpu / wall,
                 process_cpu_percent=100 * cpu / wall,
                 peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
 
 
 def read_phases(path, mode):
     metrics = json.loads(path.read_bytes())
-    if metrics["abi"] != 45 or (mode == "serial" and metrics["tbb_limit"] != 1):
+    if metrics["abi"] != 45 or (mode == "serial" and
+                                (metrics["tbb_limit"] != 1 or metrics["arena_slots"] != 1)):
         raise ValueError("Unexpected bridge ABI or serial limit")
     parts = [metrics[key] for key in ("apply_validate_s", "print_process_s", "export_finalize_s")]
     if (any(not math.isfinite(value) or value < 0 for value in parts) or not metrics["print_process_s"]
@@ -102,7 +103,7 @@ def read_phases(path, mode):
     return metrics
 
 
-def measure(folder, model, mode, binary, inputs):
+def measure(folder, model, mode, binary, inputs, diagnose=False):
     folder.mkdir()
     if mode == "desktop":
         command = [binary, "--load-settings", f"{inputs}/machine.json;{inputs}/process.json",
@@ -110,16 +111,27 @@ def measure(folder, model, mode, binary, inputs):
                    "--slice", "0", "--outputdir", folder, model]
     else:
         (folder / "data/user/default").mkdir(parents=True)
-        (folder / "data/system").symlink_to(RESOURCES / "system", target_is_directory=True)
+        # Vendor caches are written beside the top-level JSON files. Each
+        # process starts cold without writing .opc files into the checkout.
+        system = folder / "data/system"
+        system.mkdir()
+        for entry in (RESOURCES / "system").iterdir():
+            if entry.is_dir() or entry.suffix == ".json":
+                (system / entry.name).symlink_to(entry)
         command = [binary, mode, RESOURCES, model, PRESETS["machine"], PRESETS["filament"],
                    PRESETS["process"], *[v for pair in PROCESS.items() for v in pair]]
-    metrics = timed(command, folder)
-    gcode = folder / "plate_1.gcode"
-    metrics.update(inspect_gcode(gcode))
+    metrics = timed(command, folder, diagnose and mode != "desktop")
     if mode != "desktop":
         metrics.update(read_phases(folder / "phases.json", mode))
+        if bool(metrics["critical_warnings"]) != (metrics["exit_code"] == 3):
+            raise ValueError("Inconsistent critical warning status")
+    gcode = folder / ("plate_1.gcode.blocked" if metrics["exit_code"] else "plate_1.gcode")
+    metrics.update(inspect_gcode(gcode))
+    if mode != "desktop":
         subprocess.run([binary, "preview", gcode], cwd=folder, check=True)
         metrics.update(json.loads((folder / "preview.json").read_bytes()))
+        if metrics["preview_layers"] != metrics["layers"]:
+            raise ValueError("Preview layer count does not match the A1 export")
     return metrics
 
 
@@ -146,9 +158,15 @@ def compare(paths):
         differences = [key for key in ("boundary", "engine", "inputs_sha256", "settings_sha256",
                                         "layers", "heights_sha256", "filament_mm", "motion_sha256",
                                         "commands_sha256") if len({r[key] for r in rows}) != 1]
+        previews = [r for r in rows if "preview_layers" in r]
+        differences.extend(key for key in ("preview_layers", "preview_segments", "preview_mm3")
+                           if len({r[key] for r in previews}) > 1)
         print(model, "review differences in " + ", ".join(differences) if differences
               else "identical inputs, settings, layers, filament and command streams")
         passed &= not differences
+        if any(r.get("critical_warnings") or r.get("exit_code") for r in rows):
+            print(model, "blocked by critical warnings, diagnostic comparison only")
+            passed = False
     return 0 if passed else 1
 
 
@@ -161,6 +179,8 @@ def main():
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--model", choices=MODELS, help="Limit a smoke run to one fixture")
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--diagnose", action="store_true",
+                        help="Collect host diagnostics after critical warnings. Still exits nonzero.")
     args = parser.parse_args()
     if args.compare:
         return compare(args.compare)
@@ -194,16 +214,20 @@ def main():
         context["oneTBB"] = "2022.3.0"
         context["driver_compiler"] = subprocess.check_output(
             [os.environ.get("CXX") or "clang++", "--version"], text=True).splitlines()[0]
+    blocked = False
     with (root / "results.jsonl").open("x", encoding="utf-8") as report:
         for name in ([args.model] if args.model else MODELS):
             for index in range(1, args.repeat + 1):
                 for mode in (modes if index % 2 else modes[::-1]):
                     folder = root / f"{name}-{mode}-{index}"
-                    metrics = measure(folder, inputs / (name + ".stl"), mode, binary, inputs)
+                    metrics = measure(folder, inputs / (name + ".stl"), mode, binary, inputs, args.diagnose)
+                    if metrics["exit_code"]:
+                        blocked = True
+                        print(f"Critical warning, see {folder / 'process.log'}", file=sys.stderr)
                     row = dict(context, model=name, mode=mode, repetition=index, **metrics)
                     print(json.dumps(row, allow_nan=False, sort_keys=True), file=report, flush=True)
                     print(label, name, mode, index, "process seconds", round(metrics["wall_s"], 4))
-    return 0
+    return 3 if blocked else 0
 
 
 if __name__ == "__main__":

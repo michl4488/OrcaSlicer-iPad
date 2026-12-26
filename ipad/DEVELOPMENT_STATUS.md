@@ -1,5 +1,13 @@
 # iPad Orca development status
 
+## 2026-12-26 · First linked Linux host run
+
+- Built the original Release host archive and linked ABI 45 with Clang 17 on Linux x86-64 (two CPUs, 8 GiB). All 142,996 upstream contract checks passed. This excludes ThreadSanitizer, Apple linking and hardware tests.
+- Reproduced a serial-only stall. The barrier in OrcaSlicer Thread.cpp uses the current arena size even when global_control allows only one thread. The measurement driver now enters a one-slot arena for serial tests, passes an explicit output directory and isolates vendor caches per run. No changes to the original engine or automatic concurrency.
+- A diagnostic run of all five models in each mode produced matching settings, layer heights, material, motions and commands. ABI 45 read back all ten previews. The cube had 100 layers and 44,699 segments. The 500,000-triangle fixture had 300 layers and 1,217,177 segments.
+- **Print validation blocked.** All ten runs reported 1000C001. The pinned A1 settings specify a 65 °C plate and 45 °C filament vitrification threshold. GCodeProcessor checks the threshold directly. Desktop Plater.cpp describes a risk of clogging in an enclosed environment. The pyramid also reported the two traditional timelapse compatibility codes 10018003 and 1000C003. Keep the profiles and bridge severity unchanged. Compare the desktop reference and review the warnings before any print validation.
+- Next collect repeated cold-cache host diagnostics, check the unsigned Mac job and verify the same STL and profiles on the signed device. Keep device and desktop results separate.
+
 ## 2026-12-26 · Unsigned build host
 
 [The second arm64 job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51903909016/job/160473495188) also expired before runner acquisition. GitHub cited arm64 capacity constraints. Linux regression checks passed. Use the standard hosted `macos-26-intel` image in the same workflow. The device target remains `arm64-apple-ios17.0` with the iPhoneOS SDK. Neither the host architecture nor this unsigned build provides device performance evidence. Check runner acquisition, archive and app link separately.

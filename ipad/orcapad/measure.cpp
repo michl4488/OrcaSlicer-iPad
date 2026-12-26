@@ -2,6 +2,7 @@
 // Offline measurement client for OrcaPad's public bridge. No printer APIs.
 #include "orca_bridge.h"
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/task_arena.h>
 
 #include <chrono>
 #include <cstdint>
@@ -90,7 +91,7 @@ struct SlicePhases {
     }
 };
 
-static void measure(char **argv)
+static int measure(char **argv)
 {
     const std::string mode(argv[1]);
     std::unique_ptr<Control> limit;
@@ -128,32 +129,41 @@ static void measure(char **argv)
     orca_slice_report report{};
     SlicePhases phases;
     const auto cap = Control::active_value(Control::max_allowed_parallelism);
+    const auto arena = tbb::this_task_arena::max_concurrency();
+    if (mode == "serial" && (arena != 1 || cap != 1))
+        throw std::runtime_error("Serial benchmark requires one arena slot and one thread");
     const auto cpu = std::clock();
     const auto imported = Clock::now();
     auto result = orca_plater_slice_to_gcode_with_presets(
-        raw, bundle, "plate_1.gcode", SlicePhases::progress, &phases, nullptr, &report);
+        raw, bundle, "./plate_1.gcode", SlicePhases::progress, &phases, nullptr, &report);
     const auto sliced = Clock::now();
     const auto cpu_end = std::clock();
     check(result);
     std::unique_ptr<orca_slice_report, decltype(&orca_slice_report_dispose)> cleanup(
         &report, orca_slice_report_dispose);
+    uint32_t critical = 0;
     for (uint32_t i = 0; i < report.warning_count; ++i) {
         const auto &warning = report.warnings[i];
-        std::fprintf(stderr, "Slice warning %d %s\n", warning.level,
+        std::fprintf(stderr, "Slice warning %d %s %s\n", warning.level,
+                     warning.code.data ? warning.code.data : "",
                      warning.message.data ? warning.message.data : "");
         if (warning.level == ORCA_SLICE_WARNING_CRITICAL)
-            throw std::runtime_error("Critical slice warning");
+            ++critical;
     }
+    if (critical && std::rename("plate_1.gcode", "plate_1.gcode.blocked") != 0)
+        throw std::runtime_error("Cannot quarantine critical slice output");
     if (phases.processing < imported || phases.exporting <= phases.processing || phases.exporting > sliced)
         throw std::runtime_error("Missing or unordered Print::process markers");
     auto out = output("phases.json");
     out << "{\"abi\":" << orca_bridge_abi_version() << ",\"tbb_limit\":" << cap
+        << ",\"arena_slots\":" << arena
         << ",\"setup_s\":" << seconds(start, configured)
         << ",\"import_s\":" << seconds(configured, imported)
         << ",\"slice_export_s\":" << seconds(imported, sliced)
         << ",\"apply_validate_s\":" << seconds(imported, phases.processing)
         << ",\"print_process_s\":" << seconds(phases.processing, phases.exporting)
         << ",\"export_finalize_s\":" << seconds(phases.exporting, sliced)
+        << ",\"critical_warnings\":" << critical
         << ",\"warnings\":" << report.warning_count;
     if (phases.cpu_start != std::clock_t(-1) && phases.cpu_end >= phases.cpu_start)
         out << ",\"print_process_cpu_s\":" << double(phases.cpu_end - phases.cpu_start) / CLOCKS_PER_SEC;
@@ -161,6 +171,7 @@ static void measure(char **argv)
         out << ",\"slice_cpu_s\":" << double(cpu_end - cpu) / CLOCKS_PER_SEC;
     out << "}\n";
     out.close();
+    return critical ? 3 : 0;
 }
 
 int main(int argc, char **argv)
@@ -170,9 +181,13 @@ int main(int argc, char **argv)
             throw std::runtime_error("Linked ABI mismatch");
         if (argc == 3 && std::string(argv[1]) == "preview")
             preview(argv[2]);
-        else if (argc >= 7 && (argc - 7) % 2 == 0)
-            measure(argv);
-        else
+        else if (argc >= 7 && (argc - 7) % 2 == 0) {
+            // Thread.cpp waits for one task per arena slot at first slice.
+            // global_control alone caps workers but leaves that barrier unchanged.
+            if (std::strcmp(argv[1], "serial") == 0)
+                return tbb::task_arena(1).execute([&] { return measure(argv); });
+            return measure(argv);
+        } else
             throw std::runtime_error("Use benchmark.py to supply the pinned test inputs");
         return 0;
     } catch (const std::exception &error) {

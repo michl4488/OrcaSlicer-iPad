@@ -5,10 +5,11 @@ from io import StringIO
 import json
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 
-from benchmark import compare, inspect_gcode, read_phases
+from benchmark import compare, inspect_gcode, read_phases, timed
 from check import compare_profiles
 from inputs import BED, PRESETS, PROCESS, complex_stl, digest, fixtures
 
@@ -96,16 +97,24 @@ class OfflineTests(unittest.TestCase):
 
     def test_phase_boundaries(self):
         path = self.root / "phases.json"
-        phases = dict(abi=45, tbb_limit=1, apply_validate_s=.1, print_process_s=.6,
+        phases = dict(abi=45, tbb_limit=1, arena_slots=1, apply_validate_s=.1, print_process_s=.6,
                       export_finalize_s=.3, slice_export_s=1., print_process_cpu_s=.45)
         path.write_text(json.dumps(phases))
         self.assertAlmostEqual(read_phases(path, "serial")["print_process_mean_cpu_cores"], .75)
-        for key, value in (("tbb_limit", 2), ("print_process_s", 0), ("export_finalize_s", -.1),
+        for key, value in (("arena_slots", 2), ("tbb_limit", 2), ("print_process_s", 0), ("export_finalize_s", -.1),
                            ("apply_validate_s", .2), ("slice_export_s", float("nan"))):
             with self.subTest(key=key):
                 path.write_text(json.dumps({**phases, key: value}))
                 with self.assertRaises(ValueError):
                     read_phases(path, "serial")
+
+    def test_critical_exit(self):
+        command = [sys.executable, "-c", "raise SystemExit(3)"]
+        with self.assertRaises(RuntimeError):
+            timed(command, self.root)
+        self.assertEqual(timed(command, self.root, diagnose=True)["exit_code"], 3)
+        with self.assertRaises(RuntimeError):
+            timed([sys.executable, "-c", "raise SystemExit(1)"], self.root, diagnose=True)
 
     def test_command_drift(self):
         path = self.root / "parser.txt"
@@ -122,6 +131,9 @@ class OfflineTests(unittest.TestCase):
             rows[1] = dict(rows[0], mode="auto")
             report.write_text("".join(json.dumps(row) + "\n" for row in rows))
             self.assertEqual(compare([report]), 0)
+            rows[1]["critical_warnings"] = 1
+            report.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            self.assertEqual(compare([report]), 1)
             rows[1]["repetitions"] = 2
             report.write_text("".join(json.dumps(row) + "\n" for row in rows))
             with self.assertRaises(ValueError):
