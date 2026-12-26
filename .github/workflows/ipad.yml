@@ -31,7 +31,9 @@ concurrency:
 
 jobs:
   core:
-    name: Linux engine and project checks
+    needs: verify
+    if: ${{ !cancelled() }}
+    name: Linux regression checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -42,24 +44,20 @@ jobs:
             deps_src/clipper2
             src/libslic3r/GCode
           persist-credentials: false
+      - run: python3 -B ipad/orcapad/test_benchmark.py
       - run: sh ipad/validation/check-core.sh
       - name: Test upstream modules and check the arm64 iOS C interface
         run: sh ipad/engine/check.sh host "$RUNNER_TEMP/orca-host"
 
   verify:
     name: Unsigned iPad build
-    # Cross-compile for arm64 on an Intel host to avoid the macOS ARM queue.
-    runs-on: macos-26-intel
-    timeout-minutes: 20
+    runs-on: macos-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           sparse-checkout: |
             ipad
-            deps_src/clipper2
-            src/libslic3r/GCode
           persist-credentials: false
-      - name: Test Swift and C++ and build for iPad without signing
+      - name: Build the pinned arm64 XCFramework and unsigned iPad Orca app
         run: sh ipad/check-mac.sh
-      - name: Cross-compile the standalone engine archive for iPad
-        run: sh ipad/engine/check.sh ipad "$RUNNER_TEMP/orca-ipad"

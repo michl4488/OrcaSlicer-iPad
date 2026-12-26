@@ -18,7 +18,7 @@ Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally
 
 Reuse the native SwiftUI client, Metal viewer, Swift/C++ bridge, OrcaSlicer engine and printer, filament and process profiles across manufacturers. The A1 is our first physical test printer. Keep OrcaSlicer’s English menus and adapt the [interface concept](docs/ui-preview.png) for fingers and Apple Pencil.
 
-The first device checkpoint is a signed app that imports an STL, displays it in 3D, selects compatible profiles and shows layers from local engine output. Keep experimental plugins and network services outside this offline path.
+The existing [iPad workflow](../.github/workflows/ipad.yml) checks the unsigned arm64 build. The first device checkpoint is a signed app that imports an STL, displays it in 3D, selects compatible profiles and shows layers from local engine output. Keep experimental plugins and network services outside this offline path.
 
 Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, then A14 with 4 GB and A16 with 6 GB. These are test targets. Check narrow windows, landscape, portrait, Pencil, mouse, trackpad and keyboard. Measure memory pressure and thermal state before tuning preview caches and scheduler limits. Preserve geometry and print settings.
 

@@ -15,6 +15,10 @@
 - Linux checks on selected pinned sources passed. Four offline tests covered fixture sizes, edge pairing, signed volumes, the 500,000-triangle STL hash, invalid exports and measurement drift. Two input preparations, including a nested Git fixture with local test IDs, produced byte-identical models and CLI settings.
 - Compiled the C++17 measurement client to an object with GCC, -O2 and -DNDEBUG against the original bridge header and pinned oneTBB headers with the upstream resumable-task guard. No engine was linked or run. The parser tests use synthetic text only. No timing, CPU, memory, G-code quality or device results are claimed.
 
+## 2026-12-26 · Device build entry point
+
+The existing iPad workflow invokes `sh ipad/check-mac.sh` for the pinned arm64 device archive. On the fork's hosted Mac it initializes only the two required submodules and uses the upstream Xcode selection script and checksum-pinned XcodeGen. Local Macs use the [documented prerequisites](orcapad/README.md). No signing, installation, upload or printer access is part of this check. Record the Actions result separately. A queued job is not a successful build.
+
 ## Next checks
 
 1. Reproduce Linux contracts and the unsigned macOS device build. This Linux environment lacks clang++, host development headers, Xcode and Apple SDKs. Validate signing and launch independently on an M1 iPad Pro. Check offline Files import, Metal manipulation, profile selection and migration, repeated Slice and layer scrubbing.
@@ -24,7 +28,7 @@
 
 ## Earlier prototype results
 
-The remaining entries cover the original preview. Its regression checks are `sh ipad/validation/check-core.sh` and `sh ipad/check-mac.sh`.
+The remaining entries cover the original preview. Its regression checks are `sh ipad/validation/check-core.sh` and `sh ipad/check-mac.sh --prototype`.
 
 ## Package I · Native A1 input validation
 
