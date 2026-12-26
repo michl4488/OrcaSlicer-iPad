@@ -103,16 +103,28 @@ def check(stage, pad):
                ["plugins.startEnabled()", "await cloud.restore()", "await checkProfileUpdatesAtLaunch()"])
     check_text(app / "TopBarSliceButton.swift", ["sliceMenu(prominent: true)", "environment.slice(",
                                                 "environment.slicing.cancel()"], ["onPrint", "action.print"])
-    check_text(app / "FileMenu.swift", ["Migrate Filament Presets"], ["onPlugins"])
+    check_text(app / "FileMenu.swift", ["Migrate Filament Presets", "GcodeExportButton(outcome: outcome)"],
+               ["onPlugins", "exportGcode3mf"])
+    check_text(app / "RootView.swift", ["GcodeExportPicker(url: request.url)"])
+    output = (client / "Services/EnginePaths.swift").read_text().split("func gcodeOutputURL(", 1)[1]
+    output = output.split("func uniqueFileURL(", 1)[0]
+    require("fileManager.temporaryDirectory" in output and ".documentDirectory" not in output,
+            "unreviewed slice output must stay private")
+    check_text(client / "Services/GcodeExport.swift",
+               ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
+                "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
+                "UIDocumentPickerViewController(forExporting: [url], asCopy: true)"])
     check_text(client / "Stores/PresetStore.swift", ["engine.migrateLegacyFilaments()", "migration.backup"])
     check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
     check_text(client / "Features/Preview/PreviewTabView.swift",
                ["LayerRangeSlider(", "store.upperLayer", r'store.loadedIdentity == "slice:\(outcome.jobID)"',
                 "SliceWarningsList(warnings: outcome.result.warnings)", "preview.sliceWarnings",
-                r'identity: "external:\(UUID().uuidString)"'])
+                r'identity: "external:\(UUID().uuidString)"', 'store.loadedIdentity?.hasPrefix("external:")',
+                "GcodeExportButton(outcome: outcome)", "store.loadedURL == outcome.outputURL"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["bed_temperature_too_high_than_filament", "not_support_traditional_timelapse",
-                "warning.level == .critical", "warning.message"])
+                "warning.level == .critical", "warning.message", "GcodeExportButton(outcome: outcome)",
+                'warnings.filter { $0.level == .critical ||'], ["ShareLink(item: outcome.outputURL)"])
     resources = client / "Resources"
     require(not (resources / "Plugins").exists(), "unexpected plugin resources")
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:

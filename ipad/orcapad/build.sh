@@ -43,9 +43,15 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     cd "$stage"
     export GIT_CEILING_DIRECTORIES="$out"
     git apply --no-index --whitespace=error "$here/offline.patch"
+    cp "$here/GcodeExport.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins
     bash -n Distribution/build-sideload.sh
     python3 -B "$here/check.py" "$stage" "$pad"
+    if [ "$(uname -s)" = Darwin ]; then
+        xcrun --sdk macosx swiftc -swift-version 6 Sources/OrcaPad/Services/GcodeExport.swift \
+            "$here/ExportChecks.swift" -o "$stage/export-checks"
+        "$stage/export-checks"
+    fi
 )
 if [ "$mode" = check ]; then exit 0; fi
 [ "$(uname -s)" = Darwin ] || fail "$mode requires macOS and Xcode"

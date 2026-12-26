@@ -283,17 +283,23 @@ index f6a7663..03afa21 100644
                  )
                  .font(.footnote)
 diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
-index 607be58..e403ebc 100644
+index 607be58..4e40a49 100644
 --- a/Sources/OrcaPad/App/AppEnvironment.swift
 +++ b/Sources/OrcaPad/App/AppEnvironment.swift
-@@ -56,5 +56,5 @@ final class AppEnvironment {
+@@ -16,4 +16,5 @@ final class AppEnvironment {
+     let presets: PresetStore
+     let slicing: SliceService
++    var gcodeExport: GcodeExport?
+     let printHost: PrintHostService
+     let printers: PrinterStore
+@@ -56,5 +57,5 @@ final class AppEnvironment {
          let first = document.scene?.objects.first?.name ?? ""
          let base = (first as NSString).deletingPathExtension
 -        return base.isEmpty ? "OrcaPad project" : base
 +        return base.isEmpty ? "iPad Orca project" : base
      }
 
-@@ -76,19 +76,4 @@ final class AppEnvironment {
+@@ -76,19 +77,4 @@ final class AppEnvironment {
              self?.document.isSlicing ?? false
          }
 -        // A refreshed SimplyPrint access token (the 401 retry inside an
@@ -313,7 +319,7 @@ index 607be58..e403ebc 100644
 -        }
      }
 
-@@ -251,8 +236,5 @@ final class AppEnvironment {
+@@ -251,8 +237,5 @@ final class AppEnvironment {
          createDownloadsFolder()
          await document.bootstrap()
 -        // Desktop "preset_folder": a signed-in account's presets live in
@@ -323,7 +329,7 @@ index 607be58..e403ebc 100644
 +        await presets.load(account: "")
          // The plate grid derives from the selected machine's bed (ABI v27).
          if let volume = presets.printVolume {
-@@ -260,13 +242,4 @@ final class AppEnvironment {
+@@ -260,13 +243,4 @@ final class AppEnvironment {
          }
          await restoreAutosaveIfNeeded()
 -        // Plugins see the printers and presets, so both come first. They
@@ -363,7 +369,7 @@ index 7e3fb80..32b6880 100644
          }
          .padding(.horizontal, sizeClass == .regular ? 8 : 4)
 diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
-index 02f0048..4a7be14 100644
+index 02f0048..a4d57b0 100644
 --- a/Sources/OrcaPad/App/FileMenu.swift
 +++ b/Sources/OrcaPad/App/FileMenu.swift
 @@ -23,5 +23,4 @@ struct FileMenu: View {
@@ -386,6 +392,33 @@ index 02f0048..4a7be14 100644
 +                Label("About iPad Orca", systemImage: "info.circle")
              }
          } label: {
+@@ -143,22 +139,8 @@ struct FileMenu: View {
+         let name = environment.defaultProjectName
+         return Menu {
+-            if let engine = environment.presets.engineForSlicing {
+-                Button {
+-                    Task {
+-                        await environment.commitPendingEdits()
+-                        await document.exportGcode3mfCurrentPlate(
+-                            projectName: name, presets: engine, bed: environment.currentBed)
+-                    }
+-                } label: {
+-                    Label("Plate sliced file (3MF)…", systemImage: "square.bottomthird.inset.filled")
+-                }
+-                Button {
+-                    Task {
+-                        await environment.commitPendingEdits()
+-                        await document.exportGcode3mf(
+-                            projectName: name, presets: engine, bed: environment.currentBed)
+-                    }
+-                } label: {
+-                    Label("All plates sliced file (3MF)…", systemImage: "internaldrive")
++            // Sliced 3MF re-slices without returning a warning report.
++            if let outcome = environment.slicing.lastOutcome {
++                GcodeExportButton(outcome: outcome) {
++                    Label("G-code for current plate…", systemImage: "square.and.arrow.up")
+                 }
+             }
 diff --git a/Sources/OrcaPad/App/PreferencesScreen.swift b/Sources/OrcaPad/App/PreferencesScreen.swift
 index 547096a..fa04f55 100644
 --- a/Sources/OrcaPad/App/PreferencesScreen.swift
@@ -405,7 +438,7 @@ index 547096a..fa04f55 100644
          }
      }
 diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
-index ca9dcfe..451b9de 100644
+index ca9dcfe..306fb7d 100644
 --- a/Sources/OrcaPad/App/RootView.swift
 +++ b/Sources/OrcaPad/App/RootView.swift
 @@ -6,5 +6,5 @@ import SwiftUI
@@ -496,19 +529,25 @@ index ca9dcfe..451b9de 100644
 -                Task { await environment.plugins.resume() }
              }
          }
-@@ -290,5 +251,4 @@ struct RootView: View {
+@@ -290,5 +251,10 @@ struct RootView: View {
          .sheet(isPresented: $preferencesPresented) { PreferencesScreen() }
          .sheet(isPresented: $aboutPresented) { AboutView() }
 -        .sheet(isPresented: $pluginsPresented) { PluginsSheet() }
++        .sheet(item: Binding(
++            get: { environment.gcodeExport },
++            set: { environment.gcodeExport = $0 }
++        )) { request in
++            GcodeExportPicker(url: request.url)
++        }
          .sheet(item: Binding(
              get: { environment.document.stepImport.request },
-@@ -334,4 +294,5 @@ struct RootView: View {
+@@ -334,4 +300,5 @@ struct RootView: View {
      /// same replace-confirmation the File menu uses).
      private func handleOpenURL(_ url: URL) {
 +        guard url.isFileURL else { return }
          let secured = url.startAccessingSecurityScopedResource()
          defer { if secured { url.stopAccessingSecurityScopedResource() } }
-@@ -361,11 +322,4 @@ struct RootView: View {
+@@ -361,11 +328,4 @@ struct RootView: View {
      // MARK: Top bar actions
 
 -    /// Desktop "Print plate": opens the Device page's send sheet.
@@ -520,33 +559,33 @@ index ca9dcfe..451b9de 100644
 -
      /// Desktop's GLOBAL shortcuts (Shortcuts.cpp), on every page.
      @ViewBuilder
-@@ -382,6 +336,4 @@ struct RootView: View {
+@@ -382,6 +342,4 @@ struct RootView: View {
          Button("Slice plate") { Task { await environment.slice(allPlates: false) } }
              .keyboardShortcut("r", modifiers: .command)
 -        Button("Print plate") { printPlate() }
 -            .keyboardShortcut("g", modifiers: [.command, .shift])
          Button("Preferences") { preferencesPresented = true }
              .keyboardShortcut(",", modifiers: .command)
-@@ -398,5 +350,5 @@ struct RootView: View {
+@@ -398,5 +356,5 @@ struct RootView: View {
 
      private func stepTab(_ step: Int) {
 -        let tabs = AppTab.builtIn + environment.plugins.pages.map(AppTab.plugin)
 +        let tabs = AppTab.builtIn
          guard let index = tabs.firstIndex(of: selectedTab) else { return }
          selectedTab = tabs[(index + step + tabs.count) % tabs.count]
-@@ -416,5 +368,4 @@ struct RootView: View {
+@@ -416,5 +374,4 @@ struct RootView: View {
      private func startNewProject() async {
          await environment.document.newProject(bed: environment.presets.printVolume)
 -        environment.plugins.notify("NewProject")
          selectedTab = .prepare
      }
-@@ -453,5 +404,4 @@ struct RootView: View {
+@@ -453,5 +410,4 @@ struct RootView: View {
          selectedTab = .prepare
          await environment.openProject(url)
 -        environment.plugins.notify("ProjectOpened", name: url.lastPathComponent)
          if let volume = environment.presets.printVolume {
              await environment.document.syncBed(volume)
-@@ -520,5 +470,5 @@ struct RootView: View {
+@@ -520,5 +476,5 @@ struct RootView: View {
      private var statusOverlay: some View {
          VStack(alignment: .leading, spacing: 3) {
 -            Text("OrcaPad · debug")
@@ -653,10 +692,36 @@ index 9d75eb6..ae0ae28 100644
              manualLink
              Spacer(minLength: 0)
 diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
-index 5642128..58eb679 100644
+index 5642128..8701908 100644
 --- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 +++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
-@@ -1298,7 +1298,15 @@ struct SliceWarningsList: View {
+@@ -1216,13 +1216,16 @@ struct PrepareTabView: View {
+             HStack {
+                 Text(
+-                    "G-code ready — \(outcome.outputURL.lastPathComponent) · ~" +
++                    "Preview ready — \(outcome.outputURL.lastPathComponent) · ~" +
+                         "\(Int(outcome.result.timeEstimateSeconds / 60)) min"
+                 )
+                 Spacer()
+-                ShareLink(item: outcome.outputURL) {
++                GcodeExportButton(outcome: outcome) {
+                     Label("Export G-code", systemImage: "square.and.arrow.up")
+                 }
+                 .font(.caption.weight(.semibold))
+             }
++            if let reason = environment.exportBlocker(for: outcome) {
++                Text(reason).font(.callout.weight(.medium))
++            }
+             SliceWarningsList(warnings: outcome.result.warnings)
+         }
+@@ -1285,5 +1288,5 @@ struct SliceWarningsList: View {
+     init(warnings: [SliceWarning]) {
+         // Desktop shows no text for "not_generate_timelapse" (Plater.cpp).
+-        self.warnings = warnings.filter { $0.code != "not_generate_timelapse" }
++        self.warnings = warnings.filter { $0.level == .critical || $0.code != "not_generate_timelapse" }
+     }
+
+@@ -1298,7 +1301,15 @@ struct SliceWarningsList: View {
                              .foregroundStyle(warning.level == .critical ? Color.red
                                               : warning.level == .warning ? Color.orange : Color.secondary)
 -                        Text(Self.text(for: warning))
@@ -675,8 +740,15 @@ index 5642128..58eb679 100644
 +                        .font(.caption)
                      }
                  }
+@@ -1312,5 +1323,5 @@ struct SliceWarningsList: View {
+         switch warning.code {
+         case "bed_temperature_too_high_than_filament":
+-            return "The current hot bed temperature is relatively high. The nozzle may be clogged when printing this filament in a closed enclosure. Please open the front door and/or remove the upper glass."
++            return "The current heatbed temperature is relatively high. The nozzle may clog when printing this filament in a closed environment. Please open the front door and/or remove the upper glass."
+         case "the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc":
+             return "The nozzle hardness required by the filament is higher than the default nozzle hardness of the printer. Please replace the hardened nozzle or filament, otherwise, the nozzle will be attrited or damaged."
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-index 78bd127..efe88f8 100644
+index 78bd127..23aa5b5 100644
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 @@ -77,5 +77,12 @@ struct PreviewTabView: View {
@@ -693,7 +765,19 @@ index 78bd127..efe88f8 100644
 +                }
              }
          }
-@@ -1126,2 +1133,48 @@ enum GcodeTypes {
+@@ -509,5 +516,10 @@ struct PreviewTabView: View {
+                 .buttonStyle(.plain)
+                 .disabled(store.toolpath == nil)
+-                if let url = store.loadedURL {
++                if let outcome = environment.slicing.lastOutcome,
++                   store.loadedIdentity == "slice:\(outcome.jobID)", store.loadedURL == outcome.outputURL {
++                    GcodeExportButton(outcome: outcome) {
++                        ChromeToolLabel(symbol: "square.and.arrow.up", label: "Export")
++                    }
++                } else if store.loadedIdentity?.hasPrefix("external:") == true, let url = store.loadedURL {
+                     ShareLink(item: url) {
+                         ChromeToolLabel(symbol: "square.and.arrow.up", label: "Share")
+@@ -1126,2 +1138,48 @@ enum GcodeTypes {
      }
  }
 +
@@ -712,7 +796,7 @@ index 78bd127..efe88f8 100644
 +                HStack {
 +                    Image(systemName: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
 +                        .foregroundStyle(critical ? Color.red : Color.orange)
-+                    Text(critical ? "Critical slicing warnings" : "Slicing warnings")
++                    Text(critical ? "Export blocked by critical slicing warnings" : "Slicing warnings")
 +                        .font(.subheadline.weight(.semibold))
 +                    Spacer()
 +                    Image(systemName: "chevron.right")
@@ -742,3 +826,43 @@ index 78bd127..efe88f8 100644
 +        }
 +    }
 +}
+diff --git a/Sources/OrcaPad/Services/EnginePaths.swift b/Sources/OrcaPad/Services/EnginePaths.swift
+index a52a9b2..35d82a4 100644
+--- a/Sources/OrcaPad/Services/EnginePaths.swift
++++ b/Sources/OrcaPad/Services/EnginePaths.swift
+@@ -207,11 +207,8 @@ enum EnginePaths {
+     static func gcodeOutputURL(sceneName: String) throws -> URL {
+         let fileManager = FileManager.default
+-        let documents = fileManager.urls(
+-            for: .documentDirectory,
+-            in: .userDomainMask
+-        )[0]
+-        let directory = documents.appendingPathComponent(
+-            "G-code",
+-            isDirectory: true
++        // A slice can finish with critical warnings. Keep its toolpaths
++        // private for Preview until the user explicitly exports a copy.
++        let directory = fileManager.temporaryDirectory.appendingPathComponent(
++            "SlicePreview", isDirectory: true
+         )
+         do {
+@@ -224,8 +221,4 @@ enum EnginePaths {
+         }
+         let baseName = sanitizedBaseName((sceneName as NSString).deletingPathExtension)
+-        // Never silently overwrite a previous slice: every result gets its
+-        // own file (name, name-2, name-3 …). The G-code folder is visible in
+-        // Files, so previous results stay available until the user deletes
+-        // them — no last-slice-wins data loss.
+         return uniqueFileURL(
+             in: directory, name: baseName, pathExtension: "gcode")
+diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
+index 45dab94..86a5479 100644
+--- a/Sources/OrcaPad/Services/SliceService.swift
++++ b/Sources/OrcaPad/Services/SliceService.swift
+@@ -345,5 +345,5 @@ final class SliceService {
+             status.report(
+                 .slice,
+-                "\(instanceCount) instance(s): G-code ready\n" +
++                "\(instanceCount) instance(s): Preview ready\n" +
+                     "\(outputURL.lastPathComponent) · \(kilobytes) KB · ~\(minutes) min print\(warningNote)"
+             )

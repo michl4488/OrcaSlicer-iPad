@@ -70,16 +70,18 @@ Use a new output directory per invocation. Prepare-only produces STL files, CLI 
 
 ```sh
 # Linux x86-64, after the host contracts above have passed
-python3 -B ipad/orcapad/benchmark.py --device "Linux host hardware" --repeat 3 --output ipad/.build/host
+python3 -B ipad/orcapad/benchmark.py --diagnose --device "Linux host hardware" --repeat 3 --output ipad/.build/host
 # Original desktop CLI, separately on the reference Mac
-python3 -B ipad/orcapad/benchmark.py --desktop "$ORCA_CLI" --device "MacBook Air M1 8 GB" --repeat 3 --output ipad/.build/mac
+python3 -B ipad/orcapad/benchmark.py --diagnose --desktop "$ORCA_CLI" --device "MacBook Air M1 8 GB" --repeat 3 --output ipad/.build/mac
 # After collecting both reports locally
 python3 -B ipad/orcapad/benchmark.py --compare ipad/.build/host/results.jsonl ipad/.build/mac/results.jsonl
 ```
 
 For a first smoke run add `--model Cube --repeat 1`. The host driver reuses the upstream Release archive and linker libraries. It alternates a one-slot task arena and oneTBB limit of one with the unmodified scheduler default in separate processes. Both controls are required because the original engine initializes thread locales with a barrier sized to the current arena. Each run starts with a separate empty vendor cache. The serial limit applies to TBB only. Actual process CPU time divided by wall time measures average occupied CPU cores, independent of the configured ceiling. It does not distinguish P and E cores.
 
-Compare process launch through exit, including import and G-code export. Host-only phases isolate setup, import and the slice/export call. The two synchronous bridge markers surrounding `Print::process()` split that call into `apply_validate_s`, `print_process_s` and `export_finalize_s`. The harness checks their sum and reports process CPU seconds per wall second for the middle interval when available. The final interval includes export, reporting and cleanup. Desktop includes CLI startup and arrangement. The host then loads the exported file through ABI 45 and checks preview segment coverage in a separate, untimed process. Keep logs, JSONL, generated files and input manifests together. A failed parse, critical bridge warning or missing archive stops the default run. For offline investigation only, add `--diagnose` to a host run to retain the timings and reload the blocked output for preview after a critical warning. This mode renames affected files to `.gcode.blocked`, records the warnings in each process log and exits 3 after collecting the rows. The comparison also fails on any such row. Do not use diagnostic files for printing. Compare only complete matching runs. The comparison flags differences in inputs, exported configuration, layer heights, filament and ordered motion and command streams. Differences require inspection and do not by themselves establish a geometry defect. Matching streams do not certify print quality.
+Compare process launch through exit, including import and G-code export. Host-only phases isolate setup, import and the slice/export call. The two synchronous bridge markers surrounding `Print::process()` split that call into `apply_validate_s`, `print_process_s` and `export_finalize_s`. The harness checks their sum and reports process CPU seconds per wall second for the middle interval when available. The final interval includes export, reporting and cleanup. Desktop includes CLI startup and arrangement. The host then loads the exported file through ABI 45 and checks preview segment coverage in a separate, untimed process. Keep logs, JSONL, generated files and input manifests together. A failed parse, critical bridge warning or missing archive stops the default run. The examples use `--diagnose` to finish collecting metrics after a critical host warning or a temperature flag. The harness exits 3 if either occurs. Host logs preserve the actual bridge warnings. Affected host files and all desktop comparison files stay quarantined as `.gcode.blocked`.
+
+For the single-filament A1 fixture, the harness records the highest M140 or M190 S value and the exported vitrification threshold. It flags equality or higher for review independently of CLI exit status. This check covers the pinned template's command format only. It does not claim that the desktop UI displayed a warning. Record that observation separately. The comparison also fails on any such row. Do not use diagnostic files for printing. Compare only complete matching runs. The comparison flags differences in inputs, exported configuration, layer heights, filament and ordered motion and command streams. Differences require inspection and do not by themselves establish a geometry defect. Matching streams do not certify print quality.
 
 This runner produces Linux host and original desktop measurements only. Device instrumentation, thermal and memory-pressure checks, sanitizer triage and physical validation remain separate. Keep all generated G-code offline.
 
@@ -91,7 +93,17 @@ After provisioning, test **iPad Orca** offline. Keep printer connections and pri
 
 1. **0.0.6** — Copy [Cube.stl](../Cube.stl) to Files. Confirm installation, launch the signed app from the iPad, choose **Import model** on Home and open the STL. Check that the 20 mm cube appears on the plate and responds to rotation and zoom in the Metal viewer. Record each result separately.
 2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
-3. Check 3MF import, other compatible printer, filament and process combinations, and offline file export separately. An unsigned archive alone does not demonstrate installation.
+3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
+4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
+
+## Offline export checks
+
+The generated G-code stays in temporary app storage for Preview. Save a copy to **On My iPad** explicitly before leaving the session. Older files already in Documents are untouched.
+
+- A critical warning such as 1000C001 must block export in Prepare, Preview and File → Export. Verify that the layers remain visible and no new G-code appears in Files. Keep the reference profile unchanged.
+- On a separate warning-free single plate, verify that **Export G-code** opens Files. Cancel once, then save. Compare the file size, layers, commands, temperatures and motion limits against the desktop reference. No printer connection is needed.
+- Change a model or preset, switch plates, and repeat while slicing. An old preview must never export a different job. Check an uncommitted field edit as well. Re-slice before exporting.
+- Slice all plates for preview only. The combined file contains multiple plate sections. Sliced 3MF export re-slices without returning the same warning report and is unavailable in this offline build. Generic 3MF and STL export remain available.
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
 

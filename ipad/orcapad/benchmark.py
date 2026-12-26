@@ -30,6 +30,7 @@ def inspect_gcode(path):
     motions = sha256()
     commands = sha256()
     moves = 0
+    bed_max = 0
     with path.open(encoding="utf-8") as stream:
         for raw in stream:
             line = raw.strip()
@@ -51,6 +52,13 @@ def inspect_gcode(path):
                 heights.append(float(line.partition(":")[2]))
             elif line and not line.startswith(";"):
                 words = line.partition(";")[0].split()
+                # The pinned A1 template emits space-separated M140/M190 S values.
+                # Preserve the peak even when shutdown later issues M140 S0.
+                if words[0] in {"M140", "M190"}:
+                    for word in words[1:]:
+                        if word.startswith("S"):
+                            bed_max = max(bed_max, int(float(word[1:])))
+                            break
                 command = (" ".join(words) + "\n").encode()
                 commands.update(command)
                 if words[0] in {"G0", "G1", "G2", "G3", "G17", "G18", "G19", "G20", "G21",
@@ -67,7 +75,11 @@ def inspect_gcode(path):
     for key, value in expected.items():
         if settings.get(key, "").strip('"') != value:
             raise ValueError(f"Unexpected {key} in {path}: {settings.get(key)}")
-    return dict(layers=len(heights), filament_mm=material, heights_sha256=fingerprint(heights),
+    threshold = int(settings.get("temperature_vitrification", "0").strip('"'))
+    if bed_max <= 0 or threshold <= 0:
+        raise ValueError("Missing A1 bed command or filament vitrification threshold")
+    return dict(bed_peak_c=bed_max, vitrification_c=threshold, thermal_review=bed_max >= threshold,
+                layers=len(heights), filament_mm=material, heights_sha256=fingerprint(heights),
                 motion_sha256=motions.hexdigest(), commands_sha256=commands.hexdigest(),
                 settings_sha256=fingerprint(settings))
 
@@ -120,13 +132,26 @@ def measure(folder, model, mode, binary, inputs, diagnose=False):
                 (system / entry.name).symlink_to(entry)
         command = [binary, mode, RESOURCES, model, PRESETS["machine"], PRESETS["filament"],
                    PRESETS["process"], *[v for pair in PROCESS.items() for v in pair]]
-    metrics = timed(command, folder, diagnose and mode != "desktop")
+    output = folder / "plate_1.gcode"
+    quarantine = folder / "plate_1.gcode.blocked"
+    try:
+        metrics = timed(command, folder, diagnose and mode != "desktop")
+    finally:
+        # A CLI success does not establish that the processor raised no warnings.
+        # Keep desktop comparison files diagnostic even on a failed invocation.
+        if mode == "desktop" and output.exists():
+            output.rename(quarantine)
     if mode != "desktop":
         metrics.update(read_phases(folder / "phases.json", mode))
         if bool(metrics["critical_warnings"]) != (metrics["exit_code"] == 3):
             raise ValueError("Inconsistent critical warning status")
-    gcode = folder / ("plate_1.gcode.blocked" if metrics["exit_code"] else "plate_1.gcode")
+    gcode = quarantine if mode == "desktop" or metrics["exit_code"] else output
     metrics.update(inspect_gcode(gcode))
+    if metrics["thermal_review"]:
+        if gcode == output:
+            gcode = output.rename(quarantine)
+        if not diagnose:
+            raise RuntimeError(f"A1 bed temperature requires review, see {gcode}")
     if mode != "desktop":
         subprocess.run([binary, "preview", gcode], cwd=folder, check=True)
         metrics.update(json.loads((folder / "preview.json").read_bytes()))
@@ -164,8 +189,8 @@ def compare(paths):
         print(model, "review differences in " + ", ".join(differences) if differences
               else "identical inputs, settings, layers, filament and command streams")
         passed &= not differences
-        if any(r.get("critical_warnings") or r.get("exit_code") for r in rows):
-            print(model, "blocked by critical warnings, diagnostic comparison only")
+        if any(r.get("critical_warnings") or r.get("exit_code") or r.get("thermal_review") for r in rows):
+            print(model, "blocked by critical warnings or thermal review, diagnostic comparison only")
             passed = False
     return 0 if passed else 1
 
@@ -180,7 +205,7 @@ def main():
     parser.add_argument("--model", choices=MODELS, help="Limit a smoke run to one fixture")
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--diagnose", action="store_true",
-                        help="Collect host diagnostics after critical warnings. Still exits nonzero.")
+                        help="Collect diagnostics after critical host warnings or thermal review. Still exits nonzero.")
     args = parser.parse_args()
     if args.compare:
         return compare(args.compare)
@@ -221,9 +246,10 @@ def main():
                 for mode in (modes if index % 2 else modes[::-1]):
                     folder = root / f"{name}-{mode}-{index}"
                     metrics = measure(folder, inputs / (name + ".stl"), mode, binary, inputs, args.diagnose)
-                    if metrics["exit_code"]:
+                    if metrics["exit_code"] or metrics["thermal_review"]:
                         blocked = True
-                        print(f"Critical warning, see {folder / 'process.log'}", file=sys.stderr)
+                        print(f"Review required in {folder}, bed peak {metrics['bed_peak_c']} °C, "
+                              f"filament threshold {metrics['vitrification_c']} °C", file=sys.stderr)
                     row = dict(context, model=name, mode=mode, repetition=index, **metrics)
                     print(json.dumps(row, allow_nan=False, sort_keys=True), file=report, flush=True)
                     print(label, name, mode, index, "process seconds", round(metrics["wall_s"], 4))
