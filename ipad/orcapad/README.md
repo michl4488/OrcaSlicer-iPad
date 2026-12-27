@@ -47,6 +47,21 @@ bash ipad/orcapad/link-host.sh "$work/paint-test" --stroke
 
 [PaintStrokeChecks.cpp](tests/PaintStrokeChecks.cpp) uses an in-memory cube to check history counts, rejected and empty edits, layer isolation, erasing, the 128-point limit and triangle coordinates against the single-point API. The fill cases cover a two-triangle top face, a single facet, a boundary between filament colors, erasing and undo/redo. These checks cover Linux bridge behavior only.
 
+### Check printer changes without slicing
+
+On Linux with the cached host archive and link dependencies, run [PresetCompatibilityChecks.cpp](tests/PresetCompatibilityChecks.cpp) against the pinned profile data. This exercises the bridge independently of the Swift UI. Use a fresh temporary data folder for the vendor caches.
+
+```bash
+work=$(mktemp -d)
+res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+bash ipad/orcapad/link-host.sh "$work/selection" --presets
+mkdir -p "$work/data/system" "$work/data/user/default"
+ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+"$work/selection" "$res" "$work/data"
+```
+
+The check selects the saved A1 combination, switches to a Prusa MK4 and returns to the A1. At each step it requires the corresponding PLA and 0.20 mm Standard profiles to be compatible and the other printer’s pair to be incompatible.
+
 ## Generate the signing project
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.
@@ -135,6 +150,14 @@ Use **Copy report** before leaving the screen or changing the scene. Paste into 
 2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
 3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
 4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
+
+## Set up profile lists
+
+In Prepare, open the printer menu and choose **Setup wizard**. Check the system printers and filaments to list. **Checked only** reviews the current selection. Clear the selection in either category to make all its system presets available again. User and project profiles stay available. Only **Apply** saves these choices.
+
+The printer checklist controls visibility. To change the active printer, use the printer selector in Prepare. In Setup, **Add compatible filaments** uses the engine flags for that active configuration across all vendors, including profiles outside the current search. This adds to the checked set and leaves earlier checks intact.
+
+On the iPad, restore the A1 combination, select a Prusa MK4, then return to the A1. Check both filament and process lists after each change. Test the wizard with just one category checked and verify that **Cancel** preserves the previous lists.
 
 ## Offline preset files
 

@@ -144,7 +144,7 @@ index 306fb7d..25107a4 100644
          .sheet(isPresented: $aboutPresented) { AboutView() }
          .sheet(item: Binding(
 diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
-index db4dacf..ed0bcc6 100644
+index db4dacf..38df258 100644
 --- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 +++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 @@ -4,5 +4,4 @@
@@ -246,6 +246,223 @@ index db4dacf..ed0bcc6 100644
 +                Text("Safari downloads land in Files ▸ iPad Orca ▸ Downloads when saved there.")
                  Button {
                      openURL(URL(string: "https://www.printables.com")!)
+@@ -1501,9 +1440,6 @@ private struct InlinePresetList: View {
+ }
+
+-/// Desktop ConfigWizard parity (user spec): pick printers, then CHECK the
+-/// filaments that belong in the filament list. The checked sets persist and
+-/// every preset list shows only installed system presets (user/project
+-/// presets always show). Picking a printer pre-checks its compatible
+-/// filaments (desktop: default materials).
++/// Installation filters apply only to system profiles. Checking a printer here
++/// does not change the active engine selection or its compatibility flags.
+ struct SetupWizardSheet: View {
+     let presets: PresetStore
+@@ -1520,5 +1456,26 @@ struct SetupWizardSheet: View {
+     @State private var selectedPrinters: Set<String> = []
+     @State private var selectedFilaments: Set<String> = []
+-    @State private var search = ""
++    @State private var printerQuery = ""
++    @State private var filamentQuery = ""
++    @State private var checkedOnly = false
++
++    private var checked: Set<String> {
++        step == .printers ? selectedPrinters : selectedFilaments
++    }
++
++    private var search: Binding<String> {
++        step == .printers ? $printerQuery : $filamentQuery
++    }
++
++    private var visibleGroups: [(vendor: String, entries: [PresetEntry])] {
++        let query = PresetQuery(search.wrappedValue)
++        let source = step == .printers ? presets.machines : presets.filaments
++        let visible = source.filter { entry in
++            entry.origin == .system && (!checkedOnly || checked.contains(entry.name)) &&
++                query.matches(name: entry.name, vendor: entry.vendor)
++        }
++        let groups = Dictionary(grouping: visible) { $0.vendor.isEmpty ? "Other" : $0.vendor }
++        return groups.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 }
++    }
+
+     var body: some View {
+@@ -1535,7 +1492,24 @@ struct SetupWizardSheet: View {
+
+                 List {
+-                    switch step {
+-                    case .printers: printerGroups
+-                    case .filaments: filamentGroups
++                    setupFilters
++                    let groups = visibleGroups
++                    if groups.isEmpty { Text("No matching system presets").foregroundStyle(.secondary) }
++                    ForEach(groups, id: \.vendor) { group in
++                        Section(group.vendor) {
++                            ForEach(group.entries, id: \.name) { entry in
++                                checkRow(
++                                    name: entry.name,
++                                    checked: checked.contains(entry.name),
++                                    hint: step == .filaments && presets.hasListedMachine && !entry.isCompatible
++                                        ? "Incompatible with the active configuration" : nil
++                                ) {
++                                    if step == .printers {
++                                        toggle(entry.name, in: $selectedPrinters)
++                                    } else {
++                                        toggle(entry.name, in: $selectedFilaments)
++                                    }
++                                }
++                            }
++                        }
+                     }
+                 }
+@@ -1560,97 +1534,52 @@ struct SetupWizardSheet: View {
+         }
+         .onAppear {
+-            selectedPrinters = presets.installedPrinters
+-            selectedFilaments = presets.installedFilaments
+-        }
+-    }
+-
+-    // MARK: Printers (vendor-grouped checklists)
+-
+-    @ViewBuilder
+-    private var printerGroups: some View {
+-        ForEach(group(entries: presets.machines), id: \.0) { group in
+-            Section(group.0) {
+-                ForEach(group.1, id: \.name) { entry in
+-                    checkRow(
+-                        name: entry.name,
+-                        checked: selectedPrinters.contains(entry.name),
+-                        hint: !entry.isCompatible ? "incompatible with current filaments" : nil
+-                    ) {
+-                        if selectedPrinters.contains(entry.name) {
+-                            selectedPrinters.remove(entry.name)
+-                        } else {
+-                            selectedPrinters.insert(entry.name)
+-                            preselectCompatibleFilaments(with: entry)
+-                        }
+-                    }
+-                }
+-            }
++            selectedPrinters = presets.installedPrinters.intersection(
++                presets.machines.filter { $0.origin == .system }.map(\.name))
++            selectedFilaments = presets.installedFilaments.intersection(
++                presets.filaments.filter { $0.origin == .system }.map(\.name))
+         }
++        .onChange(of: step) { checkedOnly = false }
+     }
+
+-    /// Desktop: picking a printer installs its default materials — we
+-    /// pre-check every filament compatible with it.
+-    private func preselectCompatibleFilaments(with printer: PresetEntry) {
+-        for entry in presets.filaments where entry.isCompatible {
+-            if entry.vendor == printer.vendor || entry.origin != .system {
+-                selectedFilaments.insert(entry.name)
+-            }
++    private func toggle(_ name: String, in selection: Binding<Set<String>>) {
++        if selection.wrappedValue.contains(name) {
++            selection.wrappedValue.remove(name)
++        } else {
++            selection.wrappedValue.insert(name)
+         }
+     }
+
+-    // MARK: Filaments (vendor-grouped checklists)
+-
+-    @ViewBuilder
+-    private var filamentGroups: some View {
++    private var setupFilters: some View {
+         Section {
+-            HStack(spacing: 8) {
+-                Image(systemName: "magnifyingglass")
+-                    .foregroundStyle(.secondary)
+-                TextField("Search filaments", text: $search)
+-                    .textFieldStyle(.plain)
+-                    .autocorrectionDisabled()
+-                    .textInputAutocapitalization(.never)
++            TextField(step == .printers ? "Search printers or vendors" : "Search filaments or vendors",
++                      text: search)
++                .textInputAutocapitalization(.never)
++                .autocorrectionDisabled()
++                .frame(minHeight: 44)
++            Toggle("Checked only (\(checked.count))", isOn: $checkedOnly)
++            if !checked.isEmpty {
++                Button("Clear selection and show all") {
++                    if step == .printers { selectedPrinters.removeAll() }
++                    else { selectedFilaments.removeAll() }
++                    search.wrappedValue = ""
++                    checkedOnly = false
++                }
+             }
+-        }
+-        ForEach(group(entries: filteredFilaments), id: \.0) { group in
+-            Section(group.0) {
+-                ForEach(group.1, id: \.name) { entry in
+-                    checkRow(
+-                        name: entry.name,
+-                        checked: selectedFilaments.contains(entry.name),
+-                        hint: !entry.isCompatible ? "not compatible with the selected printers" : nil
+-                    ) {
+-                        if selectedFilaments.contains(entry.name) {
+-                            selectedFilaments.remove(entry.name)
+-                        } else {
+-                            selectedFilaments.insert(entry.name)
+-                        }
+-                    }
++            if step == .filaments && presets.hasListedMachine {
++                Button("Add compatible filaments for \(presets.selection.machine)") {
++                    selectedFilaments.formUnion(presets.filaments.filter {
++                        $0.origin == .system && $0.isCompatible
++                    }.map(\.name))
+                 }
++                .disabled(presets.isSelecting)
++                Text("Uses the active printer and process across all vendors and ignores the search. Checking a printer in Setup does not activate it.")
++                    .font(.footnote)
++                    .foregroundStyle(.secondary)
+             }
++        } footer: {
++            Text("No checkmarks means all system profiles of this kind are available. User and project profiles stay available.")
+         }
+     }
+
+-    private var filteredFilaments: [PresetEntry] {
+-        guard !search.isEmpty else { return presets.filaments }
+-        return presets.filaments.filter {
+-            $0.name.localizedCaseInsensitiveContains(search) ||
+-                $0.vendor.localizedCaseInsensitiveContains(search)
+-        }
+-    }
+-
+-    // MARK: helpers
+-
+-    private func group(entries: [PresetEntry]) -> [(String, [PresetEntry])] {
+-        let others = entries.filter { $0.origin != .system }
+-        let byVendor = Dictionary(grouping: entries.filter { $0.origin == .system }) {
+-            $0.vendor.isEmpty ? "Other" : $0.vendor
+-        }
+-        var result: [(String, [PresetEntry])] = []
+-        if !others.isEmpty { result.append(("Project / user", others)) }
+-        result.append(contentsOf: byVendor.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 })
+-        return result
+-    }
+-
+     private func checkRow(
+         name: String, checked: Bool, hint: String?, action: @escaping () -> Void
+@@ -1663,5 +1592,5 @@ struct SetupWizardSheet: View {
+                     Text(name)
+                         .foregroundStyle(Color.primary)
+-                        .lineLimit(1)
++                        .lineLimit(2)
+                         .minimumScaleFactor(0.6)
+                     if let hint {
+@@ -1673,5 +1602,8 @@ struct SetupWizardSheet: View {
+                 Spacer()
+             }
++            .frame(minHeight: 44)
++            .contentShape(Rectangle())
+         }
++        .accessibilityValue(checked ? "Checked" : "Unchecked")
+     }
+ }
 diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
 index 86a5479..55e32cb 100644
 --- a/Sources/OrcaPad/Services/SliceService.swift
@@ -269,7 +486,7 @@ index 86a5479..55e32cb 100644
          guard presets.hasListedMachine else {
              let failure = AppFailure.invariant(
 diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
-index 6c5ad04..2199f25 100644
+index 6c5ad04..2637c85 100644
 --- a/Sources/OrcaPad/Stores/PresetStore.swift
 +++ b/Sources/OrcaPad/Stores/PresetStore.swift
 @@ -135,5 +135,7 @@ final class PresetStore {
@@ -281,7 +498,56 @@ index 6c5ad04..2199f25 100644
 +    }
      private var bedTypeMemory = BedTypeMemory.load()
      /// Per-kind edited (working) and selected-system config dumps. Diffing the
-@@ -842,5 +844,7 @@ final class PresetStore {
+@@ -230,7 +232,4 @@ final class PresetStore {
+                 account: account
+             ).get()
+-            let machines = try engine.entries(kind: .machine).get()
+-            let filaments = try engine.entries(kind: .filament).get()
+-            let processes = try engine.entries(kind: .process).get()
+             let defaults = PresetSelection(
+                 machine: try engine.current(kind: .machine).get(),
+@@ -269,5 +268,7 @@ final class PresetStore {
+                 }
+             }
+-            // Compatibility flags are correct for whatever is selected.
++            // Read compatibility only after restoring the selected printer and process.
++            let machines = try engine.entries(kind: .machine).get()
++            let filaments = try engine.entries(kind: .filament).get()
+             let refreshedProcesses = try engine.entries(kind: .process).get()
+             let volume = try engine.printVolume().get()
+@@ -621,5 +622,5 @@ final class PresetStore {
+                 memory[selected.machine], engine: engine
+             )
+-            // Selection changes invalidate process compatibility, the bed,
++            // Selection changes invalidate filament and process compatibility, the bed,
+             // and the edited/system config pair (selecting resets the edited
+             // working copy). Re-read engine state; the client never guesses.
+@@ -632,4 +633,5 @@ final class PresetStore {
+             return (
+                 selected,
++                try engine.entries(kind: .filament).get(),
+                 try engine.entries(kind: .process).get(),
+                 try engine.printVolume().get(),
+@@ -644,4 +646,5 @@ final class PresetStore {
+         case .success((
+             let selected,
++            let refreshedFilaments,
+             let refreshedProcesses,
+             let volume,
+@@ -654,4 +657,5 @@ final class PresetStore {
+             // A printer change may swap the filament of every slot.
+             filamentSlots = slots
++            filaments = refreshedFilaments
+             processes = refreshedProcesses
+             printVolume = volume
+@@ -837,4 +841,6 @@ final class PresetStore {
+         case .process: return source  // processes have no wizard set
+         }
++        // An empty selection means show all for this kind, independently of other kinds.
++        guard !installed.isEmpty else { return source }
+         return source.filter { $0.origin != .system || installed.contains($0.name) }
+     }
+@@ -842,5 +848,7 @@ final class PresetStore {
      // MARK: Multi-filament (desktop Sidebar filament list, ABI v31)
 
 -    private(set) var filamentSlots: [EnginePresets.FilamentSlot] = []
@@ -290,35 +556,35 @@ index 6c5ad04..2199f25 100644
 +    }
 
      var filamentCount: Int { filamentSlots.count }
-@@ -857,4 +861,6 @@ final class PresetStore {
+@@ -857,4 +865,6 @@ final class PresetStore {
          case .success(let slots): filamentSlots = slots
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              // Never silently empty the filament bar — the typed failure
              // reaches the user like every other engine error.
-@@ -1082,4 +1088,6 @@ final class PresetStore {
+@@ -1082,4 +1092,6 @@ final class PresetStore {
              return true
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
              return false
-@@ -1217,4 +1225,6 @@ final class PresetStore {
+@@ -1217,4 +1229,6 @@ final class PresetStore {
              return
          }
 +        isSelecting = true
 +        defer { isSelecting = false }
          let machine = selection.machine
          let result = await BackgroundWork.run(operation: "set plate type") {
-@@ -1229,4 +1239,6 @@ final class PresetStore {
+@@ -1229,4 +1243,6 @@ final class PresetStore {
              status.update(.presets, "presets: plate type set")
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
          }
-@@ -1305,5 +1317,6 @@ final class PresetStore {
+@@ -1305,5 +1321,6 @@ final class PresetStore {
          defer { isSelecting = false }
          let result = await BackgroundWork.run(operation: "import preset") { () -> String in
 -            let name = try engine.importPreset(from: url.path).get()

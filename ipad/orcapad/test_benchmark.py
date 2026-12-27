@@ -75,6 +75,9 @@ class OfflineTests(unittest.TestCase):
     def test_preview_load_queue(self):
         self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
 
+    def test_preset_catalog(self):
+        self.run_swift_checks("PresetCatalog.swift", "PresetCatalogChecks.swift")
+
     def test_preset_files(self):
         self.run_swift_checks("PresetFiles.swift", "PresetFilesChecks.swift")
 

@@ -88,7 +88,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     cp "$here/DeviceCheck.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
-    cp "$here/PresetFiles.swift" Sources/OrcaPad/Features/Prepare/
+    cp "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/TransformEntry.swift" Sources/OrcaPad/Features/Plate/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/

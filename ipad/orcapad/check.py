@@ -247,6 +247,7 @@ def check(stage, pad):
                ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
                 "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
                 "UIDocumentPickerViewController(forExporting: [url], asCopy: true)"])
+    check_preset_catalog(client)
     check_preset_files(client)
     check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
     check_text(client / "Features/Preview/PreviewTabView.swift",
@@ -267,6 +268,22 @@ def check(stage, pad):
     check_profiles(resources / "system")
     check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")
+
+
+def check_preset_catalog(client):
+    store = client / "Stores/PresetStore.swift"
+    source = store.read_text()
+    load = source.split("func load(account", 1)[1].split("return PresetLoadPayload", 1)[0]
+    select = source.split("func select(kind:", 1)[1].split("return true", 1)[0]
+    for fragment, switch in [(load, "try engine.select("), (select, "try engine.selectMachine(")]:
+        for kind in ("filament", "process"):
+            listing = f"engine.entries(kind: .{kind})"
+            require(0 <= fragment.find(switch) < fragment.find(listing), f"refresh {kind} after selection")
+    check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }"])
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["let query = PresetQuery(search.wrappedValue)", "presets.installedPrinters.intersection",
+                "selectedFilaments.formUnion", "$0.origin == .system && $0.isCompatible"],
+               ["preselectCompatibleFilaments", "entry.vendor == printer.vendor"])
 
 
 def check_preset_files(client):

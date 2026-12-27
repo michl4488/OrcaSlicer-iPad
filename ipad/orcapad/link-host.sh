@@ -21,6 +21,11 @@ while IFS= read -r lib; do
 done < <(sed -n '/^"[$]CXX".*"[$]HOST_ARCHIVE"/,/^file "[$]OUT"/p' "$bridge/build-host-tests.sh" |
          grep -oE -- '-l[A-Za-z0-9_]+')
 [[ " ${libs[*]} " == *" -lTKXDESTEP "* && " ${libs[*]} " == *" -latomic "* ]]
+if [[ "${2:-}" == --presets ]]; then
+    "${CXX:-clang++}" -std=c++17 -O0 -I"$bridge/engine-cxx" \
+        "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
+    exit 0
+fi
 if [[ "${2:-}" == --stroke ]]; then
     # Compile just the staged bridge before the static archive. The linker
     # then reuses the cached engine without pulling its old bridge member.
