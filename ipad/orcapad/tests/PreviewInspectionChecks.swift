@@ -28,3 +28,20 @@ for invalid in [sample(visible: 4...8), sample(visible: 6...10), sample(single: 
                 sample(move: -1), sample(visible: 7...7, single: true, previous: 4)] {
     precondition(!invalid.canRestore(identity: "slice:3", layers: 10, moves: 7))
 }
+
+var marks = [PreviewBookmark(name: "First", position: saved), PreviewBookmark(name: "Other", position: one)]
+let target = marks[0].id
+marks.swapAt(0, 1)
+precondition(PreviewBookmark.edit(target, in: &marks, name: "  Seam  "))
+precondition(marks[1].name == "Seam" && marks[1].position == saved)
+precondition(!PreviewBookmark.edit(target, in: &marks, name: "Duplicate", replaceWith: one))
+precondition(marks[1].name == "Seam")
+let replacement = sample(move: 0)
+precondition(PreviewBookmark.edit(target, in: &marks, name: "Start", replaceWith: replacement))
+precondition(marks[1].id == target && marks[1].position == replacement && marks[0].position == one)
+let foreign = PreviewPosition(identity: "slice:4", plate: nil, visible: 0...1, single: false, previousLower: nil,
+                              move: 0, scheme: "Speed", hidden: [], travel: false, seams: false,
+                              retractions: false, wipes: false, toolChanges: false)
+precondition(!PreviewBookmark.edit(target, in: &marks, name: "", replaceWith: foreign))
+marks.removeLast()
+precondition(!PreviewBookmark.edit(target, in: &marks, name: "Deleted"))

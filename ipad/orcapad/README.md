@@ -200,7 +200,11 @@ Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma 
 
 On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. On the second plate, step five layers across each boundary with Shift and the arrow keys. Drag both handles to the ends, switch plates while in one-layer mode and return to the full stack. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
 
+Open **Playback** to choose 0.5×, 1× or 2×, reverse direction or show every move. Speeds control the visual update rate. They do not simulate printer timing. Use **Set start here** and **Set end here** at two positions on one layer. The toolbar now shows **Range**. Press Space to play or pause and Command-Left or Command-Right to seek either boundary. **Use whole layer**, switching layers or restoring a bookmark clears the playback range.
+
 Tap the **moves** counter or press **Command-J** to inspect the top visible layer. **Start** sets the draft position to zero, before its first move. **End** selects its final segment. Enter a move number or choose a move type, then tap **Previous** or **Next**. For **Extrusion**, narrow the search to a line type such as **Outer wall**. Search stops at the layer boundary. The move count includes travel and markers, so the move number can differ from a G-code line number.
+
+The 25%, 50% and 75% buttons select the nearest move by count. **Visible moves only** respects the current display filters. At an actual move, **Search only T…** restricts both directions to its tool. Return to all tools to remove the restriction. These controls affect search without changing the displayed toolpath.
 
 Review the selected tool, end position and available line details. **Go** applies the position to the existing move slider. **Cancel** leaves it unchanged. The search also finds hidden moves and warns when a preview filter hides the result. To see the marker, enable the corresponding toolbar filter or line type.
 
@@ -210,6 +214,8 @@ On the iPad, start playback and open the move counter. Check that playback stops
 
 - In the Preview toolbar, open **Line type → Show only** and choose a role such as **Outer wall** or **Support**. You can also press and hold a line in the **Line Type** legend, use a secondary click or choose the VoiceOver action. A normal tap still toggles just that row. **Show all line types** clears the extrusion filter. Travel, markers and the color scheme have independent controls.
 - Tap **Bookmarks** or press **Command-B**. Enter an optional name and tap **Add bookmark**. Reopen the list and tap a position to restore its plate selection, layer range, one-layer mode, move, scheme and visibility filters. The camera stays in place. Swipe to delete a position or tap **Edit**. Bookmarks belong to the current preview session and clear when another toolpath loads.
+
+- Use the pencil beside a saved position to rename it or replace its position with the current view. The replacement keeps the bookmark in place and rejects duplicate positions. Use **Edit** to reorder bookmarks.
 
 On the iPad, isolate a wall, scrub halfway through a layer and save a bookmark. Change plates, enable one-layer mode, show all line types and save another position. Switch between them and check the visible paths, move count and lower slider handle after leaving one-layer mode. Re-slice and verify that the list is empty. Neither operation changes the G-code.
 

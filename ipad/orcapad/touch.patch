@@ -867,10 +867,10 @@ index 6810ab4..2a43828 100644
                  .font(.caption2.monospaced())
                  .padding(.horizontal, 6)
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-index 23aa5b5..8791a7f 100644
+index 23aa5b5..b5c5b70 100644
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-@@ -23,6 +23,12 @@ struct PreviewTabView: View {
+@@ -23,6 +23,16 @@ struct PreviewTabView: View {
      /// externally opened file, while every new slice replaces it.
      @State private var consumedSliceJob: UInt64?
 -    /// Desktop "Jump to layer": typed layer number.
@@ -883,15 +883,19 @@ index 23aa5b5..8791a7f 100644
 +    @State private var savedRange: (identity: String?, lower: Int)?
 +    @Environment(\.scenePhase) private var scenePhase
 +    @State private var playback: Task<Void, Never>?
++    @State private var rate = PreviewPlayback.Rate.normal
++    @State private var reverse = false
++    @State private var precise = false
++    @State private var playbackRange: ClosedRange<Int>?
      /// Desktop layer ticks: custom G-code (pause / colour change / custom).
      @State private var ticksPresented = false
-@@ -92,5 +98,4 @@ struct PreviewTabView: View {
+@@ -92,5 +102,4 @@ struct PreviewTabView: View {
              guard let outcome = environment.slicing.lastOutcome,
                    consumedSliceJob != outcome.jobID else { return }
 -            consumedSliceJob = outcome.jobID
              // ColorPrint scheme inputs: the slot colours + colour-change
              // ticks captured at load (ticks are document state; a re-slice
-@@ -98,4 +103,8 @@ struct PreviewTabView: View {
+@@ -98,4 +107,8 @@ struct PreviewTabView: View {
              let filamentColours = environment.presets.filamentSlots.map(\.colour)
              let colourChanges = (await environment.document.customGcodes()) ?? []
 +            // A newer slice or an explicit file open can win during the await.
@@ -900,7 +904,7 @@ index 23aa5b5..8791a7f 100644
 +            consumedSliceJob = outcome.jobID
              if outcome.plateSections.isEmpty {
                  await store.load(
-@@ -122,5 +131,13 @@ struct PreviewTabView: View {
+@@ -122,5 +135,14 @@ struct PreviewTabView: View {
                  )
              }
 -            frameRequest += 1
@@ -908,6 +912,7 @@ index 23aa5b5..8791a7f 100644
 +        .onChange(of: store.loadedIdentity) { _, identity in
 +            bookmarksPresented = false
 +            bookmarks.removeAll()
++            playbackRange = nil
 +            focusedLayers = nil
 +            savedRange = nil
 +            layerJumpPresented = false
@@ -915,7 +920,7 @@ index 23aa5b5..8791a7f 100644
 +            if identity != nil { frameRequest += 1 }
          }
          .fileImporter(
-@@ -236,6 +253,6 @@ struct PreviewTabView: View {
+@@ -236,6 +258,6 @@ struct PreviewTabView: View {
                      return
                  }
 +                consumedSliceJob = environment.slicing.lastOutcome?.jobID
@@ -923,7 +928,7 @@ index 23aa5b5..8791a7f 100644
 -                frameRequest += 1
              }
          case .failure(let error):
-@@ -316,41 +333,42 @@ struct PreviewTabView: View {
+@@ -316,41 +338,43 @@ struct PreviewTabView: View {
              .ignoresSafeArea()
 
 -            // One wide top pill bar (Plate-style chrome): Scheme | View |
@@ -996,23 +1001,37 @@ index 23aa5b5..8791a7f 100644
 +        .onChange(of: store.loadedIdentity) { _, _ in stopPlayback() }
 +        .onChange(of: store.upperLayer) { _, _ in
 +            stopPlayback()
++            playbackRange = nil
 +            moveJumpPresented = false
          }
          // Hardware-keyboard parity for the preview sliders (desktop arrow
-@@ -388,5 +406,5 @@ struct PreviewTabView: View {
+@@ -372,4 +396,10 @@ struct PreviewTabView: View {
+     @ViewBuilder
+     private var keyboardShortcuts: some View {
++        Button("Play or pause layer", action: togglePlayback)
++            .keyboardShortcut(.space, modifiers: [])
++        Button("Start of playback range") { seekBoundary(end: false) }
++            .keyboardShortcut(.leftArrow, modifiers: .command)
++        Button("End of playback range") { seekBoundary(end: true) }
++            .keyboardShortcut(.rightArrow, modifiers: .command)
+         Button("Layer up", action: { stepLayer(1) })
+             .keyboardShortcut(.upArrow, modifiers: [])
+@@ -388,5 +418,5 @@ struct PreviewTabView: View {
          Button("Move forward ×5", action: { scrubMoves(5) })
              .keyboardShortcut(.rightArrow, modifiers: .shift)
 -        Button("One layer mode", action: { store.oneLayerMode.toggle() })
 +        Button("One layer mode", action: { toggleSingleLayer() })
              .keyboardShortcut("l", modifiers: [])
          Button("G-code window", action: { lineWindowPresented.toggle() })
-@@ -394,14 +412,166 @@ struct PreviewTabView: View {
+@@ -394,14 +424,219 @@ struct PreviewTabView: View {
      }
 
 -    /// Translates the visible layer band (top handle first, span kept);
 -    /// in one-layer mode the store collapses it to single-layer walking.
 +    private func restoreBookmark(_ position: PreviewPosition) -> Bool {
++        stopPlayback()
 +        guard store.restorePosition(position) else { return false }
++        playbackRange = nil
 +        focusedLayers = position.plate
 +        savedRange = position.previousLower.map { (identity: store.loadedIdentity, lower: $0) }
 +        return true
@@ -1156,30 +1175,81 @@ index 23aa5b5..8791a7f 100644
 +            stopPlayback()
 +            return
 +        }
-+        let end = store.topLayerSegmentCount
-+        guard end > 0, scenePhase == .active else { return }
++        guard scenePhase == .active,
++              let plan = PreviewPlayback(count: store.topLayerSegmentCount, range: playbackRange,
++                                         reverse: reverse, precise: precise) else { return }
 +        let identity = store.loadedIdentity
 +        let layer = store.upperLayer
-+        if store.topLayerProgress == end { store.setTopLayerProgress(0) }
-+        let start = store.topLayerProgress
-+        let step = max(1, (end + 239) / 240)
++        let delay = rate.rawValue
++        let start = plan.start(at: store.topLayerProgress)
++        store.setTopLayerProgress(start)
 +        playback = Task { @MainActor in
 +            defer { if !Task.isCancelled { playback = nil } }
-+            for current in stride(from: start, to: end, by: step) {
-+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
++            var current = start
++            while let next = plan.next(after: current) {
++                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
 +                guard !Task.isCancelled, scenePhase == .active,
 +                      store.loadedIdentity == identity, store.upperLayer == layer,
 +                      store.topLayerProgress == current else { return }
-+                store.setTopLayerProgress(min(end, current + step))
++                store.setTopLayerProgress(next)
++                current = next
 +            }
 +        }
++    }
++
++    private func seekBoundary(end: Bool) {
++        stopPlayback()
++        let limits = playbackRange ?? 0...store.topLayerSegmentCount
++        store.setTopLayerProgress(end ? limits.upperBound : limits.lowerBound)
++    }
++
++    private var playbackMenu: some View {
++        Menu {
++            Picker("Playback speed", selection: $rate) {
++                ForEach(PreviewPlayback.Rate.allCases, id: \.self) { value in
++                    Text(value.label).tag(value)
++                }
++            }
++            Toggle("Reverse", isOn: $reverse)
++            Toggle("Every move", isOn: $precise)
++            Section("Moves \(limits.lowerBound)–\(limits.upperBound)") {
++                Button("Set start here") { markBoundary(end: false) }
++                    .disabled(store.topLayerProgress >= limits.upperBound)
++                Button("Set end here") { markBoundary(end: true) }
++                    .disabled(store.topLayerProgress <= limits.lowerBound)
++                Button("Go to start") { seekBoundary(end: false) }
++                Button("Go to end") { seekBoundary(end: true) }
++                Button("Use whole layer") {
++                    stopPlayback()
++                    playbackRange = nil
++                }
++                .disabled(playbackRange == nil)
++            }
++        } label: {
++            ChromeToolLabel(symbol: reverse ? "backward.fill" : "forward.fill",
++                            label: playbackRange == nil ? "Playback" : "Range")
++        }
++        .disabled(store.topLayerSegmentCount == 0)
++        .accessibilityIdentifier("preview.playbackOptions")
++        .onChange(of: rate) { stopPlayback() }
++        .onChange(of: reverse) { stopPlayback() }
++        .onChange(of: precise) { stopPlayback() }
++    }
++
++    private var limits: ClosedRange<Int> { playbackRange ?? 0...store.topLayerSegmentCount }
++
++    private func markBoundary(end: Bool) {
++        stopPlayback()
++        let cursor = store.topLayerProgress
++        if end && cursor > limits.lowerBound { playbackRange = limits.lowerBound...cursor }
++        if !end && cursor < limits.upperBound { playbackRange = cursor...limits.upperBound }
      }
 
      private func scrubMoves(_ delta: Int) {
 +        stopPlayback()
          store.setTopLayerProgress(store.topLayerProgress + delta)
      }
-@@ -409,19 +579,27 @@ struct PreviewTabView: View {
+@@ -409,19 +644,27 @@ struct PreviewTabView: View {
      private func layerLabel(_ index: Int) -> String {
          guard let layer = store.layer(at: index) else { return "\(index + 1)" }
 -        return String(format: "%d · %.2f", index + 1, layer.z)
@@ -1218,10 +1288,11 @@ index 23aa5b5..8791a7f 100644
 +
      /// Preview chrome: ONE wide, horizontally SCROLLABLE pill with direct
      /// (de-nested) controls: Scheme menu | travel / seams / retractions /
-@@ -439,17 +617,33 @@ struct PreviewTabView: View {
+@@ -439,17 +682,34 @@ struct PreviewTabView: View {
                      ChromeToolLabel(symbol: "paintpalette", label: "Scheme")
                  }
 +                lineTypeMenu
++                playbackMenu
 +                Button {
 +                    stopPlayback()
 +                    bookmarksPresented = true
@@ -1257,14 +1328,14 @@ index 23aa5b5..8791a7f 100644
 +                            .disabled(section.layerRange.isEmpty)
                          }
                      } label: {
-@@ -475,5 +669,5 @@ struct PreviewTabView: View {
+@@ -475,5 +735,5 @@ struct PreviewTabView: View {
                  }
                  barToggle("1.circle", "1 layer", store.oneLayerMode) {
 -                    store.oneLayerMode.toggle()
 +                    toggleSingleLayer()
                  }
                  barToggle("list.bullet.rectangle", "Legend", showLegend) {
-@@ -560,10 +754,15 @@ struct PreviewTabView: View {
+@@ -560,10 +820,15 @@ struct PreviewTabView: View {
      /// screen the slider gets a row of its own.
      private var bottomPanel: some View {
 -        let layout = isRegular
@@ -1286,13 +1357,14 @@ index 23aa5b5..8791a7f 100644
 +            }
          }
          .padding(.horizontal, 16)
-@@ -576,29 +775,63 @@ struct PreviewTabView: View {
+@@ -576,29 +841,64 @@ struct PreviewTabView: View {
      @ViewBuilder
      private var moveSlider: some View {
 -            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
 -                .foregroundStyle(.secondary)
 +            Button(action: togglePlayback) {
 +                Image(systemName: playback == nil ? "play.fill" : "pause.fill")
++                    .scaleEffect(x: reverse && playback == nil ? -1 : 1, y: 1)
 +                    .foregroundStyle(.white)
 +                    .frame(width: 44, height: 44)
 +                    .background(DesktopTheme.accent, in: RoundedRectangle(cornerRadius: 8))
@@ -1364,7 +1436,7 @@ index 23aa5b5..8791a7f 100644
 +            .keyboardShortcut("j", modifiers: .command)
              if !isRegular { Spacer(minLength: 0) }
              // Desktop layer ticks: custom G-code at the top visible layer.
-@@ -649,14 +882,20 @@ struct PreviewTabView: View {
+@@ -649,14 +949,20 @@ struct PreviewTabView: View {
                  .buttonStyle(.plain)
              }
 -            // Desktop "Jump to layer": type a layer number, land on it.
@@ -1394,7 +1466,7 @@ index 23aa5b5..8791a7f 100644
 +            .keyboardShortcut("l", modifiers: .command)
      }
 
-@@ -681,13 +920,25 @@ struct PreviewTabView: View {
+@@ -681,13 +987,25 @@ struct PreviewTabView: View {
                                  .opacity(hidden ? 0.25 : 1)
                              Text(ToolpathRole.name(summary.role))
 -                                .font(.caption2)

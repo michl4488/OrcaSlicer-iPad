@@ -209,10 +209,14 @@ def check_layer_jump(preview):
 
 def check_move_jump(preview):
     check_text(preview / "PreviewTabView.swift",
-               ["PreviewMovesView(store: store)", "preview.jumpMove",
+               ["PreviewMovesView(store: store)", "preview.jumpMove", "preview.playbackOptions",
+                "store.topLayerProgress == current", "plan.next(after: current)", "range: playbackRange",
+                "markBoundary(end: true)", "markBoundary(end: false)", "seekBoundary(end: false)",
+                "store.loadedIdentity == identity", "store.upperLayer == layer", "playbackRange = nil",
                 "stopPlayback()\n                moveJumpPresented = true"])
     check_text(preview / "PreviewMoves.swift",
-               ["first: layer.firstSegment", "count: layer.segmentCount", "total: path.segments.count",
+               ["first: layer.firstSegment", "count: layer.segmentCount", "moves.percentage(percent)",
+                "searchTool == segment.extruder", "!visibleOnly || !hiddenByFilter(segment)", "total: path.segments.count",
                 "moves.seek(from: cursor", "segment.moveType == kind", "segment.role == role",
                 "store.setTopLayerProgress(position)", "hiddenByFilter(segment)"],
                ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])
@@ -226,7 +230,8 @@ def check_preview_inspection(preview):
     path = preview / "PreviewInspection.swift"
     check_text(path, ["position.canRestore(identity: loadedIdentity", "layerRange == plate",
                       "hiddenRoles = position.hidden", "showSeams = position.seams",
-                      "bookmarks.remove(atOffsets:", "guard !alreadySaved else"],
+                      "bookmarks.remove(atOffsets:", "bookmarks.move(fromOffsets:", "PreviewBookmark.edit(",
+                      "position.identity == marks[i].position.identity", "guard !alreadySaved else"],
                ["UserDefaults", "GcodeToolpath", "ToolpathSegment"])
     source = path.read_text()
     require(source.index("setLayerRange(lower:") < source.index("setTopLayerProgress(position.move)"),

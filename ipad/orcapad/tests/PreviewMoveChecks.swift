@@ -32,3 +32,36 @@ precondition(PreviewMoves(first: Int.max, count: 1, total: Int.max) == nil)
 let last = PreviewMoves(first: Int.max - 1, count: 1, total: Int.max)!
 precondition(last.segment(at: 1) == Int.max - 1)
 precondition(last.seek(from: 1, forward: true) { _ in fatalError() } == nil)
+
+precondition(moves.percentage(-1) == nil && moves.percentage(101) == nil)
+precondition(moves.percentage(25) == 2 && moves.percentage(50) == 3 && moves.percentage(75) == 5)
+let huge = PreviewMoves(first: 0, count: Int.max, total: Int.max)!
+precondition(huge.percentage(100) == Int.max)
+precondition(PreviewPlayback(count: 0, range: nil, reverse: false, precise: false) == nil)
+for invalid in [-1...2, 1...1, 1...7] {
+    precondition(PreviewPlayback(count: 6, range: invalid, reverse: false, precise: false) == nil)
+}
+for backwards in [false, true] {
+    let plan = PreviewPlayback(count: 15, range: 3...10, reverse: backwards, precise: true)!
+    let start = backwards ? 10 : 3
+    let end = backwards ? 3 : 10
+    precondition(plan.start(at: 5) == 5 && plan.start(at: end) == start)
+    precondition(plan.start(at: 14) == start && plan.next(after: 2) == nil)
+    var cursor = start
+    for _ in 0..<7 {
+        let next = plan.next(after: cursor)!
+        precondition(next - cursor == (backwards ? -1 : 1))
+        cursor = next
+    }
+    precondition(cursor == end && plan.next(after: end) == nil)
+    for count in [1, 240, 241, 2399, Int.max] {
+        let fast = PreviewPlayback(count: count, range: nil, reverse: backwards, precise: false)!
+        var current = backwards ? count : 0
+        for _ in 0..<240 {
+            guard let next = fast.next(after: current) else { break }
+            precondition(backwards ? next < current : next > current)
+            current = next
+        }
+        precondition(current == (backwards ? 0 : count) && fast.next(after: current) == nil)
+    }
+}

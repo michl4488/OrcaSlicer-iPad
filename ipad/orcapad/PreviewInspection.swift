@@ -44,8 +44,20 @@ struct PreviewPosition: Equatable {
 
 struct PreviewBookmark: Identifiable {
     let id = UUID()
-    let name: String
-    let position: PreviewPosition
+    var name: String
+    var position: PreviewPosition
+
+    static func edit(_ id: UUID, in marks: inout [PreviewBookmark], name: String,
+                     replaceWith position: PreviewPosition? = nil) -> Bool {
+        guard let i = marks.firstIndex(where: { $0.id == id }) else { return false }
+        if let position {
+            guard position.identity == marks[i].position.identity,
+                  !marks.contains(where: { $0.id != id && $0.position == position }) else { return false }
+            marks[i].position = position
+        }
+        marks[i].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return true
+    }
 }
 
 #if os(iOS)
@@ -97,6 +109,8 @@ struct PreviewBookmarksView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var unavailable = false
+    @State private var editing: PreviewBookmark?
+    @State private var editName = ""
 
     var body: some View {
         NavigationStack {
@@ -119,17 +133,32 @@ struct PreviewBookmarksView: View {
                 if !bookmarks.isEmpty {
                     Section("Saved positions") {
                         ForEach(bookmarks) { mark in
-                            Button {
-                                if restore(mark.position) { dismiss() } else { unavailable = true }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    if !mark.name.isEmpty { Text(mark.name).font(.headline) }
-                                    Text(mark.position.summary).monospacedDigit()
+                            HStack {
+                                Button {
+                                    if restore(mark.position) { dismiss() } else { unavailable = true }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if !mark.name.isEmpty { Text(mark.name).font(.headline) }
+                                        Text(mark.position.summary).monospacedDigit()
+                                    }
+                                    .frame(minHeight: 44)
                                 }
-                                .frame(minHeight: 44)
+                                .buttonStyle(.borderless)
+                                Spacer(minLength: 4)
+                                Button {
+                                    editName = mark.name
+                                    editing = mark
+                                } label: {
+                                    Image(systemName: "pencil").frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Edit bookmark")
                             }
                         }
                         .onDelete { bookmarks.remove(atOffsets: $0) }
+                        .onMove { source, destination in
+                            bookmarks.move(fromOffsets: source, toOffset: destination)
+                        }
                     }
                 }
             }
@@ -139,10 +168,31 @@ struct PreviewBookmarksView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { EditButton().disabled(bookmarks.isEmpty) }
             }
+            .alert("Edit bookmark", isPresented: Binding(
+                get: { editing != nil }, set: { if !$0 { editing = nil } }
+            ), presenting: editing) { mark in
+                TextField("Optional name", text: $editName)
+                Button("Rename") { update(mark.id, replace: false) }
+                Button("Replace with current view") { update(mark.id, replace: true) }
+                    .disabled(alreadySaved)
+                Button("Cancel", role: .cancel) {}
+            } message: { mark in
+                Text(mark.position.summary)
+            }
             .alert("This position is unavailable in the current preview.", isPresented: $unavailable) {
                 Button("OK", role: .cancel) {}
             }
         }
+    }
+
+    private func update(_ id: UUID, replace: Bool) {
+        var updated = bookmarks
+        guard PreviewBookmark.edit(id, in: &updated, name: editName, replaceWith: replace ? current : nil)
+        else {
+            unavailable = true
+            return
+        }
+        bookmarks = updated
     }
 
     private var alreadySaved: Bool { bookmarks.contains { $0.position == current } }
