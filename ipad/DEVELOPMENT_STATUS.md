@@ -11,6 +11,12 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Smart fill, Bucket fill and Triangle
+
+- [The paint panel](https://github.com/michl4488/OrcaSlicer-iPad/commit/43c5dce97b0461e5d1ca412a7fb3341a3a2dc6d3) routes single taps to the existing OrcaPad fill command. The tool and angle are fixed for the contact. Moving the Pencil beyond eight screen points cancels a fill. Narrow windows use a menu. Pressure and radius remain brush settings.
+- A focused Linux test reused the cached engine and staged bridge object. On a cube, 30° Smart fill covered the top and stopped at the sides. Triangle changed one facet. Bucket fill and bucket erase preserved the neighboring color. Layer isolation and fill undo/redo passed. All five patches applied, four changed Swift sources and the input tests passed syntax checks, and seven deliberate omissions failed the integration checks. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52093733257/job/161078327569).
+- Next verify the [compact tool menu, tap cancellation and fill results](orcapad/README.md#pencil-tools) on the signed iPad. No full build or physical input test ran here. The version remains 0.0.5 (5) pending the 0.0.6 installation, launch and Metal model check.
+
 ## 2026-12-27 · Undo and redo complete Pencil strokes
 
 - The [staged bridge extension](orcapad/stroke.patch) applies all brush samples to one native TriangleSelector and commits a changed stroke once. A failed hit discards the pending selection. The original C API for individual spheres remains available. The app allows 128 brush samples or 256 hit tests per stroke.

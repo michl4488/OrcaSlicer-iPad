@@ -9,7 +9,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
-- [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The upstream checkout remains pinned.
+- [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The tool panel also uses the existing OrcaPad fill and triangle selection modes. The upstream checkout remains pinned.
 - [stroke.patch](stroke.patch) adds an iPad Orca batch entry point to the staged ABI 45 bridge (2026-12-27). Its shared sphere painter uses the original TriangleSelector and native undo history. The device build packages the matching header and library. Both dependency checkouts keep their original tracked sources.
 
 ## Prepare a clean checkout
@@ -45,7 +45,7 @@ bash ipad/orcapad/link-host.sh "$work/paint-test" --stroke
 "$work/paint-test"
 ```
 
-[PaintStrokeChecks.cpp](tests/PaintStrokeChecks.cpp) uses an in-memory cube to check history counts, rejected and empty edits, layer isolation, erasing, the 128-point limit and triangle coordinates against the single-point API. These checks cover Linux bridge behavior only.
+[PaintStrokeChecks.cpp](tests/PaintStrokeChecks.cpp) uses an in-memory cube to check history counts, rejected and empty edits, layer isolation, erasing, the 128-point limit and triangle coordinates against the single-point API. The fill cases cover a two-triangle top face, a single facet, a boundary between filament colors, erasing and undo/redo. These checks cover Linux bridge behavior only.
 
 ## Generate the signing project
 
@@ -138,15 +138,25 @@ Select the model in Prepare. For a multipart model, select the printable part fi
 | Seam painting | Mark preferred or blocked seam areas. Inspect actual seam positions after slicing. |
 | Color painting | Add the required filaments first. Choose a numbered swatch in the scrolling palette. Colors follow the configured slots, up to 32. |
 | Variable layer height | Tap or drag on the height strip beside the model. Release at the target height to commit the adjusted band. Choose Increase, Decrease, Reset to base or Smooth. |
-| Eraser | Erase locally on the active layer. The trash button asks before clearing the layer on the selected part. |
+| Eraser | Erase using the current tool on the active layer. The trash button asks before clearing the layer on the selected part. |
 
-The radius slider sets the maximum in millimetres. With pressure enabled, a light touch starts near one quarter of that value, with a 0.5 mm minimum. Without a pressure reading the selected radius applies. Disable pressure for fixed-size marks. The temporary trace shows the sampled points. Lift the tip to submit the stroke and inspect the resulting engine annotations.
+Choose **Brush**, **Smart fill**, **Bucket fill** or **Triangle** in the paint panel. In narrow windows tap the current tool name to open the menu. The selected tool also controls the eraser.
 
-On a supported Pencil with double-tap enabled, double-tap the barrel to alternate between the brush and eraser. In Variable layer height it alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
+- **Smart fill** follows neighboring faces up to the chosen angle. Start at 30°, adjust from 1° to 90° or tap the reset arrow. This tool can cross color boundaries.
+- **Bucket fill** follows connected, coplanar faces with the same paint state. Use it to change one region without replacing the neighboring color.
+- **Triangle** changes just the touched facet, including a subtriangle created during painting.
+
+Tap once to apply a fill or a triangle edit. The dot shows the initial contact. Moving the Pencil more than eight screen points from the start cancels the tap, even if it returns before lifting. Undo and Redo act on one edit at a time.
+
+For **Brush**, the radius slider sets the maximum in millimetres. With pressure enabled, a light touch starts near one quarter of that value, with a 0.5 mm minimum. Without a pressure reading the selected radius applies. Disable pressure for fixed-size marks. The temporary trace shows the sampled points. Lift the tip to submit the stroke and inspect the resulting engine annotations.
+
+On a supported Pencil with double-tap enabled, double-tap the barrel to alternate between painting and erasing with the selected tool. In Variable layer height it alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
 
 Each completed stroke that changes the model uses one entry in the 64-step undo history. Tap Undo once to remove the entire stroke or Redo to restore it. An invalid sample rejects the entire stroke. Erasing an already empty area preserves Redo. If a gesture exceeds 128 brush samples or 256 hit tests, use a larger brush or split the stroke. Volume annotations are shared by instances of the same model.
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k pencil_brush -v` with Swift 6 for the input rules. On iPad, test each tool with an off-center model and a rotated second instance. Confirm that finger orbit and canceled strokes leave annotations untouched. Check brush pressure, toolbar and barrel switching, erasing and a slot beyond T4. Paint two distinct lines, undo just the last one and restore it with Redo. Repeat with the eraser and confirm that a cancelled stroke preserves Redo. Change layers without moving the model, save and reopen the project, then inspect a fresh offline slice. Record the device, Pencil model and observed results.
+
+For the fill tools use a cube with two triangles per side. At 30°, tap the top using Smart fill and verify that the sides stay clear. On a clean color layer, paint one triangle with T1 and bucket-fill the other with T2. Erase T2 and verify that T1 remains. Drag across the face in Triangle mode and verify that releasing leaves no mark. Repeat with the compact menu and with a pointer.
 
 ## Touch and Pencil checks
 
