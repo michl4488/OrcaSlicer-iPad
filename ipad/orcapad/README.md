@@ -159,6 +159,16 @@ The printer checklist controls visibility. To change the active printer, use the
 
 On the iPad, restore the A1 combination, select a Prusa MK4, then return to the A1. Check both filament and process lists after each change. Test the wizard with just one category checked and verify that **Cancel** preserves the previous lists.
 
+### Find a preset
+
+The printer, filament and process lists accept multiple search terms in any order. Each term can match the vendor or the profile name. Try `Prusa 0,4mm MK4` or `standard A1 0.20`. Both decimal separators work for numeric search terms. The search uses profile labels. The engine determines compatibility.
+
+Use **All presets** to filter by favorites, recent selections or origin. Combine that filter with **All vendors** to narrow results to one manufacturer. **Reset filters** clears a search with no matches and restores the default compatibility filter. A star changes only the favorite status.
+
+**Recently used** keeps up to eight confirmed system or user selections per preset kind on this device. The list includes choices for additional filament slots. It excludes project and external presets, canceled switches and temporary selections made by the comparison tool. Installation, compatibility, search and vendor filters still apply. In **Recently used**, open the list menu and choose **Clear recent list** to clear just that kind. This leaves favorites and the active configuration intact.
+
+On the iPad, edit the active preset and tap its selected row again. The edit should remain. Cancel a switch to another preset, then complete a switch and inspect **Recently used**. Change printer, check hidden incompatible entries, compare profiles and restart. Confirm the order, favorite stars and current selection.
+
 ## Offline preset files
 
 Use **File → Import** or **Presets and configs** in Prepare. Save edited settings before importing. The app asks before replacing unsaved settings with a standalone preset or INI.

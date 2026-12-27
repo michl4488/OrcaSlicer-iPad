@@ -144,7 +144,7 @@ index 306fb7d..25107a4 100644
          .sheet(isPresented: $aboutPresented) { AboutView() }
          .sheet(item: Binding(
 diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
-index db4dacf..38df258 100644
+index db4dacf..a0cfaaa 100644
 --- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 +++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 @@ -4,5 +4,4 @@
@@ -246,7 +246,184 @@ index db4dacf..38df258 100644
 +                Text("Safari downloads land in Files ▸ iPad Orca ▸ Downloads when saved there.")
                  Button {
                      openURL(URL(string: "https://www.printables.com")!)
-@@ -1501,9 +1440,6 @@ private struct InlinePresetList: View {
+@@ -784,5 +723,5 @@ struct PrepareTabView: View {
+     private func unsavedChangesActions(_ pending: PendingSelection) -> some View {
+         Button("Discard \(pending.modified) change(s) and switch", role: .destructive) {
+-            Task { await presets.select(kind: pending.kind, name: pending.name) }
++            Task { await presets.select(kind: pending.kind, name: pending.name, remember: true) }
+         }
+         Button("Transfer \(pending.modified) change(s)") {
+@@ -1186,8 +1125,10 @@ struct PrepareTabView: View {
+         case .process: current = presets.selection.process
+         }
+-        if modified > 0 && name != current {
++        // Tapping the active row must not discard the edited working copy.
++        guard name != current else { return }
++        if modified > 0 {
+             pendingSelection = PendingSelection(kind: kind, name: name, modified: modified)
+         } else {
+-            Task { await presets.select(kind: kind, name: name) }
++            Task { await presets.select(kind: kind, name: name, remember: true) }
+         }
+     }
+@@ -1357,18 +1298,4 @@ private struct HeaderInsets: ViewModifier {
+ }
+
+-private struct PresetFavorite: Codable, Hashable {
+-    let kind: Int32
+-    let origin: UInt8
+-    let vendor: String
+-    let name: String
+-
+-    init(_ kind: PresetKind, _ entry: PresetEntry) {
+-        self.kind = kind.rawValue
+-        origin = entry.origin.rawValue
+-        vendor = entry.vendor
+-        name = entry.name
+-    }
+-}
+-
+ private struct InlinePresetList: View {
+     let kind: PresetKind
+@@ -1385,24 +1312,47 @@ private struct InlinePresetList: View {
+     @AppStorage("ipadOrca.presetFavorites.v1") private var favoritesData = Data()
+
+-    private var visible: [PresetEntry] {
++    @AppStorage(PresetHistory.defaultsKey) private var recentData = Data()
++    @State private var scope = Scope.all
++    @State private var vendor: String?
++
++    private enum Scope: String, CaseIterable {
++        case all = "All presets"
++        case favorites = "Favorites"
++        case recent = "Recently used"
++        case system = "System"
++        case user = "User"
++        case project = "Project"
++        case external = "External"
++    }
++
++    private func visible(_ favorites: Set<PresetKey>) -> [PresetEntry] {
+         let filtering = filterCompatible && globalFilter && !showIncompatible
+-        var list = filtering && entries.contains(where: { !$0.isCompatible })
+-            ? entries.filter(\.isCompatible)
+-            : entries
+-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+-        if !query.isEmpty {
+-            list = list.filter {
+-                $0.name.localizedCaseInsensitiveContains(query) ||
+-                    $0.vendor.localizedCaseInsensitiveContains(query)
++        let query = PresetQuery(search)
++        return entries.filter { entry in
++            guard !filtering || entry.isCompatible,
++                  vendor == nil || entry.vendor == vendor,
++                  query.matches(name: entry.name, vendor: entry.vendor) else { return false }
++            switch scope {
++            case .all, .recent: return true
++            case .favorites: return favorites.contains(PresetKey(kind, entry))
++            case .system: return entry.origin == .system
++            case .user: return entry.origin == .user
++            case .project: return entry.origin == .project
++            case .external: return entry.origin == .external
+             }
+         }
+-        return list
+     }
+
+-    private func groups(_ favorites: Set<PresetFavorite>) -> [(vendor: String, entries: [PresetEntry])] {
+-        // Use only the engine's current entries, after filtering for this printer.
+-        let matches = visible
+-        let pinned = matches.filter { favorites.contains(PresetFavorite(kind, $0)) }
+-        let visibleList = matches.filter { !favorites.contains(PresetFavorite(kind, $0)) }
++    private func groups(_ favorites: Set<PresetKey>) -> [(vendor: String, entries: [PresetEntry])] {
++        // History can reorder current matches, never resurrect removed or hidden profiles.
++        let matches = visible(favorites)
++        if scope == .recent {
++            let ordered = PresetHistory.matching(recentData, kind: kind.rawValue, in: matches) {
++                PresetKey(kind, $0)
++            }
++            return ordered.isEmpty ? [] : [(Scope.recent.rawValue, ordered)]
++        }
++        let pinned = matches.filter { favorites.contains(PresetKey(kind, $0)) }
++        let visibleList = matches.filter { !favorites.contains(PresetKey(kind, $0)) }
+         let others = visibleList.filter { $0.origin != .system }
+         let byVendor = Dictionary(grouping: visibleList.filter { $0.origin == .system }) {
+@@ -1416,6 +1366,50 @@ private struct InlinePresetList: View {
+     }
+
++    private var filters: some View {
++        HStack {
++            Menu {
++                Picker("List", selection: $scope) {
++                    ForEach(Scope.allCases, id: \.self) { item in
++                        Text(item.rawValue).tag(item)
++                    }
++                }
++                if scope == .recent {
++                    Button("Clear recent list", role: .destructive) {
++                        recentData = PresetHistory.clearing(kind.rawValue, in: recentData)
++                    }
++                }
++            } label: {
++                Label(scope.rawValue, systemImage: "line.3.horizontal.decrease.circle")
++                    .frame(minHeight: 44)
++            }
++            .accessibilityIdentifier("presets.scope")
++            Spacer(minLength: 4)
++            Menu {
++                Picker("Vendor", selection: $vendor) {
++                    Text("All vendors").tag(nil as String?)
++                    ForEach(Set(entries.map(\.vendor)).sorted(), id: \.self) { name in
++                        Text(name.isEmpty ? "Unspecified" : name).tag(Optional(name))
++                    }
++                }
++            } label: {
++                Text(vendor.map { $0.isEmpty ? "Unspecified" : $0 } ?? "All vendors")
++                    .frame(minHeight: 44)
++            }
++            .accessibilityIdentifier("presets.vendor")
++        }
++        .font(.callout)
++        .lineLimit(2)
++        .buttonStyle(.borderless)
++    }
++
++    private func resetFilters() {
++        search = ""
++        scope = .all
++        vendor = nil
++        showIncompatible = false
++    }
++
+     var body: some View {
+-        let favorites = (try? JSONDecoder().decode(Set<PresetFavorite>.self, from: favoritesData)) ?? []
++        let favorites = (try? JSONDecoder().decode(Set<PresetKey>.self, from: favoritesData)) ?? []
+         let sections = groups(favorites)
+         Section {
+@@ -1438,4 +1432,5 @@ private struct InlinePresetList: View {
+             .frame(minHeight: 44)
+             .font(.callout)
++            filters
+             if filterCompatible && globalFilter && entries.contains(where: { !$0.isCompatible }) {
+                 Toggle("Show incompatible presets", isOn: $showIncompatible)
+@@ -1444,4 +1439,7 @@ private struct InlinePresetList: View {
+             if sections.isEmpty {
+                 Text("No matching presets").foregroundStyle(.secondary)
++                if !search.isEmpty || scope != .all || vendor != nil {
++                    Button("Reset filters", action: resetFilters).frame(minHeight: 44)
++                }
+             }
+         }
+@@ -1455,6 +1453,6 @@ private struct InlinePresetList: View {
+     }
+
+-    private func row(_ entry: PresetEntry, favorites: Set<PresetFavorite>) -> some View {
+-        let key = PresetFavorite(kind, entry)
++    private func row(_ entry: PresetEntry, favorites: Set<PresetKey>) -> some View {
++        let key = PresetKey(kind, entry)
+         let marked = favorites.contains(key)
+         return HStack(spacing: 4) {
+@@ -1501,9 +1499,6 @@ private struct InlinePresetList: View {
  }
 
 -/// Desktop ConfigWizard parity (user spec): pick printers, then CHECK the
@@ -258,7 +435,7 @@ index db4dacf..38df258 100644
 +/// does not change the active engine selection or its compatibility flags.
  struct SetupWizardSheet: View {
      let presets: PresetStore
-@@ -1520,5 +1456,26 @@ struct SetupWizardSheet: View {
+@@ -1520,5 +1515,26 @@ struct SetupWizardSheet: View {
      @State private var selectedPrinters: Set<String> = []
      @State private var selectedFilaments: Set<String> = []
 -    @State private var search = ""
@@ -286,7 +463,7 @@ index db4dacf..38df258 100644
 +    }
 
      var body: some View {
-@@ -1535,7 +1492,24 @@ struct SetupWizardSheet: View {
+@@ -1535,7 +1551,24 @@ struct SetupWizardSheet: View {
 
                  List {
 -                    switch step {
@@ -314,7 +491,7 @@ index db4dacf..38df258 100644
 +                        }
                      }
                  }
-@@ -1560,97 +1534,52 @@ struct SetupWizardSheet: View {
+@@ -1560,97 +1593,52 @@ struct SetupWizardSheet: View {
          }
          .onAppear {
 -            selectedPrinters = presets.installedPrinters
@@ -447,14 +624,14 @@ index db4dacf..38df258 100644
 -
      private func checkRow(
          name: String, checked: Bool, hint: String?, action: @escaping () -> Void
-@@ -1663,5 +1592,5 @@ struct SetupWizardSheet: View {
+@@ -1663,5 +1651,5 @@ struct SetupWizardSheet: View {
                      Text(name)
                          .foregroundStyle(Color.primary)
 -                        .lineLimit(1)
 +                        .lineLimit(2)
                          .minimumScaleFactor(0.6)
                      if let hint {
-@@ -1673,5 +1602,8 @@ struct SetupWizardSheet: View {
+@@ -1673,5 +1661,8 @@ struct SetupWizardSheet: View {
                  Spacer()
              }
 +            .frame(minHeight: 44)
@@ -486,7 +663,7 @@ index 86a5479..55e32cb 100644
          guard presets.hasListedMachine else {
              let failure = AppFailure.invariant(
 diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
-index 6c5ad04..2637c85 100644
+index 6c5ad04..9ce2fee 100644
 --- a/Sources/OrcaPad/Stores/PresetStore.swift
 +++ b/Sources/OrcaPad/Stores/PresetStore.swift
 @@ -135,5 +135,7 @@ final class PresetStore {
@@ -515,6 +692,13 @@ index 6c5ad04..2637c85 100644
 +            let filaments = try engine.entries(kind: .filament).get()
              let refreshedProcesses = try engine.entries(kind: .process).get()
              let volume = try engine.printVolume().get()
+@@ -577,5 +578,5 @@ final class PresetStore {
+     /// before re-applying captured values).
+     @discardableResult
+-    func select(kind: PresetKind, name: String) async -> Bool {
++    func select(kind: PresetKind, name: String, remember: Bool = false) async -> Bool {
+         guard let engine, isReady, !isSelecting else {
+             status.report(.presets, "preset selection blocked: presets are busy")
 @@ -621,5 +622,5 @@ final class PresetStore {
                  memory[selected.machine], engine: engine
              )
@@ -540,14 +724,27 @@ index 6c5ad04..2637c85 100644
 +            filaments = refreshedFilaments
              processes = refreshedProcesses
              printVolume = volume
-@@ -837,4 +841,6 @@ final class PresetStore {
+@@ -668,4 +672,5 @@ final class PresetStore {
+             systemConfigs = system
+             persist(selected)
++            if remember { rememberProfile(kind, name: selectedName(for: kind)) }
+             status.report(.presets, "presets: selection ready")
+             return true
+@@ -711,5 +716,5 @@ final class PresetStore {
+         let untransferrable = modified.count - captured.count
+         // The plain selection; its own failure already reached the banner.
+-        guard await select(kind: kind, name: name) else { return }
++        guard await select(kind: kind, name: name, remember: true) else { return }
+         guard !captured.isEmpty else {
+             status.report(
+@@ -837,4 +842,6 @@ final class PresetStore {
          case .process: return source  // processes have no wizard set
          }
 +        // An empty selection means show all for this kind, independently of other kinds.
 +        guard !installed.isEmpty else { return source }
          return source.filter { $0.origin != .system || installed.contains($0.name) }
      }
-@@ -842,5 +848,7 @@ final class PresetStore {
+@@ -842,5 +849,7 @@ final class PresetStore {
      // MARK: Multi-filament (desktop Sidebar filament list, ABI v31)
 
 -    private(set) var filamentSlots: [EnginePresets.FilamentSlot] = []
@@ -556,35 +753,45 @@ index 6c5ad04..2637c85 100644
 +    }
 
      var filamentCount: Int { filamentSlots.count }
-@@ -857,4 +865,6 @@ final class PresetStore {
+@@ -857,4 +866,6 @@ final class PresetStore {
          case .success(let slots): filamentSlots = slots
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              // Never silently empty the filament bar — the typed failure
              // reaches the user like every other engine error.
-@@ -1082,4 +1092,6 @@ final class PresetStore {
+@@ -931,5 +942,8 @@ final class PresetStore {
+         case .success:
+             await refreshFilamentSlots()
+-            status.report(.presets, "slot \(slot + 1): \(name)")
++            guard filamentSlots.indices.contains(slot) else { return }
++            let actual = filamentSlots[slot].presetName
++            rememberProfile(.filament, name: actual)
++            status.report(.presets, "slot \(slot + 1): \(actual)")
+         case .failure(let failure):
+             status.report(.presets, failure: failure)
+@@ -1082,4 +1096,6 @@ final class PresetStore {
              return true
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
              return false
-@@ -1217,4 +1229,6 @@ final class PresetStore {
+@@ -1217,4 +1233,6 @@ final class PresetStore {
              return
          }
 +        isSelecting = true
 +        defer { isSelecting = false }
          let machine = selection.machine
          let result = await BackgroundWork.run(operation: "set plate type") {
-@@ -1229,4 +1243,6 @@ final class PresetStore {
+@@ -1229,4 +1247,6 @@ final class PresetStore {
              status.update(.presets, "presets: plate type set")
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
          }
-@@ -1305,5 +1321,6 @@ final class PresetStore {
+@@ -1305,5 +1325,6 @@ final class PresetStore {
          defer { isSelecting = false }
          let result = await BackgroundWork.run(operation: "import preset") { () -> String in
 -            let name = try engine.importPreset(from: url.path).get()

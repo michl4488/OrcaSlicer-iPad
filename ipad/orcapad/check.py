@@ -279,10 +279,18 @@ def check_preset_catalog(client):
         for kind in ("filament", "process"):
             listing = f"engine.entries(kind: .{kind})"
             require(0 <= fragment.find(switch) < fragment.find(listing), f"refresh {kind} after selection")
-    check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }"])
+    check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }",
+                       "remember: Bool = false", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
+                       "rememberProfile(.filament, name: actual)", "name: name, remember: true) else { return }"])
+    check_text(client / "Features/Prepare/PresetCatalog.swift",
+               ["entry.origin == .system || entry.origin == .user", "PresetHistory.recording("])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["let query = PresetQuery(search.wrappedValue)", "presets.installedPrinters.intersection",
-                "selectedFilaments.formUnion", "$0.origin == .system && $0.isCompatible"],
+                "selectedFilaments.formUnion", "$0.origin == .system && $0.isCompatible",
+                "guard name != current else { return }", "guard !filtering || entry.isCompatible",
+                "PresetHistory.matching(recentData, kind: kind.rawValue, in: matches)",
+                "vendor == nil || entry.vendor == vendor", "name: pending.name, remember: true",
+                "presets.select(kind: kind, name: name, remember: true)"],
                ["preselectCompatibleFilaments", "entry.vendor == printer.vendor"])
 
 
