@@ -26,7 +26,9 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits ]]; then
+    test_source="$here/tests/PaintStrokeChecks.cpp"
+    if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
     # Compile just the staged bridge before the static archive. The linker
     # then reuses the cached engine without pulling its old bridge member.
     stage="$(mktemp -d "${TMPDIR:-/tmp}/ipad-paint.XXXXXXXX")"
@@ -47,7 +49,7 @@ if [[ "${2:-}" == --stroke ]]; then
     done
     src="$stage/Bridge/engine-cxx"
     "${CXX:-clang++}" -std=c++17 -O0 -Wno-deprecated-declarations -I"$src" "${flags[@]}" \
-        "$src/orca_bridge.cpp" "$here/tests/PaintStrokeChecks.cpp" "$archive" "${libs[@]}" -o "$output"
+        "$src/orca_bridge.cpp" "$test_source" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
 "${CXX:-clang++}" -std=c++17 -O2 -DNDEBUG -D__TBB_RESUMABLE_TASKS=0 \

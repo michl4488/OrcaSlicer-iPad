@@ -62,6 +62,17 @@ ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 
 The check selects the saved A1 combination, switches to a Prusa MK4 and returns to the A1. At each step it requires the corresponding PLA and 0.20 mm Standard profiles to be compatible and the other printer’s pair to be incompatible.
 
+### Check model edits without slicing
+
+Using the same `work` data folder and `res` directory as the printer check, link [ModelEditChecks.cpp](tests/ModelEditChecks.cpp) with the staged bridge and existing Linux host archive.
+
+```bash
+bash ipad/orcapad/link-host.sh "$work/edits" --edits
+"$work/edits" "$res" "$work/data"
+```
+
+The test uses the A1 reference presets and an in-memory 20 mm cube. It checks a 2 mm band at half height, uniform reset, complete undo and redo of the edited profile, a two-axis offset and 125% uniform scaling. The staged [bridge patch](stroke.patch) captures the previous profile before writing computed, manual and reset values. The slicing algorithms are unchanged.
+
 ## Generate the signing project
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.
@@ -239,6 +250,12 @@ Each completed stroke that changes the model uses one entry in the 64-step undo 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k pencil_brush -v` with Swift 6 for the input rules. On iPad, test each tool with an off-center model and a rotated second instance. Confirm that finger orbit and canceled strokes leave annotations untouched. Check brush pressure, toolbar and barrel switching, erasing and a slot beyond T4. Paint two distinct lines, undo just the last one and restore it with Redo. Repeat with the eraser and confirm that a cancelled stroke preserves Redo. Change layers without moving the model, save and reopen the project, then inspect a fresh offline slice. Record the device, Pencil model and observed results.
 
 For the fill tools use a cube with two triangles per side. At 30°, tap the top using Smart fill and verify that the sides stay clear. On a clean color layer, paint one triangle with T1 and bucket-fill the other with T2. Erase T2 and verify that T1 remains. Drag across the face in Triangle mode and verify that releasing leaves no mark. Repeat with the compact menu and with a pointer.
+
+### Adjust at an exact height
+
+In **Variable layer height**, choose the action, strength and band width. Tap **Z…** to specify the center in millimetres or percent of object height. Review the band limits, then tap **Apply**. The strip and numeric editor use the same engine adjustment. Changes apply to the object and all its instances. The first adjustment on a uniform object can create a separate undo step for the initial profile. Reset asks for confirmation.
+
+Test **Increase** at 50% on a 20 mm cube with a 2 mm band. Compare the result with a strip edit at 10 mm. Undo, redo, reset and undo the reset. Change printer, instance and object while editing. Verify that an earlier draft or unfinished strip gesture cannot affect the new selection.
 
 ## Touch and Pencil checks
 

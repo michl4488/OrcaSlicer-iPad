@@ -10,6 +10,12 @@ enum TransformEntry {
         return number
     }
 
+    static func height(_ text: String, percent: Bool, maximum: Double) -> Double? {
+        guard maximum.isFinite, maximum > 0,
+              let position = value(text, within: 0...(percent ? 100 : maximum)) else { return nil }
+        return percent ? maximum * (position / 100) : position
+    }
+
     static func degrees(_ text: String) -> Double? {
         guard let angle = value(text), radians(angle) != nil else { return nil }
         return angle

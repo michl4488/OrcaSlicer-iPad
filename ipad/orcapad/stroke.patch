@@ -1,8 +1,40 @@
 diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
-index d02f2b1..7c84834 100644
+index d02f2b1..678370a 100644
 --- a/Bridge/engine-cxx/orca_bridge.cpp
 +++ b/Bridge/engine-cxx/orca_bridge.cpp
-@@ -6247,14 +6247,11 @@ orca_result orca_plater_volume_paint(orca_plater *plater,
+@@ -4756,4 +4756,6 @@ static orca_result orcapad_commit_height_profile(
+         return orcapad_fail(ORCA_STATUS_ENGINE_FAILURE, label,
+                             "engine produced an invalid layer-height profile");
++    // iPad Orca, 2026-12-27. Capture the old profile for undo and rollback.
++    OrcapadMutation mutation(*plater, label);
+     object->layer_height_profile.set(profile);
+     if (out_pairs && out_count) {
+@@ -4768,5 +4770,4 @@ static orca_result orcapad_commit_height_profile(
+         *out_count = static_cast<uint32_t>(profile.size());
+     }
+-    OrcapadMutation mutation(*plater, label);
+     orcapad_touch_object(*plater, object->id().id);
+     *out_revision = mutation.commit();
+@@ -4796,6 +4797,9 @@ orca_result orca_plater_object_set_height_profile(
+         if (count == 0) {
+             // desktop reset: empty profile = uniform slicing
+-            object->layer_height_profile.clear();
++            if (!orcapad_revision_available(*plater))
++                return orcapad_fail(ORCA_STATUS_INTERNAL_INVARIANT, operation,
++                                    "document revision is exhausted");
+             OrcapadMutation mutation(*plater, "Variable layer height");
++            object->layer_height_profile.clear();
+             orcapad_touch_object(*plater, object_id);
+             *out_revision = mutation.commit();
+@@ -4815,6 +4819,6 @@ orca_result orca_plater_object_set_height_profile(
+         for (uint32_t index = 0; index < count; ++index)
+             profile.push_back(static_cast<coordf_t>(pairs[index]));
+-        object->layer_height_profile.set(profile);
+         OrcapadMutation mutation(*plater, "Variable layer height");
++        object->layer_height_profile.set(profile);
+         orcapad_touch_object(*plater, object_id);
+         *out_revision = mutation.commit();
+@@ -6247,14 +6251,11 @@ orca_result orca_plater_volume_paint(orca_plater *plater,
  }
 
 -orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
@@ -24,7 +56,7 @@ index d02f2b1..7c84834 100644
 +    const char *operation = batch ? "ipad_orca_paint_stroke" : "orca_plater_volume_paint_sphere";
      if (out_revision) *out_revision = 0;
      if (!plater)
-@@ -6264,9 +6261,15 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+@@ -6264,9 +6265,15 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
          return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation,
                              "output pointer is null");
 -    if (!std::isfinite(hit_x) || !std::isfinite(hit_y) || !std::isfinite(hit_z) ||
@@ -45,7 +77,7 @@ index d02f2b1..7c84834 100644
 +    }
      if (state < int32_t(Slic3r::EnforcerBlockerType::NONE) ||
          state > int32_t(Slic3r::EnforcerBlockerType::ExtruderMax))
-@@ -6300,35 +6303,44 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+@@ -6300,35 +6307,44 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
          const Slic3r::Transform3d trafo = instance->get_matrix() * volume->get_matrix();
          const Slic3r::Transform3d inverse = trafo.inverse();
 -        const Slic3r::Vec3d hit_local =
@@ -114,7 +146,7 @@ index d02f2b1..7c84834 100644
 +        }
          orcapad_touch_object(*plater, object_id);
          *out_revision = mutation.commit();
-@@ -6337,4 +6349,25 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+@@ -6337,4 +6353,25 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
  }
 
 +orca_result orca_plater_volume_paint_sphere(orca_plater *plater,

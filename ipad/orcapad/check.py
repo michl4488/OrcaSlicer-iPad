@@ -87,6 +87,27 @@ def check_transform_entry(client):
         print("Transform entry runtime checks skipped (Swift interpreter unavailable).")
 
 
+def check_height_edits(client):
+    check_text(client / "Features/Plate/VLHPanel.swift",
+               ["TransformEntry.height(input", "onAdjust: (Double) -> Void", "Reset to uniform layers"])
+    check_text(client / "Features/Plate/PlateTabView.swift",
+               [".task(id: heightContext)", "configRevision: environment.presets.configRevision",
+                "key == heightContext, key == document.vlhKey", "heightContext: loadedHeight"])
+    check_text(client / "Viewer/MetalCanvas.swift",
+               ["oldValue?.heightContext != manipulation?.heightContext"])
+    check_text(client / "Stores/DocumentStore.swift",
+               ["scene?.documentID == key.documentID", "selection?.instanceID == key.instanceID",
+                "vlhKey.revision == scene?.revision", "z <= vlhObjectMaxZ"])
+    bridge = (client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp").read_text()
+    start = bridge.index("static orca_result orcapad_commit_height_profile(")
+    end = bridge.index("orca_result orca_plater_object_height_profile_adaptive(", start)
+    mutations = bridge[start:end].split("OrcapadMutation mutation(")
+    require(len(mutations) == 4, "expected computed, reset and manual height profile snapshots")
+    for fragment, write in zip(mutations[1:], ["set(profile)", "clear()", "set(profile)"]):
+        require(0 <= fragment.find("object->layer_height_profile." + write) < fragment.find("mutation.commit()"),
+                "capture height profile before changing it")
+
+
 def check_pencil(client):
     check_text(client / "Features/Plate/PlateTabView.swift",
                ["openBrush(.support, state: 2)", "openBrush(.seam)", "openBrush(.mmu)",
@@ -120,6 +141,7 @@ def check_pencil(client):
 
 def check_touch(client):
     check_pencil(client)
+    check_height_edits(client)
     check_transform_entry(client)
     for canvas in ("MetalCanvas", "GcodeCanvas"):
         check_text(client / f"Viewer/{canvas}.swift", ["cameraGestures.connect(pan, pinch)"])

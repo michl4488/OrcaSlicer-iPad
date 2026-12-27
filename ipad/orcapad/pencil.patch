@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..f0b6987 100644
+index 60164b3..a6063a5 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -83,7 +83,56 @@ index 60164b3..f0b6987 100644
 +                .disabled(document.isBusy || environment.presets.isSelecting)
              .padding(.bottom, 8)
          }
-@@ -268,5 +262,6 @@ struct PlateTabView: View {
+@@ -222,5 +216,5 @@ struct PlateTabView: View {
+             .padding(.bottom, 8)
+         }
+-        if gizmoMode == .vlh, document.selection != nil {
++        if let key = heightContext, document.vlhKey == key {
+             VLHPanel(
+                 stats: document.vlhStats,
+@@ -232,41 +226,22 @@ struct PlateTabView: View {
+                 bandWidth: document.vlhBandWidth,
+                 action: document.vlhAction,
++                maximumZ: document.vlhObjectMaxZ,
++                onAdjust: { adjustHeight($0, key: key) },
+                 onChangeDelta: { document.vlhThicknessDelta = $0 },
+                 onChangeBand: { document.vlhBandWidth = $0 },
+                 onChangeAction: { document.vlhAction = $0 },
+                 onAdaptive: { quality in
+-                    guard let engine = environment.presets.engineForSlicing else {
+-                        environment.status.report(
+-                            .document,
+-                            failure: .invariant(
+-                                operation: "adaptive layer height",
+-                                diagnostic: "presets are not loaded"
+-                            )
+-                        )
+-                        return
+-                    }
+-                    Task { await document.vlhAdaptive(presets: engine, quality: quality) }
++                    editHeight(key) { await document.vlhAdaptive(presets: $0, quality: quality) }
+                 },
+                 onSmooth: { radius, keepMin in
+-                    guard let engine = environment.presets.engineForSlicing else {
+-                        environment.status.report(
+-                            .document,
+-                            failure: .invariant(
+-                                operation: "smooth layer height",
+-                                diagnostic: "presets are not loaded"
+-                            )
+-                        )
+-                        return
+-                    }
+-                    Task {
+-                        await document.vlhSmooth(
+-                            presets: engine, radius: radius, keepMin: keepMin)
+-                    }
++                    editHeight(key) { await document.vlhSmooth(presets: $0, radius: radius, keepMin: keepMin) }
+                 },
+-                onReset: { Task { await document.vlhReset() } }
++                onReset: { editHeight(key) { _ in await document.vlhReset() } }
+             )
++            .id(key)
              .padding(.bottom, 8)
          }
 -        if let selection = document.selection,
@@ -91,18 +140,35 @@ index 60164b3..f0b6987 100644
 +           let selection = document.selection,
             let object = document.scene?.object(id: selection.objectID),
             let transform = document.selectedDisplayTransform {
-@@ -399,8 +394,4 @@ struct PlateTabView: View {
+@@ -399,18 +374,4 @@ struct PlateTabView: View {
                          document.clearFlattenPlanes()
                      }
 -                    // Painter gizmo: (re)load the active layer's overlay.
 -                    if gizmoMode == .paint {
 -                        await document.reloadPaint()
 -                    }
-                     // VLH gizmo (desktop layersediting): load the selected
-                     // object's profile + layer-height context on activation
-@@ -430,4 +421,11 @@ struct PlateTabView: View {
+-                    // VLH gizmo (desktop layersediting): load the selected
+-                    // object's profile + layer-height context on activation
+-                    // and after every revision change (each adjust advances
+-                    // it; the cache key re-drives this task).
+-                    if gizmoMode == .vlh {
+-                        await document.loadVLH(
+-                            presets: environment.presets.engineForSlicing)
+-                    } else {
+-                        document.clearVLH()
+-                    }
+                     // Brim-ears gizmo (desktop GLGizmoBrimEars): reload the
+                     // ears on activation and after every revision change.
+@@ -430,4 +391,18 @@ struct PlateTabView: View {
                      }
                  }
++                .task(id: heightContext) {
++                    guard let key = heightContext, let engine = environment.presets.engineForSlicing else {
++                        document.clearVLH()
++                        return
++                    }
++                    await document.loadVLH(presets: engine, key: key)
++                }
 +                .task(id: paintKey) {
 +                    if gizmoMode == .paint {
 +                        await document.reloadPaint()
@@ -112,21 +178,34 @@ index 60164b3..f0b6987 100644
 +                }
                  // Cut flow (sheet + placement): the placed connectors reload
                  // on every revision change while the flow is active.
-@@ -700,5 +698,5 @@ struct PlateTabView: View {
+@@ -682,4 +657,5 @@ struct PlateTabView: View {
+     private var canvas: some View {
+         if let scene = document.scene {
++            let loadedHeight = heightContext == document.vlhKey ? heightContext : nil
+             MetalCanvas(
+                 onStatus: { environment.status.report(.renderer, $0) },
+@@ -700,5 +676,5 @@ struct PlateTabView: View {
                      flattenHighlight: document.flattenHighlight,
                      filamentColors: environment.presets.filamentSlots
 -                        .compactMap { slot in Color(hex: slot.colour).map { UIColor($0) } }
 +                        .map { slot in UIColor(Color(hex: slot.colour) ?? .gray) }
                          .map { ui in
                              var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-@@ -707,4 +705,6 @@ struct PlateTabView: View {
+@@ -707,4 +683,6 @@ struct PlateTabView: View {
                          },
                      paintTriangles: gizmoMode == .paint ? document.paintTriangles : [],
 +                    paintGeneration: document.paintGeneration,
 +                    paintTarget: gizmoMode == .paint ? document.paintTarget : nil,
                      overhangEnabled: showOverhang,
                      overhangThresholdDegrees: overhangThresholdDegrees,
-@@ -776,7 +776,15 @@ struct PlateTabView: View {
+@@ -716,5 +694,5 @@ struct PlateTabView: View {
+                     measureOverlay: gizmoMode == .measure
+                         ? document.measureOverlay(labelText: measureLabelText) : nil,
+-                    vlhOverlay: gizmoMode == .vlh
++                    vlhOverlay: loadedHeight != nil
+                         ? document.vlhRendererOverlay() : nil,
+                     brimEars: gizmoMode == .brimEars
+@@ -776,25 +754,26 @@ struct PlateTabView: View {
                  onEnd: { Task { await document.commitSelectedTransform() } },
                  onCancel: { document.cancelCanvasDrag() },
 -                onPaint: { hit, viewDir in
@@ -144,9 +223,52 @@ index 60164b3..f0b6987 100644
 +                onPencilDoubleTap: pencilDoubleTap,
                  onMeasureTap: { face in
                      Task { await document.handleMeasureTap(face) }
-@@ -847,4 +855,54 @@ struct PlateTabView: View {
+                 },
++                heightContext: loadedHeight,
+                 onVLHDrag: { z in
++                    guard let loadedHeight, loadedHeight == heightContext else { return }
+                     document.setVLHDrag(z)
+                 },
+                 onVLHEnd: { z in
+-                    guard let engine = environment.presets.engineForSlicing else {
+-                        environment.status.report(
+-                            .document,
+-                            failure: .invariant(
+-                                operation: "adjust layer height",
+-                                diagnostic: "presets are not loaded"
+-                            )
+-                        )
+-                        return
+-                    }
+-                    Task { await document.commitVLHAdjust(presets: engine, z: z) }
++                    guard let loadedHeight else { return }
++                    adjustHeight(min(z, document.vlhObjectMaxZ), key: loadedHeight)
+                 },
+                 onBrimEarSelect: { index in
+@@ -847,4 +826,75 @@ struct PlateTabView: View {
      }
 
++    private var heightContext: DocumentStore.HeightContext? {
++        guard gizmoMode == .vlh, environment.presets.isReady, !environment.presets.isSelecting,
++              let scene = document.scene, let selection = document.selection else { return nil }
++        return DocumentStore.HeightContext(documentID: scene.documentID, objectID: selection.objectID,
++                                           instanceID: selection.instanceID, revision: scene.revision,
++                                           configRevision: environment.presets.configRevision)
++    }
++
++    private func editHeight(_ key: DocumentStore.HeightContext,
++                            operation: @escaping @MainActor (EnginePresets) async -> Void) {
++        Task { @MainActor in
++            guard key == heightContext, key == document.vlhKey, !document.isBusy,
++                  let engine = environment.presets.engineForSlicing else { return }
++            await operation(engine)
++        }
++    }
++
++    private func adjustHeight(_ z: Double, key: DocumentStore.HeightContext) {
++        editHeight(key) { await document.commitVLHAdjust(presets: $0, z: z) }
++    }
++
 +    private var paintKey: String {
 +        guard gizmoMode == .paint, let target = document.paintTarget else { return "off" }
 +        return "\(target.documentID)-\(target.revision.rawValue)-\(target.selection.instanceID)-\(target.volume)-\(target.layer.rawValue)"
@@ -199,20 +321,20 @@ index 60164b3..f0b6987 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1015,5 @@ struct PlateTabView: View {
+@@ -957,4 +1007,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1625,5 +1684,5 @@ struct PlateTabView: View {
+@@ -1625,5 +1676,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -2907,77 +2966,272 @@ private struct CutPlacementBar: View {
+@@ -2907,77 +2958,272 @@ private struct CutPlacementBar: View {
  /// brush radius, clear layer.
  private struct PaintPanel: View {
 -    let layer: EnginePlater.PaintLayer
@@ -530,8 +652,117 @@ index 60164b3..f0b6987 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
+diff --git a/Sources/OrcaPad/Features/Plate/VLHPanel.swift b/Sources/OrcaPad/Features/Plate/VLHPanel.swift
+index aa5bc87..4e1a431 100644
+--- a/Sources/OrcaPad/Features/Plate/VLHPanel.swift
++++ b/Sources/OrcaPad/Features/Plate/VLHPanel.swift
+@@ -27,4 +27,8 @@ struct VLHPanel: View {
+     /// 2 reduce, 3 smooth).
+     let action: Int32
++    let maximumZ: Double
++    let onAdjust: (Double) -> Void
++    @State private var editPosition = false
++    @State private var confirmReset = false
+     let onChangeDelta: (Double) -> Void
+     let onChangeBand: (Double) -> Void
+@@ -69,9 +73,18 @@ struct VLHPanel: View {
+                     .minimumScaleFactor(0.6)
+                 Spacer(minLength: 8)
+-                Button(role: .destructive, action: onReset) {
++                Button("Z…") { editPosition = true }
++                    .frame(minWidth: 44, minHeight: 44)
++                    .accessibilityLabel("Adjust at exact height")
++                    .accessibilityIdentifier("vlh.position")
++                    .disabled(!maximumZ.isFinite || maximumZ <= 0)
++                Button(role: .destructive, action: { confirmReset = true }) {
+                     Label("Reset", systemImage: "arrow.counterclockwise")
+                         .font(.caption)
+                 }
+                 .buttonStyle(.bordered)
++                .confirmationDialog("Remove all variable layer heights from this object?",
++                                    isPresented: $confirmReset, titleVisibility: .visible) {
++                    Button("Reset to uniform layers", role: .destructive, action: onReset)
++                }
+                 .disabled(isBusy)
+             }
+@@ -156,4 +169,9 @@ struct VLHPanel: View {
+         .padding(.horizontal, 12)
+         .disabled(isBusy)
++        .sheet(isPresented: $editPosition) {
++            LayerHeightPosition(maximumZ: maximumZ, action: currentAction.label,
++                                width: bandWidth, adjust: onAdjust)
++                .disabled(isBusy)
++        }
+     }
+
+@@ -205,2 +223,65 @@ struct VLHLabelOverlay: View {
+     }
+ }
++
++
++// iPad Orca, 2026-12-27. The existing engine command handles both input paths.
++private struct LayerHeightPosition: View {
++    let maximumZ: Double
++    let action: String
++    let width: Double
++    let adjust: (Double) -> Void
++    @Environment(\.dismiss) private var dismiss
++    @State private var input = ""
++    @State private var percent = false
++
++    private var target: Double? {
++        TransformEntry.height(input, percent: percent, maximum: maximumZ)
++    }
++
++    private func apply() {
++        guard let target else { return }
++        dismiss()
++        adjust(target)
++    }
++
++    var body: some View {
++        NavigationStack {
++            Form {
++                Section("Band center") {
++                    Picker("Units", selection: $percent) {
++                        Text("Z (mm)").tag(false)
++                        Text("Height (%)").tag(true)
++                    }
++                    .pickerStyle(.segmented)
++                    .onChange(of: percent) { input = "" }
++                    TextField(percent ? "0–100" : "Z height", text: $input)
++                        .keyboardType(.decimalPad)
++                        .onSubmit(apply)
++                    LabeledContent("Object height", value: String(format: "%.3f mm", maximumZ))
++                    if let target {
++                        let lower = max(0, target - width / 2)
++                        let upper = min(maximumZ, target + width / 2)
++                        LabeledContent("Z", value: String(format: "%.3f mm", target))
++                        LabeledContent("Band", value: String(format: "%.3f–%.3f mm", lower, upper))
++                    } else if !input.isEmpty {
++                        Text("Enter a position inside the object height range.")
++                            .foregroundStyle(.secondary)
++                    }
++                }
++                Section("Action") {
++                    Text(action)
++                    Text("Applies the current brush settings to this object and all its instances.")
++                        .font(.footnote)
++                }
++            }
++            .navigationTitle("Variable layer height")
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
++                ToolbarItem(placement: .confirmationAction) {
++                    Button("Apply", action: apply).disabled(target == nil)
++                }
++            }
++        }
++    }
++}
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..8720e29 100644
+index c60f35e..75e594f 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
 @@ -1674,78 +1674,123 @@ final class DocumentStore {
@@ -712,8 +943,196 @@ index c60f35e..8720e29 100644
 +        )
      }
 
+@@ -1922,26 +1967,18 @@ final class DocumentStore {
+     private(set) var vlhObjectIDs: Set<ObjectID> = []
+
+-    private var vlhKey: (revision: DocumentRevision, objectID: ObjectID)?
++    struct HeightContext: Hashable {
++        let documentID: DocumentID
++        let objectID: ObjectID
++        let instanceID: InstanceID
++        var revision: DocumentRevision
++        let configRevision: Int
++    }
+
+-    /// Loads the selected object's profile + resolved layer-height context
+-    /// (cached per revision + object — the canvas task re-drives it on
+-    /// every change; see the Plate tab's `.task(id:)`).
+-    func loadVLH(presets: EnginePresets?) async {
+-        guard let plater, let selection else {
+-            vlhProfile = []
+-            vlhPreview = nil
+-            vlhDragZ = nil
+-            vlhKey = nil
+-            return
+-        }
+-        let key = (revision: scene?.revision ?? DocumentRevision(rawValue: 0),
+-                   objectID: selection.objectID)
+-        if let vlhKey,
+-           vlhKey.revision == key.revision,
+-           vlhKey.objectID == key.objectID { return }
+-        vlhKey = key
+-        vlhDragZ = nil
+-        vlhPreview = nil
+-        let objectID = selection.objectID
++    private(set) var vlhKey: HeightContext?
++
++    func loadVLH(presets: EnginePresets, key: HeightContext) async {
++        guard let plater, !Task.isCancelled, vlhKey != key else { return }
++        clearVLH()
++        let objectID = key.objectID
+         // Engine ModelObject::max_z() semantics (Model.cpp:1466 — the
+         // Bridge validates profile tops against it to 1e-6): the max z
+@@ -1954,61 +1991,38 @@ final class DocumentStore {
+         let positions = snapshotObject?.mesh.positions ?? []
+         let matrices = (snapshotObject?.instances ?? []).map(\.matrix)
+-        let context: (profile: [Double], layerHeight: Double, minLayer: Double, maxLayer: Double, maxZ: Double)?
+-        if let presets {
+-            let result = await BackgroundWork.run(operation: "load layer-height profile") {
+-                let profile = try plater.heightProfile(objectID: objectID)
+-                let config = try presets.resolvedConfig().get()
+-                guard let data = config.data(using: .utf8) else {
+-                    throw AppFailure.invariant(
+-                        operation: "load layer-height profile",
+-                        diagnostic: "resolved config is not UTF-8 data")
+-                }
+-                let values: [String: String]
+-                do {
+-                    values = try JSONDecoder().decode([String: String].self, from: data)
+-                } catch {
+-                    throw AppFailure.invariant(
+-                        operation: "load layer-height profile",
+-                        diagnostic: "resolved config decode failed: \(error.localizedDescription)")
+-                }
+-                guard let layerHeight = Double(values["layer_height"] ?? ""),
+-                      let minLayer = Double(values["min_layer_height"] ?? ""),
+-                      let maxLayer = Double(values["max_layer_height"] ?? "") else {
+-                    throw AppFailure.invariant(
+-                        operation: "load layer-height profile",
+-                        diagnostic: "resolved config is missing " +
+-                            "layer_height / min_layer_height / max_layer_height")
+-                }
+-                return (profile, layerHeight, minLayer, maxLayer,
+-                        VLHApproximation.engineMaxZ(
+-                            positions: positions, matrices: matrices))
+-            }
+-            switch result {
+-            case .success(let loaded):
+-                context = loaded
+-            case .failure(let failure):
+-                status.report(.document, failure: failure)
+-                context = nil
++        let result = await BackgroundWork.run(operation: "load layer-height profile") {
++            let profile = try plater.heightProfile(objectID: objectID)
++            let config = try presets.resolvedConfig().get()
++            guard let data = config.data(using: .utf8) else {
++                throw AppFailure.invariant(
++                    operation: "load layer-height profile",
++                    diagnostic: "resolved config is not UTF-8 data")
+             }
+-        } else {
+-            status.report(.document, "layers: presets are not loaded — showing the profile only")
+-            let result = await BackgroundWork.run(operation: "load layer-height profile") {
+-                try plater.heightProfile(objectID: objectID)
++            let values: [String: String]
++            do {
++                values = try JSONDecoder().decode([String: String].self, from: data)
++            } catch {
++                throw AppFailure.invariant(
++                    operation: "load layer-height profile",
++                    diagnostic: "resolved config decode failed: \(error.localizedDescription)")
+             }
+-            switch result {
+-            case .success(let profile):
+-                context = (profile, vlhLayerHeight, vlhMinLayerHeight, vlhMaxLayerHeight,
+-                           VLHApproximation.engineMaxZ(
+-                               positions: positions, matrices: matrices))
+-            case .failure(let failure):
+-                status.report(.document, failure: failure)
+-                context = nil
++            guard let layerHeight = Double(values["layer_height"] ?? ""),
++                  let minLayer = Double(values["min_layer_height"] ?? ""),
++                  let maxLayer = Double(values["max_layer_height"] ?? "") else {
++                throw AppFailure.invariant(
++                    operation: "load layer-height profile",
++                    diagnostic: "resolved config is missing " +
++                        "layer_height / min_layer_height / max_layer_height")
+             }
++            return (profile: profile, layerHeight: layerHeight, minLayer: minLayer, maxLayer: maxLayer,
++                    maxZ: VLHApproximation.engineMaxZ(
++                        positions: positions, matrices: matrices))
+         }
+-        // A revision may have advanced while the read ran — a stale load
+-        // is dropped; the canvas task re-drives with the new key.
+-        guard vlhKey?.revision == key.revision,
+-              vlhKey?.objectID == key.objectID else { return }
+-        if let context {
++        guard !Task.isCancelled, scene?.documentID == key.documentID,
++              scene?.revision == key.revision, selection?.objectID == objectID,
++              selection?.instanceID == key.instanceID else { return }
++        switch result {
++        case .success(let context):
++            vlhKey = key
+             vlhProfile = context.profile
+             vlhLayerHeight = context.layerHeight
+@@ -2017,8 +2031,6 @@ final class DocumentStore {
+             vlhDisplayMax = max(1.12 * context.maxLayer, 0.6)
+             vlhObjectMaxZ = context.maxZ
+-        } else {
+-            vlhProfile = []
+-            vlhObjectMaxZ = VLHApproximation.engineMaxZ(
+-                positions: positions, matrices: matrices)
++        case .failure(let failure):
++            status.report(.document, failure: failure)
+         }
+     }
+@@ -2026,4 +2038,5 @@ final class DocumentStore {
+     /// Clears the VLH session (gizmo off / selection gone).
+     func clearVLH() {
++        vlhObjectMaxZ = 0
+         vlhProfile = []
+         vlhPreview = nil
+@@ -2065,4 +2078,10 @@ final class DocumentStore {
+             return
+         }
++        guard let vlhKey, vlhKey.objectID == selection.objectID,
++              vlhKey.revision == scene?.revision, vlhKey.documentID == scene?.documentID,
++              vlhKey.instanceID == selection.instanceID, z.isFinite, z >= 0, z <= vlhObjectMaxZ else {
++            setVLHDrag(nil)
++            return
++        }
+         let objectID = selection.objectID
+         let delta = vlhThicknessDelta
+@@ -2096,5 +2115,5 @@ final class DocumentStore {
+             vlhPreview = nil
+             vlhDragZ = nil
+-            vlhKey = (revision: outcome.mutation.snapshot.revision, objectID: objectID)
++            self.vlhKey?.revision = outcome.mutation.snapshot.revision
+         case .failure(let failure):
+             status.report(.document, failure: failure)
+@@ -2130,5 +2149,5 @@ final class DocumentStore {
+             vlhPreview = nil
+             vlhDragZ = nil
+-            vlhKey = (revision: outcome.0.revision, objectID: objectID)
++            vlhKey?.revision = outcome.0.revision
+             status.report(.document, "adaptive layers applied")
+         case .failure(let failure):
+@@ -2165,5 +2184,5 @@ final class DocumentStore {
+             vlhPreview = nil
+             vlhDragZ = nil
+-            vlhKey = (revision: outcome.0.revision, objectID: objectID)
++            vlhKey?.revision = outcome.0.revision
+             status.report(.document, "layers smoothed")
+         case .failure(let failure):
+@@ -2189,5 +2208,5 @@ final class DocumentStore {
+     /// curve while a drag runs, else the engine profile.
+     func vlhRendererOverlay() -> Renderer.VLHOverlay? {
+-        guard let selection else { return nil }
++        guard vlhKey != nil, let selection else { return nil }
+         return Renderer.VLHOverlay(
+             objectID: selection.objectID,
 diff --git a/Sources/OrcaPad/Viewer/MetalCanvas.swift b/Sources/OrcaPad/Viewer/MetalCanvas.swift
-index 2302437..6bc19f6 100644
+index 2302437..fb0600d 100644
 --- a/Sources/OrcaPad/Viewer/MetalCanvas.swift
 +++ b/Sources/OrcaPad/Viewer/MetalCanvas.swift
 @@ -35,4 +35,6 @@ struct SceneSync {
@@ -734,7 +1153,13 @@ index 2302437..6bc19f6 100644
 +    var onPencilDoubleTap: (() -> Void)? = nil
      /// Measure mode (ABI v40): the merged-mesh triangle index + raw
      /// OBJECT-space hit point of the tap — DocumentStore builds/picks the
-@@ -192,5 +192,7 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -129,4 +129,5 @@ struct CanvasManipulation {
+     /// VLH mode (ABI v41): live drag/tap z on the profile strip (began +
+     /// every move — the store previews locally). LAST members like onPaint.
++    var heightContext: DocumentStore.HeightContext? = nil
+     var onVLHDrag: ((Double) -> Void)? = nil
+     /// VLH drag end at the final z: the store commits ONE adjust mutation.
+@@ -192,5 +193,7 @@ struct MetalCanvas: UIViewRepresentable {
          (view as? CanvasView)?.wake()
          let coordinator = context.coordinator
 -        coordinator.configureInput(pencilOnly: pencilEditsOnly)
@@ -743,7 +1168,7 @@ index 2302437..6bc19f6 100644
 +        coordinator.stroke.brush = painting ? scene.paintTarget : nil
          coordinator.manipulation = manipulation
          coordinator.lastVolumeOfSelection = scene.selectedVolumeID
-@@ -239,8 +241,4 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -239,8 +242,4 @@ struct MetalCanvas: UIViewRepresentable {
                      selectedVolumeID: scene.selectedVolumeID
                  )
 -                // Painter overlay follows document revisions (paint strokes
@@ -752,7 +1177,7 @@ index 2302437..6bc19f6 100644
 -                    scene.gizmoMode == .paint ? scene.paintTriangles : nil)
                  coordinator.lastDocumentID = scene.snapshot.documentID
                  coordinator.lastDocumentRevision = scene.snapshot.revision
-@@ -259,4 +257,13 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -259,4 +258,13 @@ struct MetalCanvas: UIViewRepresentable {
              coordinator.renderer?.frameScene()
          }
 +        // The asynchronous overlay may arrive after applyScene, or change
@@ -766,7 +1191,7 @@ index 2302437..6bc19f6 100644
 +        }
          if scene.cameraRequest.id != coordinator.lastCameraRequest {
              coordinator.lastCameraRequest = scene.cameraRequest.id
-@@ -277,5 +284,8 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -277,5 +285,8 @@ struct MetalCanvas: UIViewRepresentable {
 
      @MainActor
 -    final class Coordinator: NSObject {
@@ -776,7 +1201,7 @@ index 2302437..6bc19f6 100644
 +        var lastPaintColors: [SIMD4<Float>] = []
          var renderer: Renderer?
          private let cameraGestures = CameraGesturePair()
-@@ -285,8 +295,11 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -285,8 +296,11 @@ struct MetalCanvas: UIViewRepresentable {
          private var restricted: Bool?
 
 -        func configureInput(pencilOnly: Bool) {
@@ -791,7 +1216,7 @@ index 2302437..6bc19f6 100644
 +            if !drawing { types.append(.pencil) }
              if !pencilOnly { types.append(.direct) }
              let allowed = types.map { NSNumber(value: $0.rawValue) }
-@@ -295,4 +308,10 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -295,4 +309,10 @@ struct MetalCanvas: UIViewRepresentable {
              fingerOrbit?.isEnabled = pencilOnly
          }
 +        func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
@@ -802,7 +1227,20 @@ index 2302437..6bc19f6 100644
 +
          var lastDocumentID: DocumentID?
          var lastDocumentRevision: DocumentRevision?
-@@ -329,4 +348,12 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -305,5 +325,11 @@ struct MetalCanvas: UIViewRepresentable {
+         var lastZoomRequest: UInt64?
+
+-        var manipulation: CanvasManipulation?
++        var manipulation: CanvasManipulation? {
++            didSet {
++                if case .vlh? = dragState, oldValue?.heightContext != manipulation?.heightContext {
++                    dragState = nil
++                }
++            }
++        }
+         /// The renderer's current selection volume (for the tap toggle);
+         /// kept in sync by updateUIView.
+@@ -329,4 +355,12 @@ struct MetalCanvas: UIViewRepresentable {
              renderer = Renderer(view: view, onStatus: onStatus)
              self.onStatus = onStatus
 +            let pencil = UIPencilInteraction()
@@ -815,7 +1253,7 @@ index 2302437..6bc19f6 100644
 +            view.addGestureRecognizer(stroke)
 
              let doubleTap = UITapGestureRecognizer(target: self, action: #selector(onDoubleTap(_:)))
-@@ -417,11 +444,9 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -417,11 +451,9 @@ struct MetalCanvas: UIViewRepresentable {
              let location = gesture.location(in: view)
              if renderer.gizmoMode == .paint {
 -                // Tap-paint: hit the selected object's mesh, stroke at the
