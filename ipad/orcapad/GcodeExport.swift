@@ -84,7 +84,143 @@ final class GcodeCopy: Identifiable, Sendable {
     }
 }
 
+/// Read two exports in lockstep. Never load a plate or a command list into memory.
+/// Use the same OrcaSlicer markers as the offline benchmark checks.
+struct GcodeComparison: Sendable {
+    struct Summary: Sendable {
+        var lines = 0
+        var commands = 0
+        var layers = 0
+        var height: Double?
+        var material: String?
+        var machine: String?
+        var process: String?
+        var filament: String?
+    }
+
+    struct Difference: Sendable {
+        let ordinal: Int
+        let local: String
+        let reference: String
+    }
+
+    let local: Summary
+    let reference: Summary
+    let firstCommand: Difference?
+    let firstHeight: Difference?
+
+    private final class Reader {
+        let file: FileHandle
+        var summary = Summary()
+        private var block = Data()
+        private var offset = 0
+        private var config = false
+        private var finished = false
+
+        init(_ url: URL) throws {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard url.isFileURL, attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            file = try FileHandle(forReadingFrom: url)
+        }
+
+        deinit { try? file.close() }
+
+        private func line() throws -> String? {
+            var bytes = Data()
+            while true {
+                if offset == block.endIndex {
+                    try Task.checkCancellation()
+                    block = try file.read(upToCount: 65536) ?? Data()
+                    offset = block.startIndex
+                    if block.isEmpty {
+                        if bytes.isEmpty { return nil }
+                        break
+                    }
+                }
+                let end = block[offset...].firstIndex(of: 10) ?? block.endIndex
+                guard bytes.count + (end - offset) <= 1_048_576 else { throw CocoaError(.fileReadCorruptFile) }
+                bytes.append(contentsOf: block[offset..<end])
+                offset = end
+                if end < block.endIndex { offset += 1; break }
+            }
+            if bytes.last == 13 { bytes.removeLast() }
+            guard !bytes.contains(0), !bytes.contains(13), let value = String(data: bytes, encoding: .utf8) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            summary.lines += 1
+            return value.trimmingCharacters(in: .whitespaces)
+        }
+
+        func next() throws -> String? {
+            if finished { return nil }
+            while let row = try line() {
+                if row.isEmpty { continue }
+                if row.first != ";" {
+                    let command = row.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces)
+                    summary.commands += 1
+                    return command
+                }
+                if row == "; CONFIG_BLOCK_START" { config = true }
+                else if row == "; CONFIG_BLOCK_END" { config = false }
+                else if config {
+                    if row.hasPrefix("; printer_settings_id = ") { summary.machine = Self.value(row) }
+                    if row.hasPrefix("; print_settings_id = ") { summary.process = Self.value(row) }
+                    if row.hasPrefix("; filament_settings_id = ") { summary.filament = Self.value(row) }
+                } else if row.hasPrefix("; filament used [mm] = ") {
+                    summary.material = Self.value(row)
+                } else if row.hasPrefix("; Z_HEIGHT:") {
+                    let field = row.dropFirst("; Z_HEIGHT:".count).trimmingCharacters(in: .whitespaces)
+                    guard let z = Double(field), z.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+                    summary.layers += 1
+                    summary.height = z
+                }
+            }
+            finished = true
+            guard summary.commands > 0, !config else { throw CocoaError(.fileReadCorruptFile) }
+            return nil
+        }
+
+        static func value(_ row: String) -> String {
+            String(row.drop { $0 != "=" }.dropFirst().prefix(256)).trimmingCharacters(in: .whitespaces)
+        }
+
+        func location(_ command: String?) -> String {
+            let z = summary.height.map { " · Z \($0) mm" } ?? ""
+            guard let command else { return "End of file · Layer markers \(summary.layers)\(z)" }
+            let code = String(command.prefix(160)) + (command.count > 160 ? "…" : "")
+            return "Line \(summary.lines) · Layer markers \(summary.layers)\(z)\n\(code)"
+        }
+    }
+
+    static func compare(source: URL, bytes: Int64, reference: URL) throws -> Self {
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        let a = try Reader(source)
+        let b = try Reader(reference)
+        var code: Difference?
+        var height: Difference?
+        var ordinal = 0
+        while true {
+            try Task.checkCancellation()
+            let left = try a.next()
+            let right = try b.next()
+            ordinal += 1
+            if height == nil && (a.summary.height != b.summary.height || a.summary.layers != b.summary.layers) {
+                height = Difference(ordinal: ordinal, local: a.location(left), reference: b.location(right))
+            }
+            if left == nil && right == nil { break }
+            if code == nil && left != right {
+                code = Difference(ordinal: ordinal, local: a.location(left), reference: b.location(right))
+            }
+        }
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        return Self(local: a.summary, reference: b.summary, firstCommand: code, firstHeight: height)
+    }
+}
+
 #if os(iOS)
+import UniformTypeIdentifiers
 import OrcaBridge
 import SwiftUI
 import UIKit
@@ -132,6 +268,104 @@ struct GcodeExportButton<Label: View>: View {
     }
 }
 
+private struct DesktopGcodeReview: View {
+    let source: URL
+    let bytes: Int64
+    @State private var choosing = false
+    @State private var reference: URL?
+    @State private var result: GcodeComparison?
+    @State private var errorText: String?
+
+    var body: some View {
+        Section {
+            if reference != nil {
+                ProgressView("Comparing G-code…")
+                Button("Cancel comparison") { reference = nil }
+            } else {
+                Button {
+                    choosing = true
+                } label: {
+                    Label("Compare with desktop G-code…", systemImage: "doc.on.doc")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("slice.compareDesktop")
+            }
+            if let errorText { Text(errorText).foregroundStyle(.red) }
+            if let result {
+                Label(result.firstCommand == nil ? "Command text matches" : "Command text differs",
+                      systemImage: result.firstCommand == nil ? "equal" : "notequal")
+                if let difference = result.firstCommand {
+                    differenceRows("First different command", difference)
+                }
+                if let difference = result.firstHeight {
+                    differenceRows("Layer marker mismatch before command", difference)
+                }
+                details("iPad slice", result.local)
+                details("Reference file", result.reference)
+            }
+        } header: {
+            Text("Desktop comparison")
+        } footer: {
+            Text("Select an uncompressed .gcode file sliced from the same model with the same settings. Comparison ignores comments and outer whitespace. Layer markers and preset labels are reported separately. Matching text does not certify printer safety.")
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { selection in
+            do {
+                let url = try selection.get()
+                result = nil
+                guard url.pathExtension.lowercased() == "gcode" else {
+                    errorText = "Choose a plain .gcode file."
+                    return
+                }
+                errorText = nil
+                reference = url
+            } catch {
+                errorText = "Could not open the reference file."
+            }
+        }
+        .task(id: reference) {
+            guard let url = reference else { return }
+            let local = source
+            let count = bytes
+            let worker = Task.detached(priority: .userInitiated) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                return try GcodeComparison.compare(source: local, bytes: count, reference: url)
+            }
+            let comparison = await withTaskCancellationHandler {
+                await worker.result
+            } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, reference == url else { return }
+            reference = nil
+            switch comparison {
+            case .success(let value): result = value
+            case .failure: errorText = "Comparison failed. Check both files for missing, binary or incomplete data."
+            }
+        }
+    }
+
+    private func differenceRows(_ title: String, _ diff: GcodeComparison.Difference) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(title) \(diff.ordinal)").bold()
+            Text("iPad").font(.caption)
+            Text(verbatim: diff.local).font(.system(.caption, design: .monospaced))
+            Text("Reference").font(.caption)
+            Text(verbatim: diff.reference).font(.system(.caption, design: .monospaced))
+        }
+        .textSelection(.enabled)
+    }
+
+    private func details(_ title: String, _ info: GcodeComparison.Summary) -> some View {
+        DisclosureGroup(title) {
+            LabeledContent("Commands", value: String(info.commands))
+            LabeledContent("Layer markers", value: String(info.layers))
+            LabeledContent("Filament used (mm)", value: info.material ?? "Unknown")
+            LabeledContent("Printer", value: info.machine ?? "Unknown")
+            LabeledContent("Filament", value: info.filament ?? "Unknown")
+            LabeledContent("Process", value: info.process ?? "Unknown")
+        }
+    }
+}
+
 struct GcodeExportReview: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -158,6 +392,10 @@ struct GcodeExportReview: View {
             Form {
                 if let outcome = current {
                     review(outcome)
+                    if environment.exportBlocker(for: outcome) == nil {
+                        DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes)
+                            .disabled(preparing)
+                    }
                     if let reason = environment.exportBlocker(for: outcome) {
                         Label(reason, systemImage: "exclamationmark.triangle")
                     }

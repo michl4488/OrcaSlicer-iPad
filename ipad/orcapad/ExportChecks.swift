@@ -5,6 +5,7 @@ import Foundation
 @main
 struct ExportChecks {
     static func main() throws {
+        try checkComparison()
         var cases = 0
         for current in [false, true] {
             for single in [false, true] {
@@ -49,6 +50,39 @@ struct ExportChecks {
         let original = try Data(contentsOf: file)
         precondition(original == payload)
         print("G-code export passed \(cases) policy cases, name and file checks, copy comparison and cleanup.")
+    }
+
+    private static func checkComparison() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("plate.gcode")
+        let reference = root.appendingPathComponent("desktop.gcode")
+        let sample = "; CONFIG_BLOCK_START\n; printer_settings_id = Test\n; CONFIG_BLOCK_END\n" +
+            "; Z_HEIGHT: 0.2\nG1 X1 E1 ; note\nG1 X2 E2\n; filament used [mm] = 2"
+        try Data(sample.utf8).write(to: source)
+        func compare(_ text: String) throws -> GcodeComparison {
+            try Data(text.utf8).write(to: reference)
+            return try GcodeComparison.compare(source: source, bytes: Int64(sample.utf8.count), reference: reference)
+        }
+        let match = try compare(";" + String(repeating: "a", count: 65534) + "\r\n; Z_HEIGHT: 0.20\r\n G1 X1 E1\r\nG1 X2 E2")
+        precondition(match.firstCommand == nil && match.firstHeight == nil)
+        precondition(match.local.machine == "Test" && match.local.material == "2")
+        precondition(match.reference.commands == 2 && match.reference.lines == 4)
+        let changed = try compare("; Z_HEIGHT: 0.3\nG1 X1 E1\nG1 X2 E3")
+        precondition(changed.firstCommand?.ordinal == 2 && changed.firstHeight?.ordinal == 1)
+        precondition(changed.firstCommand?.local.contains("Line 6") == true)
+        let short = try compare("G1 X1 E1")
+        precondition(short.firstCommand?.reference.contains("End of file") == true)
+        let long = try compare(sample + "\nG1 X3 E3\nG1 X4")
+        precondition(long.firstCommand?.ordinal == 3 && long.reference.commands == 4)
+        for bad in ["", "; comment", "G1\0X", "G1\n; CONFIG_BLOCK_START", "; Z_HEIGHT: nan\nG1",
+                    String(repeating: "x", count: 1_048_577)] {
+            do {
+                _ = try compare(bad)
+                preconditionFailure("Accepted invalid reference")
+            } catch let failure as CocoaError { precondition(failure.code == .fileReadCorruptFile) }
+        }
     }
 
     private static func verifyCopy(source: URL, bytes: Int64, payload: Data) throws -> URL {

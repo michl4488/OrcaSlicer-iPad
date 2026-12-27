@@ -320,6 +320,8 @@ def check(stage, pad):
                 "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
                 "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
                 "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
+                "DesktopGcodeReview(source: request.url", "GcodeComparison.compare(source: local",
+                "worker.cancel()", "url.stopAccessingSecurityScopedResource()",
                 "picker.delegate = context.coordinator", "owner.finish(!urls.isEmpty)",
                 "UIDocumentPickerViewController(forExporting: [url], asCopy: true)"])
     check_preset_catalog(client)
