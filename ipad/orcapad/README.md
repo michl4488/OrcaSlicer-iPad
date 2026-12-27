@@ -148,11 +148,13 @@ Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 
 
 ## Navigate the preview
 
-In Preview, tap **Layer** or press **Command-L**. Choose **First**, **Middle** or **Last** on the current plate, or enter a one-based layer number in the displayed range. For a combined slice, use **Plates** to switch plates. Layer numbers follow the combined slider.
+In Preview, tap **Layer** or press **Command-L**. Choose **First**, **Middle** or **Last** on the current plate, or enter a one-based layer number in the displayed range. For a combined slice, use **Plates** to switch plates. Layer numbers follow the combined slider. After selecting a plate, both slider handles, keyboard arrows and VoiceOver steps stay on that plate. Choose **Plates → All plates** to restore the full slider.
+
+Under **Visible range**, enter **From layer** and **Through layer** using the displayed plate limits, then tap **Show range**. Both endpoints are included. Equal numbers show one layer. **Show whole plate** selects the current plate from its first layer through the last move. Both commands leave one-layer mode. A reversed or out-of-plate interval cannot be applied.
 
 Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma decimal and check the suggested layer before tapping **Go**. The search compares heights to 0.001 mm and chooses the first occurrence on a tie, including sequential prints where Z restarts. It rejects heights outside the displayed precision of the plate’s range. Opening the panel stops playback. A jump uses the existing layer controls and respects one-layer mode.
 
-On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
+On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. On the second plate, step five layers across each boundary with Shift and the arrow keys. Drag both handles to the ends, switch plates while in one-layer mode and return to the full stack. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
 
 Tap the **moves** counter or press **Command-J** to inspect the top visible layer. **Start** sets the draft position to zero, before its first move. **End** selects its final segment. Enter a move number or choose a move type, then tap **Previous** or **Next**. For **Extrusion**, narrow the search to a line type such as **Outer wall**. Search stops at the layer boundary. The move count includes travel and markers, so the move number can differ from a G-code line number.
 

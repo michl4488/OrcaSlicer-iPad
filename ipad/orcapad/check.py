@@ -150,11 +150,15 @@ def check_touch(client):
 
 def check_layer_jump(preview):
     check_text(preview / "PreviewTabView.swift",
-               ["PreviewLayerJumpView(store: store)", "layerJumpPresented = false",
+               ["PreviewLayerJumpView(store: store, showRange: showRange)", "layerJumpPresented = false",
+                "maximum: max(range.count - 1, 0)", "lower: base + lower, upper: base + upper",
+                "PreviewLayerJump.step(delta", "focusPlate(nil)", "store.focus(section: section)",
+                "store.setLayerRange(lower: range.lowerBound, upper: range.upperBound)",
                 "stopPlayback()\n                layerJumpPresented = true", "preview.jumpLayer"],
                ["jumpLayerText"])
     check_text(preview / "PreviewLayerJump.swift",
                ["layerRange.contains(store.upperLayer)", "CalibrationNumber.parse(input)",
+                "PreviewLayerJump.interval(from: first, through: last, in: range)", "preview.showRange",
                 "store.layer(at: $0)?.z", "store.setLayerRange(lower: min(store.lowerLayer, index), upper: index)"])
 
 
