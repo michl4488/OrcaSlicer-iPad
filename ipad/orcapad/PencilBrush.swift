@@ -140,6 +140,7 @@ extension PencilBrush {
     enum DoubleTap: String, CaseIterable {
         case eraser = "Switch to eraser"
         case previous = "Previous paint tool"
+        case ink = "Previous paint color or state"
         case off = "Off"
     }
 
@@ -164,9 +165,52 @@ extension PencilBrush {
         var response = Response.standard
         var angle = 30.0
         var state: Int32 = 1 {
-            didSet { if state > 0 { ink = state } }
+            didSet {
+                if state > 0 && state != ink {
+                    previousInk = ink
+                    ink = state
+                }
+            }
         }
         private(set) var ink: Int32 = 1
+
+        private(set) var previousInk: Int32?
+
+        mutating func selectInk(_ value: Int, limit: Int) {
+            guard value > 0, value <= min(limit, PencilBrush.maxSlots) else { return }
+            state = Int32(value)
+        }
+
+        mutating func cycleInk(forward: Bool, limit: Int) {
+            let count = min(PencilBrush.maxSlots, limit)
+            guard count > 0 else { return }
+            let index = Int(ink) - 1
+            selectInk((index + (forward ? 1 : count - 1)) % count + 1, limit: count)
+        }
+
+        mutating func switchInk(limit: Int) -> Bool {
+            guard let previousInk, previousInk <= limit else { return false }
+            state = previousInk
+            return true
+        }
+
+        mutating func cycleTool(forward: Bool) {
+            let tools = Tool.allCases
+            guard let index = tools.firstIndex(of: tool) else { return }
+            tool = tools[(index + (forward ? 1 : tools.count - 1)) % tools.count]
+        }
+
+        mutating func adjust(increase: Bool, coarse: Bool) {
+            let direction = increase ? 1.0 : -1.0
+            switch tool {
+            case .brush:
+                radius = min(20, max(0.5, radius + direction * (coarse ? 2 : 0.5)))
+            case .smart:
+                let range = PencilBrush.angleRange
+                angle = min(range.upperBound, max(range.lowerBound, angle + direction * (coarse ? 10 : 1)))
+            case .bucket, .triangle: break
+            }
+        }
 
         mutating func switchTool() -> Bool {
             guard let previousTool else { return false }
@@ -182,6 +226,7 @@ extension PencilBrush {
             let maximum = min(count, PencilBrush.maxSlots)
             if ink > maximum { ink = 1 }
             if state > maximum { state = 1 }
+            if let previousInk, previousInk > maximum || previousInk == ink { self.previousInk = nil }
         }
     }
 }

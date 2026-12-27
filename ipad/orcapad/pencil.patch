@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..92a227c 100644
+index 60164b3..574c9b7 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -276,7 +276,7 @@ index 60164b3..92a227c 100644
 +            .onChange(of: paintKey) { pendingStroke = nil }
          } else {
              Color(red: 0.075, green: 0.078, blue: 0.093)
-@@ -847,4 +840,93 @@ struct PlateTabView: View {
+@@ -847,4 +840,100 @@ struct PlateTabView: View {
      }
 
 +    private var heightContext: DocumentStore.HeightContext? {
@@ -332,7 +332,9 @@ index 60164b3..92a227c 100644
 +              !document.isBusy, !environment.presets.isSelecting else { return }
 +        switch gizmoMode {
 +        case .paint:
-+            if doubleTapAction == .previous {
++            if doubleTapAction == .ink {
++                document.switchPaintInk(slotCount: environment.presets.filamentSlots.count)
++            } else if doubleTapAction == .previous {
 +                document.switchPaintTool()
 +            } else {
 +                document.togglePaintEraser(slotCount: environment.presets.filamentSlots.count)
@@ -352,6 +354,11 @@ index 60164b3..92a227c 100644
 +            Button("Color painting", systemImage: "paintpalette") { openBrush(.mmu) }
 +            Button("Variable layer height", systemImage: "square.3.layers.3d") { gizmoMode = .vlh }
 +            Divider()
++            if gizmoMode == .paint {
++                Button("Previous color or state") {
++                    document.switchPaintInk(slotCount: environment.presets.filamentSlots.count)
++                }
++            }
 +            Picker("Pencil double-tap", selection: $doubleTapAction) {
 +                ForEach(PencilBrush.DoubleTap.allCases, id: \.self) { action in
 +                    Text(action.rawValue).tag(action)
@@ -370,20 +377,130 @@ index 60164b3..92a227c 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1039,5 @@ struct PlateTabView: View {
+@@ -957,4 +1046,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1625,5 +1708,5 @@ struct PlateTabView: View {
+@@ -1530,4 +1620,44 @@ struct PlateTabView: View {
+     }
+
++    private var paintKeysEnabled: Bool {
++        document.paintTarget != nil && !document.isBusy && !environment.presets.isSelecting && pendingStroke == nil
++    }
++
++    @ViewBuilder
++    private var paintShortcuts: some View {
++        let count = environment.presets.filamentSlots.count
++        Group {
++            ForEach(Array("123456789".enumerated()), id: \.offset) { index, key in
++                Button("Paint state \(index + 1)") { document.selectPaintInk(index + 1, slotCount: count) }
++                    .keyboardShortcut(KeyEquivalent(key), modifiers: [])
++            }
++            Button("Previous color or state") { document.switchPaintInk(slotCount: count) }
++                .keyboardShortcut("x", modifiers: .option)
++            Button("Toggle eraser") { document.togglePaintEraser(slotCount: count) }
++                .keyboardShortcut("e", modifiers: .option)
++            Button("Previous paint tool") { document.switchPaintTool() }
++                .keyboardShortcut("b", modifiers: .option)
++            Button("Previous swatch") { document.cyclePaintInk(forward: false, slotCount: count) }
++                .keyboardShortcut(.leftArrow, modifiers: [])
++            Button("Next swatch") { document.cyclePaintInk(forward: true, slotCount: count) }
++                .keyboardShortcut(.rightArrow, modifiers: [])
++            Button("Previous tool type") { document.cyclePaintTool(forward: false) }
++                .keyboardShortcut(.upArrow, modifiers: [])
++            Button("Next tool type") { document.cyclePaintTool(forward: true) }
++                .keyboardShortcut(.downArrow, modifiers: [])
++            if document.paintTool == .brush || document.paintTool == .smart {
++                Button("Decrease radius or angle") { document.adjustPaintTool(increase: false, coarse: false) }
++                    .keyboardShortcut("[", modifiers: [])
++                Button("Increase radius or angle") { document.adjustPaintTool(increase: true, coarse: false) }
++                    .keyboardShortcut("]", modifiers: [])
++                Button("Decrease radius or angle quickly") { document.adjustPaintTool(increase: false, coarse: true) }
++                    .keyboardShortcut("[", modifiers: .option)
++                Button("Increase radius or angle quickly") { document.adjustPaintTool(increase: true, coarse: true) }
++                    .keyboardShortcut("]", modifiers: .option)
++            }
++        }
++        .disabled(!paintKeysEnabled)
++    }
++
+     /// Hardware-keyboard parity (desktop KBShortcutsDialog plater table —
+     /// see the plate.keyboard parity feature). Every shortcut drives the
+@@ -1625,5 +1755,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -2904,80 +2987,300 @@ private struct CutPlacementBar: View {
+@@ -1645,33 +1775,37 @@ struct PlateTabView: View {
+         }
+         .keyboardShortcut("h", modifiers: [])
+-        // Bed-plane moves (desktop arrows 10 mm, Shift = 1 mm step).
+-        Button("Move +Y") { keyboardMove(dx: 0, dy: 10) }
+-            .keyboardShortcut(.upArrow, modifiers: [])
+-        Button("Move −Y") { keyboardMove(dx: 0, dy: -10) }
+-            .keyboardShortcut(.downArrow, modifiers: [])
+-        Button("Move −X") { keyboardMove(dx: -10, dy: 0) }
+-            .keyboardShortcut(.leftArrow, modifiers: [])
+-        Button("Move +X") { keyboardMove(dx: 10, dy: 0) }
+-            .keyboardShortcut(.rightArrow, modifiers: [])
+-        Button("Move +Y 1 mm") { keyboardMove(dx: 0, dy: 1) }
+-            .keyboardShortcut(.upArrow, modifiers: .shift)
+-        Button("Move −Y 1 mm") { keyboardMove(dx: 0, dy: -1) }
+-            .keyboardShortcut(.downArrow, modifiers: .shift)
+-        Button("Move −X 1 mm") { keyboardMove(dx: -1, dy: 0) }
+-            .keyboardShortcut(.leftArrow, modifiers: .shift)
+-        Button("Move +X 1 mm") { keyboardMove(dx: 1, dy: 0) }
+-            .keyboardShortcut(.rightArrow, modifiers: .shift)
+-        // Filament 1–9 for the selection (desktop number keys).
+-        ForEach(Array("123456789".enumerated()), id: \.offset) { index, key in
+-            Button("Set extruder \(index + 1)") {
+-                guard let selection = document.selection else { return }
+-                Task {
+-                    await document.setSetting(
+-                        objectID: selection.objectID,
+-                        volumeID: selection.volumeID,
+-                        key: "extruder", value: String(index + 1))
++        if gizmoMode == .paint {
++            paintShortcuts
++        } else {
++            // Bed-plane moves (desktop arrows 10 mm, Shift = 1 mm step).
++            Button("Move +Y") { keyboardMove(dx: 0, dy: 10) }
++                .keyboardShortcut(.upArrow, modifiers: [])
++            Button("Move −Y") { keyboardMove(dx: 0, dy: -10) }
++                .keyboardShortcut(.downArrow, modifiers: [])
++            Button("Move −X") { keyboardMove(dx: -10, dy: 0) }
++                .keyboardShortcut(.leftArrow, modifiers: [])
++            Button("Move +X") { keyboardMove(dx: 10, dy: 0) }
++                .keyboardShortcut(.rightArrow, modifiers: [])
++            Button("Move +Y 1 mm") { keyboardMove(dx: 0, dy: 1) }
++                .keyboardShortcut(.upArrow, modifiers: .shift)
++            Button("Move −Y 1 mm") { keyboardMove(dx: 0, dy: -1) }
++                .keyboardShortcut(.downArrow, modifiers: .shift)
++            Button("Move −X 1 mm") { keyboardMove(dx: -1, dy: 0) }
++                .keyboardShortcut(.leftArrow, modifiers: .shift)
++            Button("Move +X 1 mm") { keyboardMove(dx: 1, dy: 0) }
++                .keyboardShortcut(.rightArrow, modifiers: .shift)
++            // Filament 1–9 for the selection (desktop number keys).
++            ForEach(Array("123456789".enumerated()), id: \.offset) { index, key in
++                Button("Set extruder \(index + 1)") {
++                    guard let selection = document.selection else { return }
++                    Task {
++                        await document.setSetting(
++                            objectID: selection.objectID,
++                            volumeID: selection.volumeID,
++                            key: "extruder", value: String(index + 1))
++                    }
+                 }
++                .keyboardShortcut(KeyEquivalent(key), modifiers: [])
+             }
+-            .keyboardShortcut(KeyEquivalent(key), modifiers: [])
+         }
+         // Rename the selection (desktop Space on a selected object).
+@@ -2904,80 +3038,310 @@ private struct CutPlacementBar: View {
  }
 
 +private struct PressureResponsePicker: View {
@@ -493,30 +610,39 @@ index 60164b3..92a227c 100644
 +                    Label(layer == .mmu ? "Color" : layer.label, systemImage: "paintbrush.pointed")
 +                        .frame(minHeight: 44)
 +                }
-+                ScrollView(.horizontal, showsIndicators: false) {
-+                    HStack(spacing: 6) {
-+                        ForEach(stateChoices, id: \.1) { choice in
-+                            Button { document.paintState = choice.1 } label: {
-+                                HStack(spacing: 4) {
-+                                    Circle().fill(swatch(choice.1)).frame(width: 16, height: 16)
-+                                        .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
-+                                    Text(choice.0).font(.callout)
-+                                    if document.paintState == choice.1 { Image(systemName: "checkmark") }
++                ScrollViewReader { proxy in
++                    ScrollView(.horizontal, showsIndicators: false) {
++                        HStack(spacing: 6) {
++                            ForEach(stateChoices, id: \.1) { choice in
++                                Button { document.paintState = choice.1 } label: {
++                                    HStack(spacing: 4) {
++                                        Circle().fill(swatch(choice.1)).frame(width: 16, height: 16)
++                                            .overlay(Circle().stroke(.secondary, lineWidth: 0.5))
++                                        Text(choice.0).font(.callout)
++                                        if document.paintState == choice.1 { Image(systemName: "checkmark") }
++                                    }
++                                    .padding(.horizontal, 8)
++                                    .frame(minWidth: 44, minHeight: 44)
++                                    .background(document.paintState == choice.1 ? Color.accentColor.opacity(0.18) : .clear,
++                                                in: RoundedRectangle(cornerRadius: 10))
++                                    .contentShape(Rectangle())
 +                                }
-+                                .padding(.horizontal, 8)
-+                                .frame(minWidth: 44, minHeight: 44)
-+                                .background(document.paintState == choice.1 ? Color.accentColor.opacity(0.18) : .clear,
-+                                            in: RoundedRectangle(cornerRadius: 10))
-+                                .contentShape(Rectangle())
++                                .buttonStyle(.plain)
++                                .accessibilityAddTraits(document.paintState == choice.1 ? .isSelected : [])
++                                .accessibilityLabel(brushLabel(choice))
++                                .id(choice.1)
 +                            }
-+                            .buttonStyle(.plain)
-+                            .accessibilityAddTraits(document.paintState == choice.1 ? .isSelected : [])
-+                            .accessibilityLabel(brushLabel(choice))
                          }
                      }
 -                    .buttonStyle(.bordered)
 -                    .tint(state == choice.1 ? .accentColor : .secondary)
-                 }
++                    .onChange(of: document.paintState, initial: true) { _, value in
++                        if value > 0 { proxy.scrollTo(value, anchor: .center) }
++                    }
++                    .onChange(of: layer) {
++                        if document.paintState > 0 { proxy.scrollTo(document.paintState, anchor: .center) }
++                    }
++                }
 +                Button { document.togglePaintEraser(slotCount: slots.count) } label: {
 +                    Image(systemName: "eraser").frame(width: 44, height: 44)
 +                        .background(document.paintState == 0 ? Color.accentColor.opacity(0.22) : .clear,
@@ -557,6 +683,7 @@ index 60164b3..92a227c 100644
 +                Text("Enable support in Process before slicing painted supports.").font(.caption)
 +            } else if document.paintTool == .brush && pencil {
 +                Text(doubleTap == .off ? "Draw on the selected part." :
++                     doubleTap == .ink ? "Double-tap Apple Pencil to switch between the last two colors or paint states." :
 +                     doubleTap == .previous ? "Double-tap Apple Pencil to switch between the last two tools." :
 +                     "Draw on the selected part. Double-tap Apple Pencil to switch to the eraser.")
 +                    .font(.caption).foregroundStyle(.secondary)
@@ -596,7 +723,7 @@ index 60164b3..92a227c 100644
 +                        .background(selected ? Color.accentColor : Color.clear,
 +                                    in: RoundedRectangle(cornerRadius: 10))
 +                        .contentShape(Rectangle())
-+                }
+                 }
 +                .buttonStyle(.plain)
 +                .accessibilityAddTraits(selected ? .isSelected : [])
 +            }
@@ -729,7 +856,7 @@ index 60164b3..92a227c 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
-@@ -3426,4 +3729,20 @@ private struct ManipulationPanel: View {
+@@ -3426,4 +3790,20 @@ private struct ManipulationPanel: View {
      var volumeActions: VolumeActions?
 
 +    @State private var relativeEdit: RelativeTransform?
@@ -750,13 +877,13 @@ index 60164b3..92a227c 100644
 +
      private var showsExtruderMenu: Bool {
          filamentSlots.count > 1 && onSetExtruder != nil
-@@ -3445,4 +3764,5 @@ private struct ManipulationPanel: View {
+@@ -3445,4 +3825,5 @@ private struct ManipulationPanel: View {
                      .truncationMode(.middle)
                  Spacer(minLength: 8)
 +                relativeButton
                  if showsExtruderMenu { extruderChip }
              }
-@@ -3511,4 +3831,13 @@ private struct ManipulationPanel: View {
+@@ -3511,4 +3892,13 @@ private struct ManipulationPanel: View {
          .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 16))
          .disabled(isBusy)
 +        .sheet(item: $relativeEdit) { kind in
@@ -880,10 +1007,10 @@ index aa5bc87..4e1a431 100644
 +    }
 +}
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..97de25b 100644
+index c60f35e..5211bd7 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,131 @@ final class DocumentStore {
+@@ -1674,78 +1674,154 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -940,13 +1067,6 @@ index c60f35e..97de25b 100644
 -        guard let plater, let selection else {
 -            paintTriangles = []
 -            return
--        }
--        let objectID = selection.objectID
--        let volumeID = selection.volumeID
--            ?? scene?.object(id: objectID)?.volumes.first(where: { $0.role == .part })?.id
--        guard let volumeID else {
--            paintTriangles = []
--            return
 +    func validatePaintSlots(_ count: Int) {
 +        brushes[.mmu]?.validateSlots(count)
 +    }
@@ -955,12 +1075,41 @@ index c60f35e..97de25b 100644
 +        if !brush.switchTool() {
 +            status.report(.document, "Select a second paint tool before switching back.")
          }
--        let layer = paintLayer
+-        let objectID = selection.objectID
+-        let volumeID = selection.volumeID
+-            ?? scene?.object(id: objectID)?.volumes.first(where: { $0.role == .part })?.id
+-        guard let volumeID else {
+-            paintTriangles = []
+-            return
++    }
++
++    private func inkLimit(_ slots: Int) -> Int {
++        paintLayer == .mmu ? min(slots, PencilBrush.maxSlots) : (paintLayer == .fuzzy ? 1 : 2)
 +    }
 +
 +    func togglePaintEraser(slotCount: Int) {
-+        let limit = paintLayer == .mmu ? min(slotCount, PencilBrush.maxSlots) : (paintLayer == .fuzzy ? 1 : 2)
-+        brush.eraseOrRestore(limit: limit)
++        brush.eraseOrRestore(limit: inkLimit(slotCount))
++    }
++
++    func switchPaintInk(slotCount: Int) {
++        if !brush.switchInk(limit: inkLimit(slotCount)) {
++            status.report(.document, "Select a second color or paint state on this layer first.")
+         }
+-        let layer = paintLayer
++    }
++
++    func selectPaintInk(_ number: Int, slotCount: Int) {
++        brush.selectInk(number, limit: inkLimit(slotCount))
++    }
++
++    func cyclePaintInk(forward: Bool, slotCount: Int) {
++        brush.cycleInk(forward: forward, limit: inkLimit(slotCount))
++    }
++
++    func cyclePaintTool(forward: Bool) { brush.cycleTool(forward: forward) }
++
++    func adjustPaintTool(increase: Bool, coarse: Bool) {
++        brush.adjust(increase: increase, coarse: coarse)
 +    }
 +
 +    var paintTarget: PaintTarget? {
@@ -1068,7 +1217,7 @@ index c60f35e..97de25b 100644
 +        )
      }
 
-@@ -1922,26 +1975,18 @@ final class DocumentStore {
+@@ -1922,26 +1998,18 @@ final class DocumentStore {
      private(set) var vlhObjectIDs: Set<ObjectID> = []
 
 -    private var vlhKey: (revision: DocumentRevision, objectID: ObjectID)?
@@ -1108,7 +1257,7 @@ index c60f35e..97de25b 100644
 +        let objectID = key.objectID
          // Engine ModelObject::max_z() semantics (Model.cpp:1466 — the
          // Bridge validates profile tops against it to 1e-6): the max z
-@@ -1954,61 +1999,38 @@ final class DocumentStore {
+@@ -1954,61 +2022,38 @@ final class DocumentStore {
          let positions = snapshotObject?.mesh.positions ?? []
          let matrices = (snapshotObject?.instances ?? []).map(\.matrix)
 -        let context: (profile: [Double], layerHeight: Double, minLayer: Double, maxLayer: Double, maxZ: Double)?
@@ -1200,7 +1349,7 @@ index c60f35e..97de25b 100644
 +            vlhKey = key
              vlhProfile = context.profile
              vlhLayerHeight = context.layerHeight
-@@ -2017,8 +2039,6 @@ final class DocumentStore {
+@@ -2017,8 +2062,6 @@ final class DocumentStore {
              vlhDisplayMax = max(1.12 * context.maxLayer, 0.6)
              vlhObjectMaxZ = context.maxZ
 -        } else {
@@ -1211,13 +1360,13 @@ index c60f35e..97de25b 100644
 +            status.report(.document, failure: failure)
          }
      }
-@@ -2026,4 +2046,5 @@ final class DocumentStore {
+@@ -2026,4 +2069,5 @@ final class DocumentStore {
      /// Clears the VLH session (gizmo off / selection gone).
      func clearVLH() {
 +        vlhObjectMaxZ = 0
          vlhProfile = []
          vlhPreview = nil
-@@ -2065,4 +2086,10 @@ final class DocumentStore {
+@@ -2065,4 +2109,10 @@ final class DocumentStore {
              return
          }
 +        guard let vlhKey, vlhKey.objectID == selection.objectID,
@@ -1228,28 +1377,28 @@ index c60f35e..97de25b 100644
 +        }
          let objectID = selection.objectID
          let delta = vlhThicknessDelta
-@@ -2096,5 +2123,5 @@ final class DocumentStore {
+@@ -2096,5 +2146,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.mutation.snapshot.revision, objectID: objectID)
 +            self.vlhKey?.revision = outcome.mutation.snapshot.revision
          case .failure(let failure):
              status.report(.document, failure: failure)
-@@ -2130,5 +2157,5 @@ final class DocumentStore {
+@@ -2130,5 +2180,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "adaptive layers applied")
          case .failure(let failure):
-@@ -2165,5 +2192,5 @@ final class DocumentStore {
+@@ -2165,5 +2215,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "layers smoothed")
          case .failure(let failure):
-@@ -2189,5 +2216,5 @@ final class DocumentStore {
+@@ -2189,5 +2239,5 @@ final class DocumentStore {
      /// curve while a drag runs, else the engine profile.
      func vlhRendererOverlay() -> Renderer.VLHOverlay? {
 -        guard let selection else { return nil }

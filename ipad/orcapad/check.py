@@ -119,6 +119,8 @@ def check_pencil(client):
                 "slots.prefix(PencilBrush.maxSlots)", "onPencilDoubleTap: pencilDoubleTap",
                 "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)",
                 "document.switchPaintTool()", "doubleTapAction != .off", "document.validatePaintSlots(count)",
+                "paintShortcuts", "document.selectPaintInk(index + 1", "document.cyclePaintTool(",
+                "proxy.scrollTo(value, anchor: .center)", "doubleTapAction == .ink",
                 "paint.part", "object.volumes.filter { $0.role == .part }", "document.clearPaint(target)",
                 "Brush radius presets", "Smart fill angle presets", "Eraser radius presets",
                 "document.matchEraserToBrush()", "if limited { pendingStroke = stroke }",

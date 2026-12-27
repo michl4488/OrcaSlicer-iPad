@@ -255,7 +255,11 @@ On iPad, draw a fast L-shaped stroke on one face and vary pressure around the tu
 
 Tap the radius or angle value for quick presets. The sliders still allow intermediate values. The layer menu remembers the tool, radius, angle and last drawing state separately for supports, seams, color and fuzzy skin during the session. Returning to a layer restores its drawing state. An unavailable color slot falls back to T1. The dedicated support commands still choose enforcer or blocker explicitly.
 
-On a supported Pencil with double-tap enabled, use **Brushes → Pencil double-tap**. The default switches between painting and erasing. **Previous paint tool** alternates between the last two tools used on that layer. **Off** disables the shortcut. With the shortcut enabled, Variable layer height alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
+While painting, use 1–9 to choose an available swatch. Left and Right cycle all available swatches and keep the current selection visible. Up and Down cycle tool types. Check that the object stays in place and its extruder assignment stays unchanged. Outside painting, the original number and arrow shortcuts apply.
+
+Use **Option-X** or **Brushes → Previous color or state** to return to the last ink on this layer, **Option-E** to toggle the eraser and **Option-B** for the previous tool. **[** and **]** adjust the active radius by 0.5 mm or Smart fill by 1°. Hold Option for 2 mm or 10°. Check these bindings on the attached keyboard layout.
+
+On a supported Pencil with double-tap enabled, use **Brushes → Pencil double-tap**. The default switches between painting and erasing. **Previous paint tool** alternates between the last two tools used on that layer. **Previous paint color or state** swaps the last two inks on the active layer. **Off** disables the shortcut. With the shortcut enabled, Variable layer height alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
 
 Each completed stroke that changes the model uses one entry in the 64-step undo history. Tap Undo once to remove the entire stroke or Redo to restore it. An invalid sample rejects the entire stroke. Erasing an already empty area preserves Redo. If a gesture exceeds 128 brush samples or 256 hit tests, use a larger brush or split the stroke. Volume annotations are shared by instances of the same model.
 
