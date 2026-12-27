@@ -238,3 +238,34 @@ palette.angle = 89
 palette.adjust(increase: true, coarse: true)
 precondition(palette.angle == 90)
 precondition(palette.switchTool() && palette.tool == .brush)
+
+func checkLineGuides() {
+    typealias Guide = PencilBrush.Guide
+    let start = CGPoint(x: 10, y: 10)
+    let tip = CGPoint(x: 20, y: 11)
+    precondition(Guide.line.endpoint(from: start, to: tip) == tip)
+    precondition(Guide.orthogonal.endpoint(from: start, to: tip) == CGPoint(x: 20, y: 10))
+    precondition(Guide.orthogonal.endpoint(from: start, to: CGPoint(x: 11, y: 2)) == CGPoint(x: 10, y: 2))
+    let point = Guide.diagonal.endpoint(from: start, to: CGPoint(x: 1, y: 20))!
+    precondition(abs(point.x + point.y - 20) < 1e-8)
+    let fine = Guide.fine.endpoint(from: .zero, to: CGPoint(x: 10, y: 3))!
+    precondition(abs(atan2(fine.y, fine.x) - CGFloat.pi / 12) < 1e-8)
+    precondition(Guide.line.endpoint(from: start, to: CGPoint(x: CGFloat.nan, y: 0)) == nil)
+    var points = [CGPoint]()
+    let ok = Guide.trace(from: .zero, to: CGPoint(x: 10, y: 0)) { sample in
+        points.append(sample)
+        return sample.x < 5 ? 3 : 5
+    }
+    precondition(ok && points.map(\.x) == [0, 3, 6, 10])
+    var taps = 0
+    precondition(Guide.trace(from: tip, to: tip) { _ in taps += 1; return 4 })
+    precondition(taps == 1)
+    precondition(!Guide.trace(from: .zero, to: tip) { _ in nil })
+    precondition(!Guide.trace(from: .zero, to: tip) { _ in .nan })
+    precondition(!Guide.trace(from: .zero, to: tip) { $0.x > 3 ? nil : 1 })
+    precondition(Guide.trace(from: .zero, to: CGPoint(x: 127, y: 0)) { _ in 1 })
+    var probes = 0
+    precondition(!Guide.trace(from: .zero, to: CGPoint(x: 128, y: 0)) { _ in probes += 1; return 1 })
+    precondition(probes == PencilBrush.maxDabs)
+}
+checkLineGuides()

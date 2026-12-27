@@ -137,6 +137,54 @@ enum PencilBrush {
 }
 
 extension PencilBrush {
+    /// Guided strokes are straight in the current camera view, not geodesics on the mesh.
+    enum Guide: String, CaseIterable {
+        case freehand = "Freehand"
+        case line = "Straight line"
+        case fine = "Snap every 15°"
+        case diagonal = "Snap every 45°"
+        case orthogonal = "Horizontal or vertical"
+
+        static let key = "ipadOrca.pencilStrokeGuide"
+
+        func endpoint(from start: CGPoint, to tip: CGPoint) -> CGPoint? {
+            let dx = tip.x - start.x, dy = tip.y - start.y
+            let length = hypot(dx, dy)
+            guard length.isFinite else { return nil }
+            let divisions: CGFloat
+            switch self {
+            case .freehand, .line: return tip
+            case .fine: divisions = 12
+            case .diagonal: divisions = 4
+            case .orthogonal:
+                return abs(dx) >= abs(dy) ? CGPoint(x: tip.x, y: start.y) : CGPoint(x: start.x, y: tip.y)
+            }
+            let step = CGFloat.pi / divisions
+            let angle = (atan2(dy, dx) / step).rounded() * step
+            return CGPoint(x: start.x + length * cos(angle), y: start.y + length * sin(angle))
+        }
+
+        /// Include both endpoints. No partial lines if a point misses or the budget runs out.
+        static func trace(from start: CGPoint, to end: CGPoint, hit: (CGPoint) -> CGFloat?) -> Bool {
+            let dx = end.x - start.x, dy = end.y - start.y
+            let length = hypot(dx, dy)
+            guard length.isFinite else { return false }
+            var distance: CGFloat = 0
+            var point = start
+            for _ in 0..<PencilBrush.maxDabs {
+                guard let spacing = hit(point), spacing.isFinite, spacing > 0 else { return false }
+                if distance >= length { return true }
+                distance = min(length, distance + spacing)
+                if length - distance < 0.0001 { distance = length }
+                point = distance == length ? end : CGPoint(x: start.x + dx * (distance / length),
+                                                         y: start.y + dy * (distance / length))
+            }
+            return false
+        }
+    }
+}
+
+extension PencilBrush {
     enum DoubleTap: String, CaseIterable {
         case eraser = "Switch to eraser"
         case previous = "Previous paint tool"

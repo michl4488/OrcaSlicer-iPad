@@ -130,7 +130,7 @@ def check_pencil(client):
                 "Apply recorded part", 'Button("Discard", role: .cancel)', "target.matches(document.paintTarget)",
                 "environment.presets.configRevision == stroke.configRevision",
                 "PressureResponsePicker(document: document)", "$document.paintResponse",
-                "PencilBrush.Tool.allCases", "$document.smartFillAngle", "ViewThatFits(in: .horizontal)"])
+                "PencilGuidePicker()", "PencilBrush.Tool.allCases", "$document.smartFillAngle", "ViewThatFits(in: .horizontal)"])
     check_text(client / "Viewer/MetalCanvas.swift",
                ["view.addInteraction(pencil)", "pencilInteractionDidTap", "stroke.isEnabled = drawing",
                 "onPaint?(brush, dabs, limited)", "onPaint?(target, [dab], false)",
@@ -142,6 +142,8 @@ def check_pencil(client):
                 "response == other.response", "response: active.response", "PencilBrush.visitSamples(",
                 "event.coalescedTouches(for: touch)", "renderer.paintTint(", "PencilBrush.readoutFrame(",
                 "guard budget.beginSample(dabs: dabs.count)", "while !budget.exceeded",
+                "PencilBrush.Guide.trace(", "guard complete else", "finish?(active, dabs, false)",
+                "brush.tool == .brush", "canvas.bounds.contains(point)", "lineStart = nil",
                 "finish?(active, dabs, budget.exceeded)", "readout.removeFromSuperview()", "label.isUserInteractionEnabled = false"],
                ["event.predictedTouches(", "UIColor.systemBlue"])
     check_text(client / "Viewer/Renderer.swift",
