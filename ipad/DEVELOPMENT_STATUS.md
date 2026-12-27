@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Eraser size and long strokes
+
+- [Eraser and stroke changes](https://github.com/michl4488/OrcaSlicer-iPad/commit/a684f7aaba04844cb5c98de32d8f6b7a2d334971) let each layer remember an independent eraser radius. **Match brush radius** restores the default link. The toolbar and Pencil shortcut use the same settings.
+- A stroke at exactly 128 marks or 256 surface tests still submits normally. An extra sample stops recording. On lift, choose **Apply recorded part** or **Discard**. The first choice rechecks the target and preset revision before submitting one bounded edit. Cancellation and empty strokes submit nothing.
+- All five patches applied. Five staged Swift sources passed arm64 iOS 17 syntax checks. The integration checks rejected nine simulated omissions. The local Swift interpreter was unavailable. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52133307967/job/161205002069).
+- No full build or physical test ran. Keep 0.0.5 (5) pending signed installation, launch and a visible model in Metal. Next [verify](orcapad/README.md#pencil-tools) double-tap size changes, discard with Redo available and single-step undo after accepting a partial stroke on iPad.
+
 ## 2026-12-27 · Pencil trace and stroke feedback
 
 - [Live Pencil feedback](https://github.com/michl4488/OrcaSlicer-iPad/commit/52b0de90c5df1a440dd43191a168640fc0c80501) shares the Metal paint palette with the in-progress trace, including the selected filament. The eraser stays gray.
