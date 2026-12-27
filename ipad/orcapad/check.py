@@ -92,6 +92,9 @@ def check_pencil(client):
                ["openBrush(.support, state: 2)", "openBrush(.seam)", "openBrush(.mmu)",
                 "slots.prefix(PencilBrush.maxSlots)", "onPencilDoubleTap: pencilDoubleTap",
                 "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)",
+                "document.switchPaintTool()", "doubleTapAction != .off", "document.validatePaintSlots(count)",
+                "paint.part", "object.volumes.filter { $0.role == .part }", "document.clearPaint(target)",
+                "Brush radius presets", "Smart fill angle presets",
                 "PencilBrush.Tool.allCases", "$document.smartFillAngle", "ViewThatFits(in: .horizontal)"])
     check_text(client / "Viewer/MetalCanvas.swift",
                ["view.addInteraction(pencil)", "pencilInteractionDidTap", "stroke.isEnabled = drawing",
@@ -106,6 +109,7 @@ def check_pencil(client):
                ["&paintOverlay,"])
     check_text(client / "Stores/DocumentStore.swift",
                ["target.matches(paintTarget)", "generation == paintGeneration",
+                "guard !isBusy, target.matches(paintTarget)", "brushes[paintLayer]", "state ?? brush.ink",
                 "target.tool.command(", ".paintStroke(objectID: target.selection.objectID",
                 ".paintFill(objectID: target.selection.objectID", "angleDeg: degrees, propagate: propagate"])
     check_text(client.parent / "OrcaBridge/EnginePlater.swift",

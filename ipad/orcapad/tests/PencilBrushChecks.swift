@@ -45,3 +45,28 @@ for angle in [Double.nan, .infinity, -1, 0, 91] {
 }
 precondition(PencilBrush.isTap(from: .zero, to: CGPoint(x: 0, y: 8)))
 precondition(!PencilBrush.isTap(from: .zero, to: CGPoint(x: 6, y: 6)))
+
+// Separate settings survive switching layers and a change of filament count.
+var supportBrush = PencilBrush.Settings()
+precondition(!supportBrush.switchTool())
+supportBrush.state = 2
+supportBrush.radius = 5
+supportBrush.tool = .smart
+supportBrush.angle = 45
+supportBrush.tool = .smart
+var colorBrush = PencilBrush.Settings()
+colorBrush.state = 9
+colorBrush.tool = .triangle
+colorBrush.eraseOrRestore(limit: 9)
+precondition(colorBrush.state == 0 && colorBrush.ink == 9)
+colorBrush.validateSlots(3)
+colorBrush.eraseOrRestore(limit: 3)
+precondition(colorBrush.state == 1 && colorBrush.ink == 1)
+precondition(supportBrush.state == 2 && supportBrush.ink == 2)
+precondition(supportBrush.switchTool() && supportBrush.tool == .brush)
+precondition(supportBrush.switchTool() && supportBrush.tool == .smart)
+precondition(supportBrush.radius == 5 && supportBrush.angle == 45)
+precondition(colorBrush.radius == 2 && colorBrush.angle == 30 && colorBrush.tool == .triangle)
+supportBrush.eraseOrRestore(limit: 2)
+supportBrush.eraseOrRestore(limit: 2)
+precondition(supportBrush.state == 2)

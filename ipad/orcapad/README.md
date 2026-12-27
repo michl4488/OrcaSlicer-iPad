@@ -210,7 +210,7 @@ On the iPad, start loading a large toolpath, then slice a small, visibly differe
 
 ## Pencil tools
 
-Select the model in Prepare. For a multipart model, select the printable part first. Without a part selection, the brush targets the first printable part. Turn on **Pencil** and open **Brushes**. Drag a finger to orbit and use Apple Pencil to edit. A pointer can apply individual marks.
+Select the model in Prepare. On multipart models, use the part menu above the brush controls. Only printable parts are listed. Without a part selection, the brush targets the first printable part. Clear checks the original part, paint layer and document revision again when confirmed. Turn on **Pencil** and open **Brushes**. Drag a finger to orbit and use Apple Pencil to edit. A pointer can apply individual marks.
 
 | Tool | How to use it |
 | --- | --- |
@@ -230,7 +230,9 @@ Tap once to apply a fill or a triangle edit. The dot shows the initial contact. 
 
 For **Brush**, the radius slider sets the maximum in millimetres. With pressure enabled, a light touch starts near one quarter of that value, with a 0.5 mm minimum. Without a pressure reading the selected radius applies. Disable pressure for fixed-size marks. The temporary trace shows the sampled points. Lift the tip to submit the stroke and inspect the resulting engine annotations.
 
-On a supported Pencil with double-tap enabled, double-tap the barrel to alternate between painting and erasing with the selected tool. In Variable layer height it alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
+Tap the radius or angle value for quick presets. The sliders still allow intermediate values. The layer menu remembers the tool, radius, angle and last drawing state separately for supports, seams, color and fuzzy skin during the session. Returning to a layer restores its drawing state. An unavailable color slot falls back to T1. The dedicated support commands still choose enforcer or blocker explicitly.
+
+On a supported Pencil with double-tap enabled, use **Brushes → Pencil double-tap**. The default switches between painting and erasing. **Previous paint tool** alternates between the last two tools used on that layer. **Off** disables the shortcut. With the shortcut enabled, Variable layer height alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
 
 Each completed stroke that changes the model uses one entry in the 64-step undo history. Tap Undo once to remove the entire stroke or Redo to restore it. An invalid sample rejects the entire stroke. Erasing an already empty area preserves Redo. If a gesture exceeds 128 brush samples or 256 hit tests, use a larger brush or split the stroke. Volume annotations are shared by instances of the same model.
 

@@ -61,3 +61,41 @@ enum PencilBrush {
         return max(1, min(32, projectedRadius * 1.2))
     }
 }
+
+extension PencilBrush {
+    enum DoubleTap: String, CaseIterable {
+        case eraser = "Switch to eraser"
+        case previous = "Previous paint tool"
+        case off = "Off"
+    }
+
+    /// Keep a separate working set for each paint layer in the current session.
+    struct Settings {
+        var tool = Tool.brush {
+            didSet { if oldValue != tool { previousTool = oldValue } }
+        }
+        private(set) var previousTool: Tool?
+        var radius = 2.0
+        var angle = 30.0
+        var state: Int32 = 1 {
+            didSet { if state > 0 { ink = state } }
+        }
+        private(set) var ink: Int32 = 1
+
+        mutating func switchTool() -> Bool {
+            guard let previousTool else { return false }
+            tool = previousTool
+            return true
+        }
+
+        mutating func eraseOrRestore(limit: Int) {
+            state = PencilBrush.toggleEraser(state, previous: ink, limit: limit)
+        }
+
+        mutating func validateSlots(_ count: Int) {
+            let maximum = min(count, PencilBrush.maxSlots)
+            if ink > maximum { ink = 1 }
+            if state > maximum { state = 1 }
+        }
+    }
+}

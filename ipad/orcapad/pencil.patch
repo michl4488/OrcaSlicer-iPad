@@ -49,17 +49,23 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..333b361 100644
+index 60164b3..f0b6987 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-@@ -37,6 +37,4 @@ struct PlateTabView: View {
+@@ -24,4 +24,5 @@ struct PlateTabView: View {
+     @State private var objectsPresented = false
+     @State private var gizmoMode: GizmoMode = .move
++    @AppStorage("ipadOrca.pencilDoubleTap") private var doubleTapAction = PencilBrush.DoubleTap.eraser
+     @AppStorage("ipadOrca.pencilEditsOnly") private var pencilEditsOnly = false
+     /// The tools half-modal: collapsed = touch manipulation, expanded =
+@@ -37,6 +38,4 @@ struct PlateTabView: View {
      @State private var deleteAllConfirmation = false
      @State private var cutPresented = false
 -    @State private var paintRadius: Double = 2.0
 -    @State private var paintState: Int32 = 1
      @State private var textPresented = false
      @State private var textContent = "OrcaPad"
-@@ -160,13 +158,8 @@ struct PlateTabView: View {
+@@ -160,13 +159,8 @@ struct PlateTabView: View {
          }
          if gizmoMode == .paint, document.selection != nil {
 -            PaintPanel(
@@ -72,12 +78,12 @@ index 60164b3..333b361 100644
 -                onClear: { Task { await document.clearPaint() } }
 -            )
 +            PaintPanel(document: document, slots: environment.presets.filamentSlots,
-+                       pencil: pencilEditsOnly,
++                       pencil: pencilEditsOnly, doubleTap: doubleTapAction,
 +                       supportEnabled: environment.presets.editedConfigs[.process]?["enable_support"] == "1")
 +                .disabled(document.isBusy || environment.presets.isSelecting)
              .padding(.bottom, 8)
          }
-@@ -268,5 +261,6 @@ struct PlateTabView: View {
+@@ -268,5 +262,6 @@ struct PlateTabView: View {
              .padding(.bottom, 8)
          }
 -        if let selection = document.selection,
@@ -85,7 +91,7 @@ index 60164b3..333b361 100644
 +           let selection = document.selection,
             let object = document.scene?.object(id: selection.objectID),
             let transform = document.selectedDisplayTransform {
-@@ -399,8 +393,4 @@ struct PlateTabView: View {
+@@ -399,8 +394,4 @@ struct PlateTabView: View {
                          document.clearFlattenPlanes()
                      }
 -                    // Painter gizmo: (re)load the active layer's overlay.
@@ -94,7 +100,7 @@ index 60164b3..333b361 100644
 -                    }
                      // VLH gizmo (desktop layersediting): load the selected
                      // object's profile + layer-height context on activation
-@@ -430,4 +420,11 @@ struct PlateTabView: View {
+@@ -430,4 +421,11 @@ struct PlateTabView: View {
                      }
                  }
 +                .task(id: paintKey) {
@@ -106,21 +112,21 @@ index 60164b3..333b361 100644
 +                }
                  // Cut flow (sheet + placement): the placed connectors reload
                  // on every revision change while the flow is active.
-@@ -700,5 +697,5 @@ struct PlateTabView: View {
+@@ -700,5 +698,5 @@ struct PlateTabView: View {
                      flattenHighlight: document.flattenHighlight,
                      filamentColors: environment.presets.filamentSlots
 -                        .compactMap { slot in Color(hex: slot.colour).map { UIColor($0) } }
 +                        .map { slot in UIColor(Color(hex: slot.colour) ?? .gray) }
                          .map { ui in
                              var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-@@ -707,4 +704,6 @@ struct PlateTabView: View {
+@@ -707,4 +705,6 @@ struct PlateTabView: View {
                          },
                      paintTriangles: gizmoMode == .paint ? document.paintTriangles : [],
 +                    paintGeneration: document.paintGeneration,
 +                    paintTarget: gizmoMode == .paint ? document.paintTarget : nil,
                      overhangEnabled: showOverhang,
                      overhangThresholdDegrees: overhangThresholdDegrees,
-@@ -776,7 +775,15 @@ struct PlateTabView: View {
+@@ -776,7 +776,15 @@ struct PlateTabView: View {
                  onEnd: { Task { await document.commitSelectedTransform() } },
                  onCancel: { document.cancelCanvasDrag() },
 -                onPaint: { hit, viewDir in
@@ -138,7 +144,7 @@ index 60164b3..333b361 100644
 +                onPencilDoubleTap: pencilDoubleTap,
                  onMeasureTap: { face in
                      Task { await document.handleMeasureTap(face) }
-@@ -847,4 +854,43 @@ struct PlateTabView: View {
+@@ -847,4 +855,54 @@ struct PlateTabView: View {
      }
 
 +    private var paintKey: String {
@@ -146,16 +152,21 @@ index 60164b3..333b361 100644
 +        return "\(target.documentID)-\(target.revision.rawValue)-\(target.selection.instanceID)-\(target.volume)-\(target.layer.rawValue)"
 +    }
 +
-+    private func openBrush(_ layer: EnginePlater.PaintLayer, state: Int32 = 1) {
++    private func openBrush(_ layer: EnginePlater.PaintLayer, state: Int32? = nil) {
 +        document.selectPaintLayer(layer, state: state)
 +        gizmoMode = .paint
 +    }
 +
 +    private func pencilDoubleTap() {
-+        guard pencilEditsOnly, document.selection != nil, !document.isBusy else { return }
++        guard pencilEditsOnly, doubleTapAction != .off, document.selection != nil,
++              !document.isBusy, !environment.presets.isSelecting else { return }
 +        switch gizmoMode {
 +        case .paint:
-+            document.togglePaintEraser(slotCount: environment.presets.filamentSlots.count)
++            if doubleTapAction == .previous {
++                document.switchPaintTool()
++            } else {
++                document.togglePaintEraser(slotCount: environment.presets.filamentSlots.count)
++            }
 +        case .vlh:
 +            document.vlhAction = document.vlhAction == 0 ? 1 : 0
 +        default:
@@ -165,12 +176,18 @@ index 60164b3..333b361 100644
 +
 +    private var pencilTools: some View {
 +        Menu {
-+            Button("Paint supports", systemImage: "paintbrush") { openBrush(.support) }
++            Button("Paint supports", systemImage: "paintbrush") { openBrush(.support, state: 1) }
 +            Button("Support blocker", systemImage: "nosign") { openBrush(.support, state: 2) }
 +            Button("Seam painting", systemImage: "line.dotted") { openBrush(.seam) }
 +            Button("Color painting", systemImage: "paintpalette") { openBrush(.mmu) }
 +            Button("Variable layer height", systemImage: "square.3.layers.3d") { gizmoMode = .vlh }
 +            Divider()
++            Picker("Pencil double-tap", selection: $doubleTapAction) {
++                ForEach(PencilBrush.DoubleTap.allCases, id: \.self) { action in
++                    Text(action.rawValue).tag(action)
++                }
++            }
++            .pickerStyle(.menu)
 +            Toggle("Pressure-sensitive radius", isOn: Binding(
 +                get: { document.paintPressure }, set: { document.paintPressure = $0 }))
 +        } label: {
@@ -182,13 +199,20 @@ index 60164b3..333b361 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1003,5 @@ struct PlateTabView: View {
+@@ -957,4 +1015,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -2907,11 +2954,10 @@ private struct CutPlacementBar: View {
+@@ -1625,5 +1684,5 @@ struct PlateTabView: View {
+         Button("Paint supports") {
+             gizmoMode = .paint
+-            document.selectPaintLayer(.support)
++            document.selectPaintLayer(.support, state: 1)
+         }
+         .keyboardShortcut("l", modifiers: [])
+@@ -2907,77 +2966,272 @@ private struct CutPlacementBar: View {
  /// brush radius, clear layer.
  private struct PaintPanel: View {
 -    let layer: EnginePlater.PaintLayer
@@ -201,12 +225,58 @@ index 60164b3..333b361 100644
 +    @Bindable var document: DocumentStore
 +    let slots: [EnginePresets.FilamentSlot]
 +    let pencil: Bool
++    let doubleTap: PencilBrush.DoubleTap
 +    let supportEnabled: Bool
-+    @State private var confirmClear = false
++    @State private var pendingClear: PaintTarget?
 +    private var layer: EnginePlater.PaintLayer { document.paintLayer }
++
++    private var parts: [SceneVolume] {
++        guard let selection = document.selection,
++              let object = document.scene?.object(id: selection.objectID) else { return [] }
++        return object.volumes.filter { $0.role == .part }
++    }
++
++    private func partName(_ part: SceneVolume, index: Int) -> String {
++        part.name.isEmpty ? "Part \(index + 1)" : "\(index + 1) · \(part.name)"
++    }
++
++    private var targetName: String {
++        let options = parts
++        guard let id = document.paintTarget?.volume,
++              let index = options.firstIndex(where: { $0.id == id }) else { return "Select part" }
++        return partName(options[index], index: index)
++    }
++
++    @ViewBuilder
++    private var partPicker: some View {
++        let options = parts
++        if let selection = document.selection, options.count > 1 || (options.count == 1 && document.paintTarget == nil) {
++            Menu {
++                ForEach(Array(options.enumerated()), id: \.element.id) { index, part in
++                    Button {
++                        guard selection == document.selection else { return }
++                        document.selectVolume(objectID: selection.objectID,
++                                              instanceID: selection.instanceID, volumeID: part.id)
++                    } label: {
++                        Label(partName(part, index: index),
++                              systemImage: document.paintTarget?.volume == part.id ? "checkmark" : "cube")
++                    }
++                }
++            } label: {
++                Label(targetName, systemImage: "square.stack.3d.up")
++                    .lineLimit(1)
++                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
++            }
++            .accessibilityLabel("Paint part")
++            .accessibilityValue(targetName)
++            .accessibilityIdentifier("paint.part")
++        }
++    }
 
      var body: some View {
-@@ -2920,47 +2966,76 @@ private struct PaintPanel: View {
+         VStack(alignment: .leading, spacing: 6) {
++            partPicker
+             HStack(spacing: 8) {
                  Menu {
                      ForEach(EnginePlater.PaintLayer.allCases, id: \.self) { candidate in
 -                        Button(candidate.label) {
@@ -257,10 +327,6 @@ index 60164b3..333b361 100644
 -                    .buttonStyle(.bordered)
 -                    .tint(state == choice.1 ? .accentColor : .secondary)
                  }
--                Spacer()
--                Button(role: .destructive, action: onClear) {
--                    Label("Clear", systemImage: "eraser")
--                        .font(.caption)
 +                Button { document.togglePaintEraser(slotCount: slots.count) } label: {
 +                    Image(systemName: "eraser").frame(width: 44, height: 44)
 +                        .background(document.paintState == 0 ? Color.accentColor.opacity(0.22) : .clear,
@@ -268,21 +334,21 @@ index 60164b3..333b361 100644
 +                }
 +                .accessibilityLabel("Eraser")
 +                .accessibilityAddTraits(document.paintState == 0 ? .isSelected : [])
-+                Button(role: .destructive) { confirmClear = true } label: {
++                Button(role: .destructive) { pendingClear = document.paintTarget } label: {
 +                    Image(systemName: "trash").frame(width: 44, height: 44)
 +                }
++                .disabled(document.paintTarget == nil)
 +                .accessibilityLabel("Clear active paint layer")
-+                .confirmationDialog("Clear this paint layer?", isPresented: $confirmClear, titleVisibility: .visible) {
-+                    Button("Clear layer", role: .destructive) { Task { await document.clearPaint() } }
-                 }
--                .buttonStyle(.bordered)
-             }
--            HStack(spacing: 8) {
--                Image(systemName: "circle.dotted")
--                    .font(.caption)
--                    .foregroundStyle(.secondary)
--                Slider(value: $radius, in: 0.5...20, step: 0.5) { _ in
--                    onChangeRadius(radius)
++                .confirmationDialog("Clear \(layer == .mmu ? "Color" : layer.label) on \(targetName)?",
++                    isPresented: Binding(get: { pendingClear != nil },
++                                         set: { if !$0 { pendingClear = nil } }),
++                    titleVisibility: .visible, presenting: pendingClear
++                ) { target in
++                    Button("Clear layer", role: .destructive) { Task { await document.clearPaint(target) } }
++                } message: { _ in
++                    Text("This affects every instance of this part. Other paint layers stay unchanged.")
++                }
++            }
 +            ViewThatFits(in: .horizontal) {
 +                HStack(spacing: 12) {
 +                    toolButtons.fixedSize(horizontal: true, vertical: false)
@@ -291,12 +357,8 @@ index 60164b3..333b361 100644
 +                VStack(spacing: 4) {
 +                    compactTools
 +                    toolOptions
-                 }
--                Text(String(format: "%.1f mm", radius))
--                    .font(.caption.monospacedDigit())
--                    .frame(width: 60, alignment: .trailing)
--                    .foregroundStyle(.secondary)
-             }
++                }
++            }
 +            if document.paintTarget == nil {
 +                Text("Select a printable part before painting.").font(.caption)
 +            } else if layer == .mmu && slots.count < 2 {
@@ -304,7 +366,9 @@ index 60164b3..333b361 100644
 +            } else if layer == .support && !supportEnabled {
 +                Text("Enable support in Process before slicing painted supports.").font(.caption)
 +            } else if document.paintTool == .brush && pencil {
-+                Text("Draw on the selected part. Double-tap Apple Pencil to switch to the eraser.")
++                Text(doubleTap == .off ? "Draw on the selected part." :
++                     doubleTap == .previous ? "Double-tap Apple Pencil to switch between the last two tools." :
++                     "Draw on the selected part. Double-tap Apple Pencil to switch to the eraser.")
 +                    .font(.caption).foregroundStyle(.secondary)
 +            } else if document.paintTool != .brush {
 +                Text(document.paintState == 0 ? "Tap to erase with the selected tool. Drag to cancel."
@@ -312,14 +376,14 @@ index 60164b3..333b361 100644
 +                    .font(.caption).foregroundStyle(.secondary)
 +            }
 +        }
-+        .onChange(of: slots.count) { _, count in
-+            if layer == .mmu && document.paintState > count { document.paintState = 1 }
-         }
-         .padding(10)
-@@ -2969,15 +3044,113 @@ private struct PaintPanel: View {
-     }
-
--    /// State choices per layer (engine EnforcerBlockerType semantics).
++        .onChange(of: slots.count, initial: true) { _, count in
++            document.validatePaintSlots(count)
++        }
++        .padding(10)
++        .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 14))
++        .padding(.horizontal, 12)
++    }
++
 +    private func symbol(_ tool: PencilBrush.Tool) -> String {
 +        switch tool {
 +        case .brush: "paintbrush.pointed"
@@ -359,7 +423,10 @@ index 60164b3..333b361 100644
 +        } label: {
 +            HStack {
 +                Label(document.paintTool.rawValue, systemImage: symbol(document.paintTool))
-+                Spacer()
+                 Spacer()
+-                Button(role: .destructive, action: onClear) {
+-                    Label("Clear", systemImage: "eraser")
+-                        .font(.caption)
 +                Image(systemName: "chevron.up.chevron.down")
 +            }
 +            .padding(.horizontal, 10)
@@ -379,37 +446,66 @@ index 60164b3..333b361 100644
 +                Image(systemName: "circle.dotted").foregroundStyle(.secondary)
 +                Slider(value: $document.paintRadiusMM, in: 0.5...20, step: 0.5)
 +                    .accessibilityLabel("Brush radius")
-+                Text(String(format: "%.1f mm", document.paintRadiusMM))
-+                    .font(.callout.monospacedDigit()).fixedSize()
++                Menu {
++                    ForEach([0.5, 1, 2, 3, 5, 10, 15, 20], id: \.self) { radius in
++                        Button("\(radius.formatted()) mm") { document.paintRadiusMM = radius }
++                    }
++                } label: {
++                    Text(String(format: "%.1f mm", document.paintRadiusMM))
++                        .font(.callout.monospacedDigit()).fixedSize().frame(minHeight: 44)
++                }
++                .accessibilityLabel("Brush radius presets")
 +                if pencil {
 +                    Toggle(isOn: $document.paintPressure) {
 +                        Image(systemName: "pencil.tip").frame(minWidth: 32, minHeight: 32)
 +                    }
 +                    .toggleStyle(.button)
 +                    .accessibilityLabel("Pressure-sensitive radius")
-+                }
-+            }
+                 }
+-                .buttonStyle(.bordered)
+             }
 +        case .smart:
-+            HStack(spacing: 8) {
+             HStack(spacing: 8) {
+-                Image(systemName: "circle.dotted")
+-                    .font(.caption)
+-                    .foregroundStyle(.secondary)
+-                Slider(value: $radius, in: 0.5...20, step: 0.5) { _ in
+-                    onChangeRadius(radius)
 +                Image(systemName: "angle").foregroundStyle(.secondary)
 +                Slider(value: $document.smartFillAngle, in: PencilBrush.angleRange, step: 1)
 +                    .accessibilityLabel("Smart fill angle")
 +                    .accessibilityValue("\(Int(document.smartFillAngle)) degrees")
-+                Text("\(Int(document.smartFillAngle))°").monospacedDigit().fixedSize()
++                Menu {
++                    ForEach([1.0, 5, 10, 15, 30, 45, 60, 90], id: \.self) { angle in
++                        Button("\(Int(angle))°") { document.smartFillAngle = angle }
++                    }
++                } label: {
++                    Text("\(Int(document.smartFillAngle))°").monospacedDigit().fixedSize()
++                        .frame(minWidth: 44, minHeight: 44)
+                 }
+-                Text(String(format: "%.1f mm", radius))
+-                    .font(.caption.monospacedDigit())
+-                    .frame(width: 60, alignment: .trailing)
+-                    .foregroundStyle(.secondary)
++                .accessibilityLabel("Smart fill angle presets")
 +                Button { document.smartFillAngle = 30 } label: {
 +                    Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
 +                }
 +                .accessibilityLabel("Reset smart fill angle to 30 degrees")
-+            }
+             }
 +        case .bucket:
 +            Text("Connected flat faces with the same paint state.")
 +                .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
 +        case .triangle:
 +            Text("Only the triangle under the tip.")
 +                .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-+        }
-+    }
-+
+         }
+-        .padding(10)
+-        .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 14))
+-        .padding(.horizontal, 12)
+     }
+
+-    /// State choices per layer (engine EnforcerBlockerType semantics).
      private var stateChoices: [(String, Int32)] {
          switch layer {
 -        case .support: return [("Enforcer", 1), ("Blocker", 2)]
@@ -435,10 +531,10 @@ index 60164b3..333b361 100644
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..6f4dfe7 100644
+index c60f35e..8720e29 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,95 @@ final class DocumentStore {
+@@ -1674,78 +1674,123 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -446,30 +542,69 @@ index c60f35e..6f4dfe7 100644
      private(set) var paintTriangles: [EnginePlater.PaintTriangle] = []
 +    private(set) var paintGeneration: UInt64 = 0
      private(set) var paintLayer: EnginePlater.PaintLayer = .support
--
++    var paintPressure = true
++    private var brushes: [EnginePlater.PaintLayer: PencilBrush.Settings] = [:]
++    private var brush: PencilBrush.Settings {
++        get { brushes[paintLayer] ?? PencilBrush.Settings() }
++        set { brushes[paintLayer] = newValue }
++    }
++    var paintRadiusMM: Double {
++        get { brush.radius }
++        set { brush.radius = newValue }
++    }
++    var paintTool: PencilBrush.Tool {
++        get { brush.tool }
++        set { brush.tool = newValue }
++    }
++    var smartFillAngle: Double {
++        get { brush.angle }
++        set { brush.angle = newValue }
++    }
++    var paintState: Int32 {
++        get { brush.state }
++        set { brush.state = newValue }
++    }
+
 -    /// Brush radius in world mm (desktop painter slider).
 -    var paintRadiusMM: Double = 2.0
 -    /// Paint state (EnforcerBlockerType: 1 enforcer/colour-1, 2 blocker/colour-2...).
-+    var paintRadiusMM = 2.0
-+    var paintPressure = true
-+    var paintTool = PencilBrush.Tool.brush
-+    var smartFillAngle = 30.0
-     var paintState: Int32 = 1
-+    private var previousPaintState: Int32 = 1
-
+-    var paintState: Int32 = 1
+-
 -    func selectPaintLayer(_ layer: EnginePlater.PaintLayer) {
-+    func selectPaintLayer(_ layer: EnginePlater.PaintLayer, state: Int32 = 1) {
++    func selectPaintLayer(_ layer: EnginePlater.PaintLayer, state: Int32? = nil) {
 +        if paintLayer != layer { discardPaintOverlay() }
          paintLayer = layer
 -        Task { await reloadPaint() }
-+        paintState = state
-+        previousPaintState = state
++        // Resume with ink. An eraser left active on another layer is never implicit.
++        paintState = state ?? brush.ink
+     }
+
+-    /// Reloads the selected object's paint for the active layer.
+-    func reloadPaint() async {
+-        guard let plater, let selection else {
+-            paintTriangles = []
+-            return
+-        }
+-        let objectID = selection.objectID
+-        let volumeID = selection.volumeID
+-            ?? scene?.object(id: objectID)?.volumes.first(where: { $0.role == .part })?.id
+-        guard let volumeID else {
+-            paintTriangles = []
+-            return
++    func validatePaintSlots(_ count: Int) {
++        brushes[.mmu]?.validateSlots(count)
++    }
++
++    func switchPaintTool() {
++        if !brush.switchTool() {
++            status.report(.document, "Select a second paint tool before switching back.")
+         }
+-        let layer = paintLayer
 +    }
 +
 +    func togglePaintEraser(slotCount: Int) {
-+        if paintState != 0 { previousPaintState = paintState }
 +        let limit = paintLayer == .mmu ? min(slotCount, PencilBrush.maxSlots) : (paintLayer == .fuzzy ? 1 : 2)
-+        paintState = PencilBrush.toggleEraser(paintState, previous: previousPaintState, limit: limit)
++        brush.eraseOrRestore(limit: limit)
 +    }
 +
 +    var paintTarget: PaintTarget? {
@@ -489,22 +624,9 @@ index c60f35e..6f4dfe7 100644
 +    func discardPaintOverlay() {
 +        paintGeneration &+= 1
 +        paintTriangles = []
-     }
-
--    /// Reloads the selected object's paint for the active layer.
-     func reloadPaint() async {
--        guard let plater, let selection else {
--            paintTriangles = []
--            return
--        }
--        let objectID = selection.objectID
--        let volumeID = selection.volumeID
--            ?? scene?.object(id: objectID)?.volumes.first(where: { $0.role == .part })?.id
--        guard let volumeID else {
--            paintTriangles = []
--            return
--        }
--        let layer = paintLayer
++    }
++
++    func reloadPaint() async {
 +        discardPaintOverlay()
 +        guard let plater, let target = paintTarget else { return }
 +        let generation = paintGeneration
@@ -567,7 +689,7 @@ index c60f35e..6f4dfe7 100644
 +        }
      }
 
-     func clearPaint() async {
+-    func clearPaint() async {
 -        guard let selection else { return }
 -        let objectID = selection.objectID
 -        let volumeID = selection.volumeID
@@ -576,13 +698,17 @@ index c60f35e..6f4dfe7 100644
 -        let layer = paintLayer
 -        if await applyMutation(
 -            .paintReset(objectID: objectID, volumeID: volumeID, layer: layer),
-+        guard let target = paintTarget else { return }
-+        _ = await applyMutation(
-+            .paintReset(objectID: target.selection.objectID, volumeID: target.volume, layer: target.layer),
-             operation: "clear paint"
+-            operation: "clear paint"
 -        ) != nil {
 -            await reloadPaint()
--        }
++    func clearPaint(_ target: PaintTarget) async {
++        guard !isBusy, target.matches(paintTarget) else {
++            status.report(.document, "Paint selection changed. Nothing was cleared.")
++            return
+         }
++        _ = await applyMutation(
++            .paintReset(objectID: target.selection.objectID, volumeID: target.volume, layer: target.layer),
++            operation: "clear paint"
 +        )
      }
 
