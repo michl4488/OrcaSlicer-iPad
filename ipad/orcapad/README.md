@@ -8,6 +8,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. The changes dated 2026-12-26 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
+- [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
 
 ## Prepare a clean checkout
 
@@ -19,7 +20,7 @@ git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcas
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies both patches, and checks configuration, source paths, credits resources and sample profiles. It also compares every staged profile JSON path and byte against the pinned engine tree. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the integration patches, and checks configuration, source paths, credits resources and sample profiles. It also compares every staged profile JSON path and byte against the pinned engine tree. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -96,6 +97,16 @@ After provisioning, test **iPad Orca** offline. Keep printer connections and pri
 2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
 3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
 4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
+
+## Offline preset files
+
+Use **File → Import** or **Presets and configs** in Prepare. Save edited settings before importing. The app asks before replacing unsaved settings with a standalone preset or INI.
+
+- For a single profile, choose **Import preset…** and select its JSON file. Use **Import INI…** for legacy configurations.
+- For a vendor bundle, choose **Import config bundle folder…**. Select the parent folder containing both `Vendor.json` and `Vendor/` with its original subfolders. For example, select `system` for `system/Prusa.json` and `system/Prusa/`. Choose a vendor if several pairs are present. The original engine reads the bundle and resolves its profiles.
+- Save imported session presets as user presets to keep them. **File → Export → Export current presets…** writes to the app's Exports folder, even with an empty plate. Use the share action to copy the result elsewhere.
+
+Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 to check folder discovery. On iPad, test with the sidebar collapsed, cancel a replacement and verify that edits survive. Import a trusted bundle outside the app container, then save, reopen and check the inherited settings. After slicing, change the plate type or a filament slot. Confirm that G-code export stays disabled until a fresh successful slice passes all warning checks.
 
 ## Rapid preview changes
 
