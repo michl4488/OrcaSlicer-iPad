@@ -263,7 +263,9 @@ def check_device_panel(app):
     check_text(app / "DeviceCheck.swift",
                ["targetEnvironment(simulator)", "userInterfaceIdiom == .pad", "isiOSAppOnMac",
                 "MTLCreateSystemDefaultDevice()", "mesh.indices.count / 3", ".id(document.presentationRevision)",
-                "check.report(answers)", ".localOnly: true", ".expirationDate:"],
+                "check.report(answers)", ".id(currentSlice)", ".id(environment.presets.configRevision)",
+                "environment.exportBlocker(for: outcome)", "check.progress(answers)", "process.thermalState",
+                "process.activeProcessorCount", ".localOnly: true", ".expirationDate:"],
                ["UIDevice.current.name", "identifierForVendor", "UserDefaults", "ShareLink(", "URLSession"])
 
 

@@ -15,6 +15,12 @@ struct DeviceCheck {
         case launch = "Launched from the Home Screen"
         case model = "Imported an STL from Files and saw it in Metal"
         case gestures = "Rotated and zoomed the model"
+        case pencil = "Painted with Apple Pencil and checked the result"
+        case pointer = "Manipulated the model with a mouse or trackpad"
+        case keyboard = "Used a keyboard shortcut"
+        case slice = "Sliced the current model offline"
+        case layers = "Stepped through distinct layers in Preview"
+        case export = "Saved G-code to Files and checked the local copy"
     }
 
     enum Result: String, CaseIterable {
@@ -23,39 +29,109 @@ struct DeviceCheck {
         case failed = "Fail"
     }
 
+    struct Hardware {
+        let memory: UInt64
+        let processors: Int
+        let active: Int
+        let thermal: String
+        let lowPower: Bool
+
+        var summary: String {
+            let gib = String(format: "%.2f", Double(memory) / 1_073_741_824)
+            return """
+            Physical memory · \(gib) GiB
+            Logical CPUs · \(active) active of \(processors)
+            Thermal state · \(thermal)
+            Low Power Mode · \(lowPower ? "On" : "Off")
+            """
+        }
+    }
+
+    struct Scene {
+        let objects: Int
+        let instances: Int
+        let plates: Int
+    }
+
+    struct Slice: Hashable {
+        let jobID: UInt64
+        let current: Bool
+        let bytes: Int64
+        let printSeconds: Double
+        let warnings: Int
+        let critical: Int
+        let blocker: String?
+
+        var summary: String {
+            guard current else { return "Slice · No longer current" }
+            let estimate = String(format: "%.1f", printSeconds)
+            return """
+            Current G-code · \(bytes) bytes
+            Estimated print time · \(estimate) s
+            Warnings · \(warnings) total, \(critical) critical
+            Export · \(blocker ?? "Eligible for file checks")
+            """
+        }
+    }
+
     let runtime: Runtime
     let version: String
     let source: String
     let system: String
     let metal: String?
     let triangles: Int
+    var hardware: Hardware?
+    var scene: Scene?
+    var slice: Slice?
 
     func canPass(_ step: Step) -> Bool {
         guard runtime == .iPad else { return false }
         switch step {
         case .install, .launch: return true
-        case .model, .gestures: return triangles > 0 && metal != nil
+        case .model, .gestures, .pencil, .pointer: return triangles > 0 && metal != nil
+        case .keyboard: return true
+        case .slice, .layers, .export:
+            guard let slice, slice.current, slice.bytes > 0 else { return false }
+            if step == .export { return slice.critical == 0 && slice.blocker == nil }
+            return step == .slice || metal != nil
         }
     }
 
     var summary: String {
-        """
+        var lines = ["""
         iPad Orca \(version)
         Source · \(source)
         Runtime · \(runtime.rawValue) · \(system)
         Metal device · \(metal ?? "Unavailable")
         Scene triangles · \(triangles)
-        """
+        """]
+        if let hardware { lines.append(hardware.summary) }
+        if let scene {
+            lines.append("Objects · \(scene.objects) / Instances · \(scene.instances) / Plates · \(scene.plates)")
+        }
+        lines.append(slice?.summary ?? "Slice · None")
+        return lines.joined(separator: "\n")
+    }
+
+    func observation(_ step: Step, in answers: [Step: Result]) -> Result {
+        let answer = answers[step] ?? .pending
+        return answer == .passed && !canPass(step) ? .pending : answer
+    }
+
+    func progress(_ answers: [Step: Result]) -> String {
+        let results = Step.allCases.map { observation($0, in: answers) }
+        let passed = results.filter { $0 == .passed }.count
+        let failed = results.filter { $0 == .failed }.count
+        return "\(passed) passed · \(failed) failed · \(results.count - passed - failed) untested"
     }
 
     func report(_ answers: [Step: Result]) -> String {
         guard runtime == .iPad else { return summary + "\nPhysical iPad checks unavailable." }
         let rows = Step.allCases.map { step in
-            let answer = answers[step] ?? .pending
-            let result = answer == .passed && !canPass(step) ? .pending : answer
+            let result = observation(step, in: answers)
             return "\(step.rawValue) · \(result.rawValue)"
         }
-        return ([summary, "Tester observations"] + rows).joined(separator: "\n")
+        return ([summary, "Tester observations", progress(answers)] + rows).joined(separator: "\n")
     }
 }
 
@@ -82,14 +158,47 @@ struct DeviceCheckView: View {
         #endif
     }
 
+    private var hardware: DeviceCheck.Hardware {
+        let process = ProcessInfo.processInfo
+        let thermal: String = switch process.thermalState {
+        case .nominal: "Nominal"
+        case .fair: "Fair"
+        case .serious: "Serious"
+        case .critical: "Critical"
+        @unknown default: "Unknown"
+        }
+        return DeviceCheck.Hardware(memory: process.physicalMemory, processors: process.processorCount,
+                                    active: process.activeProcessorCount, thermal: thermal,
+                                    lowPower: process.isLowPowerModeEnabled)
+    }
+
+    private var slice: DeviceCheck.Slice? {
+        guard let outcome = environment.slicing.lastOutcome else { return nil }
+        let result = outcome.result
+        return DeviceCheck.Slice(
+            jobID: outcome.jobID, current: environment.canPrintPlate && environment.slicing.lastFailure == nil,
+            bytes: result.gcodeBytes, printSeconds: result.timeEstimateSeconds,
+            warnings: result.warnings.count, critical: result.warnings.filter { $0.level == .critical }.count,
+            blocker: environment.exportBlocker(for: outcome))
+    }
+
     var body: some View {
         let document = environment.document
         let triangles = document.scene?.objects.reduce(0) { $0 + $1.mesh.indices.count / 3 } ?? 0
+        let scene = document.scene.map { value in
+            DeviceCheck.Scene(objects: value.objects.count,
+                              instances: value.objects.reduce(0) { $0 + $1.instances.count },
+                              plates: value.plates.count)
+        }
+        let currentSlice = slice
         DeviceCheckForm(check: DeviceCheck(
             runtime: runtime, version: version, source: source,
             system: ProcessInfo.processInfo.operatingSystemVersionString,
-            metal: MTLCreateSystemDefaultDevice()?.name, triangles: triangles
+            metal: MTLCreateSystemDefaultDevice()?.name, triangles: triangles,
+            hardware: hardware, scene: scene, slice: currentSlice
         ))
+        .id(currentSlice)
+        .id(environment.presets.configRevision)
         .id(document.presentationRevision)
         .navigationTitle("Device check")
     }
@@ -99,6 +208,12 @@ private struct DeviceCheckForm: View {
     let check: DeviceCheck
     @State private var answers: [DeviceCheck.Step: DeviceCheck.Result] = [:]
     @State private var copied = false
+    @State private var filter: DeviceCheck.Result?
+    @State private var confirmingReset = false
+
+    private var visible: [DeviceCheck.Step] {
+        DeviceCheck.Step.allCases.filter { filter == nil || check.observation($0, in: answers) == filter }
+    }
 
     var body: some View {
         Form {
@@ -107,11 +222,19 @@ private struct DeviceCheckForm: View {
             }
             if check.runtime == .iPad {
                 Section {
-                    ForEach(DeviceCheck.Step.allCases, id: \.self) { step in
+                    Text(check.progress(answers)).monospacedDigit()
+                    Picker("Show", selection: $filter) {
+                        Text("All checks").tag(nil as DeviceCheck.Result?)
+                        ForEach(DeviceCheck.Result.allCases, id: \.self) { result in
+                            Text(result.rawValue).tag(Optional(result))
+                        }
+                    }
+                    if visible.isEmpty { Text("No matching observations.") }
+                    ForEach(visible, id: \.self) { step in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(step.rawValue)
                             Picker(step.rawValue, selection: Binding(
-                                get: { answers[step] ?? .pending },
+                                get: { check.observation(step, in: answers) },
                                 set: { answers[step] = $0 }
                             )) {
                                 ForEach(DeviceCheck.Result.allCases, id: \.self) { result in
@@ -127,8 +250,14 @@ private struct DeviceCheckForm: View {
                 } header: {
                     Text("Your observations")
                 } footer: {
-                    if !check.canPass(.model) {
-                        Text("To record a model or gesture pass, load an STL on a Metal-capable iPad first.")
+                    VStack(alignment: .leading) {
+                        Text("Record only what you verified. Leave optional accessories untested if unavailable.")
+                        if !check.canPass(.model) {
+                            Text("Load an STL on a Metal-capable iPad to record viewer checks.")
+                        }
+                        if !check.canPass(.slice) {
+                            Text("Slice the current scene to record slicing, preview or export passes.")
+                        }
                     }
                 }
             } else {
@@ -144,8 +273,21 @@ private struct DeviceCheckForm: View {
                     Label(copied ? "Report copied" : "Copy report", systemImage: "doc.on.doc")
                         .frame(minHeight: 44)
                 }
+                if check.runtime == .iPad {
+                    Button("Reset observations", role: .destructive) { confirmingReset = true }
+                        .disabled(!answers.values.contains { $0 != .pending })
+                        .confirmationDialog("Clear all tester observations?", isPresented: $confirmingReset) {
+                            Button("Reset observations", role: .destructive) {
+                                answers.removeAll()
+                                filter = nil
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("This clears the form only. Existing clipboard copies are unchanged.")
+                        }
+                }
             } footer: {
-                Text("Copy before leaving this screen or changing the scene. The clipboard copy stays on this device for up to 10 minutes. No file names are included.")
+                Text("Copy before leaving this screen or changing the scene, settings or slice. The clipboard copy stays on this device for up to 10 minutes. No file names are included.")
             }
         }
         .onChange(of: answers) { copied = false }
