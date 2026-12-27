@@ -62,6 +62,9 @@ class OfflineTests(unittest.TestCase):
     def test_preset_files(self):
         self.run_swift_checks("PresetFiles.swift", "PresetFilesChecks.swift")
 
+    def test_pencil_brush(self):
+        self.run_swift_checks("PencilBrush.swift", "PencilBrushChecks.swift")
+
     def test_existing_models(self):
         expected = {"Cube": (12, 8000), "Pyramid": (6, 8000 / 3),
                     "Step": (44, 6000), "Hollow": (128, 8000 * 8 / 9)}

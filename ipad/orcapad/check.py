@@ -87,15 +87,38 @@ def check_transform_entry(client):
         print("Transform entry runtime checks skipped (Swift interpreter unavailable).")
 
 
+def check_pencil(client):
+    check_text(client / "Features/Plate/PlateTabView.swift",
+               ["openBrush(.support, state: 2)", "openBrush(.seam)", "openBrush(.mmu)",
+                "slots.prefix(PencilBrush.maxSlots)", "onPencilDoubleTap: pencilDoubleTap",
+                "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)"])
+    check_text(client / "Viewer/MetalCanvas.swift",
+               ["view.addInteraction(pencil)", "pencilInteractionDidTap", "stroke.isEnabled = drawing",
+                "UIPencilInteraction.preferredTapAction != .ignore", "lastPaintGeneration != generation"])
+    check_text(client / "Viewer/PencilInput.swift",
+               ["touch.type == .pencil", "touch.maximumPossibleForce", "active.matches(brush)",
+                "renderer.paintVolume(for: face) == volume", "PencilBrush.next(", "state = .cancelled"])
+    check_text(client / "Viewer/Renderer.swift",
+               ["device.makeBuffer(length: stride * count", "encoder.setVertexBuffer(paintOverlay",
+                "target.layer == .mmu", "filamentColors[slot]", "target.selected * target.first.inverse"],
+               ["&paintOverlay,"])
+    check_text(client / "Stores/DocumentStore.swift",
+               ["target.matches(paintTarget)", "generation == paintGeneration", "plater.paintStroke("])
+    check_text(client.parent / "OrcaBridge/EnginePlater.swift",
+               ["func paintStroke(", "for dab in dabs", "orca_plater_volume_paint_sphere(",
+                "return (try snapshotLocked(), failure)"])
+
+
 def check_touch(client):
+    check_pencil(client)
     check_transform_entry(client)
     for canvas in ("MetalCanvas", "GcodeCanvas"):
         check_text(client / f"Viewer/{canvas}.swift", ["cameraGestures.connect(pan, pinch)"])
     check_text(client / "Viewer/CameraGesturePair.swift",
                ["gestureRecognizer === pan && other === pinch", "gestureRecognizer === pinch && other === pan"])
     check_text(client / "Viewer/MetalCanvas.swift",
-               ["configureInput(pencilOnly: pencilEditsOnly)", "fingerOrbit?.isEnabled = pencilOnly",
-                "[.pencil, .indirectPointer, .indirect]",
+               ["configureInput(pencilOnly: pencilEditsOnly, painting: painting)", "fingerOrbit?.isEnabled = pencilOnly",
+                "[.indirectPointer, .indirect]", "if !drawing { types.append(.pencil) }",
                 "beginDrag(at: start", "manipulation?.onEnd()", "manipulation?.onCancel()"])
     check_text(client / "Features/Plate/PlateTabView.swift",
                ["toolButtons([.move, .rotate, .scale])", "plate.pencilEditsOnly", "msaa: viewerMSAA",
