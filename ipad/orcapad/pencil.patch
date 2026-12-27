@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..574c9b7 100644
+index 60164b3..c4bf172 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -897,6 +897,46 @@ index 60164b3..574c9b7 100644
 +        .onChange(of: header.selectionCount) { relativeEdit = nil }
      }
 
+@@ -3881,4 +4271,5 @@ private struct ScalePanel: View {
+
+     @State private var uniform = true
++    @State private var outsideScaleLimits = false
+
+     var body: some View {
+@@ -3952,4 +4343,9 @@ private struct ScalePanel: View {
+             }
+         }
++        .alert("Scale out of range", isPresented: $outsideScaleLimits) {
++            Button("OK", role: .cancel) {}
++        } message: {
++            Text("Each axis must stay between 1% and 10,000% of the original size.")
++        }
+     }
+
+@@ -3959,11 +4355,19 @@ private struct ScalePanel: View {
+
+     private func apply(axis: EngineAxis, newScale: Double) {
+-        guard newScale.isFinite, newScale > 0 else { return }
++        guard newScale != scale(axis) else { return }
++        guard (0.01...100).contains(newScale) else {
++            outsideScaleLimits = true
++            return
++        }
+         var updated = transform
+         if uniform {
+             let ratio = newScale / scale(axis)
+-            updated.scaleX *= ratio
+-            updated.scaleY *= ratio
+-            updated.scaleZ *= ratio
++            guard let values = RelativeTransform.scaled(transform.scale, by: ratio) else {
++                outsideScaleLimits = true
++                return
++            }
++            updated.scaleX = values.x
++            updated.scaleY = values.y
++            updated.scaleZ = values.z
+         } else {
+             switch axis {
 diff --git a/Sources/OrcaPad/Features/Plate/VLHPanel.swift b/Sources/OrcaPad/Features/Plate/VLHPanel.swift
 index aa5bc87..4e1a431 100644
 --- a/Sources/OrcaPad/Features/Plate/VLHPanel.swift

@@ -30,3 +30,25 @@ let restored = RelativeTransform.scaled(converted, by: toInches)!
 for axis in 0..<3 {
     precondition(abs(restored[axis] - axes[axis]) < 1e-12)
 }
+
+let north = RelativeTransform.polar(distance: 1, degrees: 450)!
+precondition(north == SIMD3(0, 1, 0))
+precondition(RelativeTransform.offsetMM(north, inches: true, reverse: true) == SIMD3(0, -25.4, 0))
+precondition(RelativeTransform.offsetMM(down, inches: false, reverse: true) == SIMD3(0, 0, 2))
+precondition(RelativeTransform.polar(distance: -1, degrees: 0) == nil)
+precondition(RelativeTransform.polar(distance: 1, degrees: .nan) == nil)
+let diagonal = RelativeTransform.polar(distance: 10, degrees: -45)!
+precondition(abs(diagonal.x + diagonal.y) < 1e-12 && diagonal.x > 0)
+
+let local = SIMD3<Double>(40, 20, 10)
+let fit = RelativeTransform.fit(local, limits: [32, 15, nil], shrinkOnly: false)!
+precondition(fit.axis == 1 && fit.ratio == 0.75)
+precondition(local * fit.ratio == SIMD3(30, 15, 7.5))
+precondition(RelativeTransform.fit(local, limits: [80, 80, 80], shrinkOnly: false)?.ratio == 2)
+precondition(RelativeTransform.fit(local, limits: [80, 80, 80], shrinkOnly: true) == nil)
+precondition(RelativeTransform.fit(local, limits: [nil, nil, nil], shrinkOnly: false) == nil)
+precondition(RelativeTransform.fit(.zero, limits: [1, 1, 1], shrinkOnly: false) == nil)
+for bad in [Double.nan, .infinity, -1, 0] {
+    precondition(RelativeTransform.fit(local, limits: [30, bad, nil], shrinkOnly: false) == nil)
+}
+precondition(RelativeTransform.scaled(SIMD3(1, 99, 1), by: 1.1) == nil)
