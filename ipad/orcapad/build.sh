@@ -86,7 +86,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/pencil.patch"
     git apply --no-index --whitespace=error "$here/stroke.patch"
     cp "$here/DeviceCheck.swift" Sources/OrcaPad/App/
-    cp "$here/PreviewLayerJump.swift" Sources/OrcaPad/Features/Preview/
+    cp "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/PresetFiles.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/TransformEntry.swift" Sources/OrcaPad/Features/Plate/

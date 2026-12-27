@@ -154,6 +154,12 @@ Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma 
 
 On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
 
+Tap the **moves** counter or press **Command-J** to inspect the top visible layer. **Start** sets the draft position to zero, before its first move. **End** selects its final segment. Enter a move number or choose a move type, then tap **Previous** or **Next**. For **Extrusion**, narrow the search to a line type such as **Outer wall**. Search stops at the layer boundary. The move count includes travel and markers, so the move number can differ from a G-code line number.
+
+Review the selected tool, end position and available line details. **Go** applies the position to the existing move slider. **Cancel** leaves it unchanged. The search also finds hidden moves and warns when a preview filter hides the result. To see the marker, enable the corresponding toolbar filter or line type.
+
+On the iPad, start playback and open the move counter. Check that playback stops. Search backward from **End** for a seam, then forward from **Start** for an outer wall. Test a layer without a tool change. Compare the endpoint with the tool marker, toggle visibility, try **Cancel** and check that switching files clears the draft.
+
 ## Rapid preview changes
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.

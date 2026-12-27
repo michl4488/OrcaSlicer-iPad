@@ -158,6 +158,17 @@ def check_layer_jump(preview):
                 "store.layer(at: $0)?.z", "store.setLayerRange(lower: min(store.lowerLayer, index), upper: index)"])
 
 
+def check_move_jump(preview):
+    check_text(preview / "PreviewTabView.swift",
+               ["PreviewMovesView(store: store)", "preview.jumpMove",
+                "stopPlayback()\n                moveJumpPresented = true"])
+    check_text(preview / "PreviewMoves.swift",
+               ["first: layer.firstSegment", "count: layer.segmentCount", "total: path.segments.count",
+                "moves.seek(from: cursor", "segment.moveType == kind", "segment.role == role",
+                "store.setTopLayerProgress(position)", "hiddenByFilter(segment)"],
+               ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])
+
+
 def check_device_panel(app):
     check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
     check_text(app / "DeviceCheck.swift",
@@ -195,6 +206,7 @@ def check(stage, pad):
     client = stage / "Sources/OrcaPad"
     check_touch(client)
     check_layer_jump(client / "Features/Preview")
+    check_move_jump(client / "Features/Preview")
     app = client / "App"
     check_device_panel(app)
     check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",
