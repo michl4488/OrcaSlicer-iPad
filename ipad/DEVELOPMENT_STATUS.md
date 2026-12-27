@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Pencil trace and stroke feedback
+
+- [Live Pencil feedback](https://github.com/michl4488/OrcaSlicer-iPad/commit/52b0de90c5df1a440dd43191a168640fc0c80501) shares the Metal paint palette with the in-progress trace, including the selected filament. The eraser stays gray.
+- The brush shows its last sampled radius in mm. At 16 remaining samples it switches to a countdown based on both the 128-mark and 256-hit-test limits. A fast stroke can exhaust the allowance within one UIKit event. Exceeding either limit still cancels the stroke.
+- All five patches applied. Three staged Swift sources passed arm64 iOS 17 syntax checks. The integration checks rejected seven simulated omissions. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52131197122/job/161198232136). The local Swift interpreter was unavailable. No full build or physical test ran.
+- Keep 0.0.5 (5) pending signed installation, launch and a visible model in Metal. Next [check Pencil feedback](orcapad/README.md#pencil-tools) at the canvas edges in Split View. Compare the trace and painted faces, lift during the warning, undo and confirm that cancellation clears the indicator.
+
 ## 2026-12-27 · Pencil pressure and fast strokes
 
 - [Pressure response and stroke input](https://github.com/michl4488/OrcaSlicer-iPad/commit/87d3ecfd57455eb5130ed6bf8ff52109a3b9b1e7) add Light and Firm alongside the original Standard response. Each paint layer remembers its choice. The menu shows radius at half pressure. The existing fixed radius remains available.
