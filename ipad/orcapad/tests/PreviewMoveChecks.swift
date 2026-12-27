@@ -65,3 +65,27 @@ for backwards in [false, true] {
         precondition(current == (backwards ? 0 : count) && fast.next(after: current) == nil)
     }
 }
+
+// Engine coordinates are in millimetres. Use Double for the subtraction.
+precondition(PreviewMoves.length(from: .zero, to: SIMD3(3, 4, 12)) == 13)
+precondition(PreviewMoves.length(from: SIMD3(2, 3, 4), to: SIMD3(2, 3, 4)) == 0)
+precondition(PreviewMoves.length(from: .zero, to: SIMD3(.infinity, 0, 0)) == nil)
+let threshold = PreviewMoves.Limits(0.2, 0.4)!
+precondition(threshold.includes(0.2) && threshold.includes(0.4))
+precondition(!threshold.includes(0.41) && !threshold.includes(.nan))
+precondition(PreviewMoves.Limits(1.1, 1) == nil)
+precondition(PreviewMoves.Limits(.greatestFiniteMagnitude, nil) == nil)
+precondition(PreviewMoves.Limits(nil, .nan) == nil)
+precondition(PreviewMoves.Limits(nil, 0)!.includes(0))
+precondition(PreviewMoves.Limits(0, nil)!.includes(100))
+let flow: [Float] = [900, 0.1, 0.3, .nan, 0.4, 0.4, 0.2, -900]
+for highest in [false, true] {
+    let result = moves.extreme(highest: highest) { index in
+        precondition((1...6).contains(index))
+        return threshold.includes(flow[index]) ? flow[index] : nil
+    }
+    precondition(result == (highest ? 4 : 6))
+    precondition(moves.extreme(highest: highest) { _ in nil } == nil)
+    precondition(moves.extreme(highest: highest) { _ in .infinity } == nil)
+}
+precondition(late.extreme(highest: true) { index in Float(index) } == 3)

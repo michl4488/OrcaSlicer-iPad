@@ -220,7 +220,11 @@ def check_move_jump(preview):
                ["first: layer.firstSegment", "count: layer.segmentCount", "moves.percentage(percent)",
                 "searchTool == segment.extruder", "!visibleOnly || !hiddenByFilter(segment)", "total: path.segments.count",
                 "moves.seek(from: cursor", "segment.moveType == kind", "segment.role == role",
-                "store.setTopLayerProgress(position)", "hiddenByFilter(segment)"],
+                "store.setTopLayerProgress(position)", "hiddenByFilter(segment)",
+                "moves.extreme(highest: highest)", "guard matches(segment)", "limits.includes(value)",
+                "CalibrationNumber.parse(input)", "PreviewMoves.length(from: segment.start",
+                "measurement(.actualSpeed, segment)", "measurement(.actualVolumetricRate, segment)",
+                "measurement(.fanSpeed, segment)", "measurement(.acceleration, segment)"],
                ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])
 
 

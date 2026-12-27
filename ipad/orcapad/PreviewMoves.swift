@@ -30,6 +30,43 @@ struct PreviewMoves {
         return first + (position - 1)
     }
 
+    /// Float bounds match the precision used by the engine's toolpath fields.
+    struct Limits {
+        let minimum: Float?
+        let maximum: Float?
+
+        init?(_ lower: Double?, _ upper: Double?) {
+            minimum = lower.map { Float($0) }
+            maximum = upper.map { Float($0) }
+            if let minimum, !minimum.isFinite { return nil }
+            if let maximum, !maximum.isFinite { return nil }
+            if let lower, let upper, lower > upper { return nil }
+        }
+
+        func includes(_ value: Float) -> Bool {
+            value.isFinite && value >= (minimum ?? -.infinity) && value <= (maximum ?? .infinity)
+        }
+    }
+
+    /// Keep the first occurrence of a tie. Never retain a list of matching moves.
+    func extreme(highest: Bool, value: (Int) -> Float?) -> Int? {
+        var best: Float?
+        var position: Int?
+        for offset in 0..<count {
+            guard let candidate = value(first + offset), candidate.isFinite else { continue }
+            if let best, highest ? candidate <= best : candidate >= best { continue }
+            best = candidate
+            position = offset + 1
+        }
+        return position
+    }
+
+    static func length(from start: SIMD3<Float>, to end: SIMD3<Float>) -> Double? {
+        let delta = SIMD3<Double>(end) - SIMD3<Double>(start)
+        let distance = hypot(hypot(delta.x, delta.y), delta.z)
+        return distance.isFinite ? distance : nil
+    }
+
     /// Check only on request, without copying or indexing the whole toolpath.
     func seek(from position: Int, forward: Bool, matches: (Int) -> Bool) -> Int? {
         guard (0...count).contains(position) else { return nil }
@@ -100,6 +137,41 @@ struct PreviewMovesView: View {
     @State private var message: String?
     @State private var visibleOnly = false
     @State private var searchTool: UInt8?
+    @State private var metric: ToolpathColorMode = .speed
+    @State private var minimum = ""
+    @State private var maximum = ""
+
+    private static let metrics: [ToolpathColorMode] = [
+        .speed, .actualSpeed, .volumetricRate, .actualVolumetricRate, .lineWidth, .layerHeight,
+        .fanSpeed, .temperature, .pressureAdvance, .acceleration, .jerk, .layerTime
+    ]
+
+    private func reading(_ mode: ToolpathColorMode, _ segment: ToolpathSegment) -> Float {
+        switch mode {
+        case .speed: segment.feedrate
+        case .actualSpeed: segment.actualFeedrate
+        case .volumetricRate: segment.volumetricRate
+        case .actualVolumetricRate: segment.actualVolumetricRate
+        case .lineWidth: segment.width
+        case .layerHeight: segment.height
+        case .fanSpeed: segment.fanSpeed
+        case .temperature: segment.temperature
+        case .pressureAdvance: segment.pressureAdvance
+        case .acceleration: segment.acceleration
+        case .jerk: segment.jerk
+        case .layerTime, .layerTimeLog: segment.layerDuration
+        case .tool: Float(segment.extruder)
+        case .feature, .colorPrint: .nan
+        }
+    }
+
+    private func bound(_ input: String) -> Double? {
+        input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : CalibrationNumber.parse(input) ?? .nan
+    }
+
+    private var limits: PreviewMoves.Limits? {
+        PreviewMoves.Limits(bound(minimum), bound(maximum))
+    }
 
     init(store: GcodePreviewStore) {
         self.store = store
@@ -144,13 +216,39 @@ struct PreviewMovesView: View {
         return PreviewMoves(first: layer.firstSegment, count: layer.segmentCount, total: path.segments.count)
     }
 
+    private func matches(_ segment: ToolpathSegment) -> Bool {
+        segment.moveType == kind && (kind != .extrude || role == nil || segment.role == role)
+            && (searchTool == nil || searchTool == segment.extruder)
+            && (!visibleOnly || !hiddenByFilter(segment))
+    }
+
+    private func findExtreme(highest: Bool) {
+        guard let moves, let path = store.toolpath, let limits else { return }
+        let match = moves.extreme(highest: highest) { index in
+            let segment = path.segments[index]
+            guard matches(segment) else { return nil }
+            let value = reading(metric, segment)
+            return limits.includes(value) ? value : nil
+        }
+        guard let match else {
+            message = "No matching extrusion on this layer."
+            return
+        }
+        message = nil
+        draft = String(match)
+    }
+
     private func search(_ forward: Bool) {
         guard let moves, let cursor = moves.position(draft), let path = store.toolpath else { return }
+        let selected = metric
+        let interval = limits
         let match = moves.seek(from: cursor, forward: forward) { index in
             let segment = path.segments[index]
-            return segment.moveType == kind && (kind != .extrude || role == nil || segment.role == role)
-                && (searchTool == nil || searchTool == segment.extruder)
-                && (!visibleOnly || !hiddenByFilter(segment))
+            guard matches(segment) else { return false }
+            if kind != .extrude { return true }
+            guard let interval else { return false }
+            return (interval.minimum == nil && interval.maximum == nil)
+                || interval.includes(reading(selected, segment))
         }
         guard let match else {
             message = forward ? "No later match on this layer." : "No earlier match on this layer."
@@ -209,6 +307,7 @@ struct PreviewMovesView: View {
                                 }
                             }
                         }
+                        if kind == .extrude { metricControls }
                         Toggle("Visible moves only", isOn: $visibleOnly)
                         if let searchTool {
                             Button("Search all tools instead of T\(searchTool)") { self.searchTool = nil }
@@ -222,7 +321,7 @@ struct PreviewMovesView: View {
                             Button("Next") { search(true) }.frame(minHeight: 44)
                         }
                         .buttonStyle(.borderless)
-                        .disabled(cursor == nil)
+                        .disabled(cursor == nil || (kind == .extrude && limits == nil))
                         if let message { Text(message).foregroundStyle(.secondary) }
                     }
                     if let cursor, let index = moves.segment(at: cursor), let path = store.toolpath {
@@ -245,7 +344,52 @@ struct PreviewMovesView: View {
             .onChange(of: role) { message = nil }
             .onChange(of: visibleOnly) { message = nil }
             .onChange(of: searchTool) { message = nil }
+            .onChange(of: metric) {
+                minimum = ""
+                maximum = ""
+                message = nil
+            }
+            .onChange(of: minimum) { message = nil }
+            .onChange(of: maximum) { message = nil }
         }
+    }
+
+    @ViewBuilder
+    private var metricControls: some View {
+        Picker("Measure", selection: $metric) {
+            ForEach(Self.metrics) { mode in
+                Text("\(mode.rawValue) (\(mode.unit))").tag(mode)
+            }
+        }
+        HStack {
+            TextField("Minimum", text: $minimum)
+            TextField("Maximum", text: $maximum)
+            Text(metric.unit)
+        }
+        .textFieldStyle(.roundedBorder)
+        .keyboardType(.numbersAndPunctuation)
+        if limits == nil {
+            Text("Enter valid limits in ascending order or leave either field blank.")
+        }
+        HStack {
+            Button("Lowest") { findExtreme(highest: false) }
+            Spacer()
+            Button("Highest") { findExtreme(highest: true) }
+        }
+        .frame(minHeight: 44)
+        .buttonStyle(.borderless)
+        .disabled(limits == nil)
+    }
+
+    private func coordinates(_ point: SIMD3<Float>) -> String {
+        guard point.x.isFinite, point.y.isFinite, point.z.isFinite else { return "Unavailable" }
+        return String(format: "X %.3f  Y %.3f  Z %.3f", point.x, point.y, point.z)
+    }
+
+    private func measurement(_ mode: ToolpathColorMode, _ segment: ToolpathSegment) -> some View {
+        let value = reading(mode, segment)
+        return LabeledContent(mode.rawValue,
+            value: value.isFinite ? String(format: "%.3f", value) + " " + mode.unit : "Unavailable")
     }
 
     private func details(_ segment: ToolpathSegment) -> some View {
@@ -254,16 +398,43 @@ struct PreviewMovesView: View {
             LabeledContent("Tool", value: "T\(segment.extruder)")
             if segment.isExtrusion {
                 LabeledContent("Line type", value: ToolpathRole.name(segment.role))
-                LabeledContent("Line width", value: String(format: "%.3f mm", segment.width))
+                measurement(.lineWidth, segment)
+                measurement(.layerHeight, segment)
             }
             if !segment.isPoint {
-                LabeledContent("Speed", value: String(format: "%.1f mm/s", segment.feedrate))
+                LabeledContent("Start (mm)", value: coordinates(segment.start))
+                LabeledContent("Change (mm)", value: coordinates(segment.end - segment.start))
+                if let length = PreviewMoves.length(from: segment.start, to: segment.end) {
+                    LabeledContent("Segment length", value: String(format: "%.3f mm", length))
+                }
             }
-            LabeledContent("End (mm)", value: String(format: "X %.3f  Y %.3f  Z %.3f",
-                segment.end.x, segment.end.y, segment.end.z))
+            LabeledContent("End (mm)", value: coordinates(segment.end))
             if hiddenByFilter(segment) {
                 Text("This move is hidden by the current preview filters. Go keeps those filters.")
                     .foregroundStyle(.secondary)
+            }
+        }
+        if !segment.isPoint {
+            Section {
+                if segment.timeSeconds.isFinite, segment.timeSeconds >= 0 {
+                    LabeledContent("Move time", value: String(format: "%.4f s", segment.timeSeconds))
+                }
+                measurement(.layerTime, segment)
+                measurement(.speed, segment)
+                measurement(.actualSpeed, segment)
+                if segment.isExtrusion {
+                    measurement(.volumetricRate, segment)
+                    measurement(.actualVolumetricRate, segment)
+                    measurement(.temperature, segment)
+                    measurement(.fanSpeed, segment)
+                    measurement(.pressureAdvance, segment)
+                }
+                measurement(.acceleration, segment)
+                measurement(.jerk, segment)
+            } header: {
+                Text("Engine estimates")
+            } footer: {
+                Text("Actual Speed and Actual Flow are calculated by OrcaSlicer. No printer telemetry is used. Zero may indicate missing data.")
             }
         }
     }

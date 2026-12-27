@@ -208,6 +208,10 @@ Tap the **moves** counter or press **Command-J** to inspect the top visible laye
 
 The 25%, 50% and 75% buttons select the nearest move by count. **Visible moves only** respects the current display filters. At an actual move, **Search only T…** restricts both directions to its tool. Return to all tools to remove the restriction. These controls affect search without changing the displayed toolpath.
 
+For **Extrusion**, select a measure such as Flow or Layer Height. Set either or both inclusive limits. Dot and comma decimals are accepted. Previous and Next start beside the current cursor. **Lowest** and **Highest** scan just this layer, respect the same filters and select the first tied result. Changing the measure clears both limits. Check a range with no matching segments, then compare the result with the corresponding legend.
+
+Inspect the calculated segment length, coordinate changes, move time and layer duration. Compare requested and calculated speed and flow, line height, nozzle temperature, fan, pressure advance, acceleration and jerk with the desktop preview. Values come from the engine. A zero can indicate unavailable data. Point markers have no travel length or speed readout.
+
 Review the selected tool, end position and available line details. **Go** applies the position to the existing move slider. **Cancel** leaves it unchanged. The search also finds hidden moves and warns when a preview filter hides the result. To see the marker, enable the corresponding toolbar filter or line type.
 
 On the iPad, start playback and open the move counter. Check that playback stops. Search backward from **End** for a seam, then forward from **Start** for an outer wall. Test a layer without a tool change. Compare the endpoint with the tool marker, toggle visibility, try **Cancel** and check that switching files clears the draft.
