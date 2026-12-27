@@ -4,22 +4,78 @@ import Foundation
 
 /// Search labels only. Nozzle capabilities and compatibility come from the engine.
 struct PresetQuery {
-    private let terms: [String]
+    private struct Term {
+        let text: String
+        let excluded: Bool
+        var millimetres: Double?
+    }
+
+    private let terms: [Term]
 
     init(_ input: String) {
+        // iPadOS may substitute smart quotes while the user is typing.
+        var quoted = false
+        var token = ""
         var words = [String]()
-        for part in input.split(whereSeparator: { $0.isWhitespace }) {
-            var token = part.lowercased().replacingOccurrences(of: ",", with: ".")
-            if token == "mm", let previous = words.last, Double(previous) != nil { continue }
-            if token.hasSuffix("mm"), Double(token.dropLast(2)) != nil { token.removeLast(2) }
-            words.append(token)
+        for c in input.lowercased() {
+            if c == "\"" || c == "“" || c == "”" || c == "„" {
+                quoted.toggle()
+            } else if c.isWhitespace && !quoted {
+                if !token.isEmpty {
+                    words.append(token)
+                    token = ""
+                }
+            } else {
+                token.append(c)
+            }
         }
-        terms = words
+        if !token.isEmpty { words.append(token) }
+
+        var parsed = [Term]()
+        for word in words {
+            let excluded = word.hasPrefix("-") && word.count > 1
+            var text = excluded ? String(word.dropFirst()) : word
+            if text == "mm", !excluded, let previous = parsed.last, previous.millimetres == nil,
+               let value = Self.number(previous.text) {
+                parsed[parsed.count - 1].millimetres = value
+                continue
+            }
+            if text.contains(","), Self.number(text.replacingOccurrences(of: "mm", with: "")) != nil {
+                text = text.replacingOccurrences(of: ",", with: ".")
+            }
+            let value = text.hasSuffix("mm") ? Self.number(String(text.dropLast(2))) : nil
+            parsed.append(Term(text: text, excluded: excluded, millimetres: value))
+        }
+        terms = parsed
+    }
+
+    private static func number(_ text: String) -> Double? {
+        guard !text.isEmpty, text.allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }),
+              let value = Double(text.replacingOccurrences(of: ",", with: ".")), value.isFinite else { return nil }
+        return value
+    }
+
+    /// Match a complete numeric label, including forms such as 0.40mm or 0.4 nozzle.
+    private static func contains(_ mm: Double, in name: String) -> Bool {
+        name.split(whereSeparator: { $0.isWhitespace || "()[]/@+".contains($0) }).contains { word in
+            var raw = word.lowercased()
+            // Prusa high-flow printer labels include HF0.4 and HF0.6.
+            if raw.hasPrefix("hf") { raw.removeFirst(2) }
+            if raw.hasSuffix("mm") { raw.removeLast(2) }
+            return number(raw) == mm
+        }
     }
 
     func matches(name: String, vendor: String) -> Bool {
         terms.allSatisfy { term in
-            name.localizedCaseInsensitiveContains(term) || vendor.localizedCaseInsensitiveContains(term)
+            let found: Bool
+            if let mm = term.millimetres {
+                found = Self.contains(mm, in: name)
+            } else {
+                found = name.localizedCaseInsensitiveContains(term.text)
+                    || vendor.localizedCaseInsensitiveContains(term.text)
+            }
+            return found != term.excluded
         }
     }
 }
@@ -52,6 +108,12 @@ enum PresetHistory {
         read(data).filter { $0.kind == kind }.compactMap { recent in
             entries.first { key($0) == recent }
         }
+    }
+
+    static func removing(_ key: PresetKey, in data: Data) -> Data {
+        let existing = read(data)
+        guard existing.contains(key) else { return data }
+        return (try? JSONEncoder().encode(existing.filter { $0 != key })) ?? data
     }
 
     static func clearing(_ kind: Int32, in data: Data) -> Data {

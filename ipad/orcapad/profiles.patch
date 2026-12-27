@@ -144,7 +144,7 @@ index 306fb7d..25107a4 100644
          .sheet(isPresented: $aboutPresented) { AboutView() }
          .sheet(item: Binding(
 diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
-index db4dacf..a0cfaaa 100644
+index db4dacf..b154b03 100644
 --- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 +++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
 @@ -4,5 +4,4 @@
@@ -400,21 +400,54 @@ index db4dacf..a0cfaaa 100644
 +        let favorites = (try? JSONDecoder().decode(Set<PresetKey>.self, from: favoritesData)) ?? []
          let sections = groups(favorites)
          Section {
-@@ -1438,4 +1432,5 @@ private struct InlinePresetList: View {
+@@ -1425,4 +1419,5 @@ private struct InlinePresetList: View {
+                 TextField("Search presets", text: $search)
+                     .accessibilityIdentifier("presets.search")
++                    .accessibilityHint("Use quotes for phrases, a minus sign to exclude a term, or mm for an exact size.")
+                     .textFieldStyle(.plain)
+                     .autocorrectionDisabled()
+@@ -1438,11 +1433,23 @@ private struct InlinePresetList: View {
              .frame(minHeight: 44)
              .font(.callout)
 +            filters
              if filterCompatible && globalFilter && entries.contains(where: { !$0.isCompatible }) {
                  Toggle("Show incompatible presets", isOn: $showIncompatible)
-@@ -1444,4 +1439,7 @@ private struct InlinePresetList: View {
-             if sections.isEmpty {
-                 Text("No matching presets").foregroundStyle(.secondary)
-+                if !search.isEmpty || scope != .all || vendor != nil {
-+                    Button("Reset filters", action: resetFilters).frame(minHeight: 44)
+                     .font(.callout)
+             }
+-            if sections.isEmpty {
+-                Text("No matching presets").foregroundStyle(.secondary)
++            HStack {
++                let count = sections.reduce(0) { $0 + $1.entries.count }
++                Text(count == 0 ? "No matching presets" : count == 1 ? "1 preset" : "\(count) presets")
++                    .foregroundStyle(.secondary)
++                    .monospacedDigit()
++                    .accessibilityIdentifier("presets.matchCount")
++                Spacer(minLength: 4)
++                if !search.isEmpty || scope != .all || vendor != nil || showIncompatible {
++                    Button("Reset filters", action: resetFilters)
++                        .buttonStyle(.borderless)
++                        .frame(minHeight: 44)
 +                }
              }
++            .font(.callout)
          }
-@@ -1455,6 +1453,6 @@ private struct InlinePresetList: View {
+         ForEach(sections, id: \.vendor) { group in
+@@ -1450,4 +1457,14 @@ private struct InlinePresetList: View {
+                 ForEach(group.entries, id: \.name) { entry in
+                     row(entry, favorites: favorites)
++                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
++                            if scope == .recent {
++                                Button {
++                                    recentData = PresetHistory.removing(PresetKey(kind, entry), in: recentData)
++                                } label: {
++                                    Label("Remove from recent", systemImage: "clock.badge.xmark")
++                                }
++                                .tint(.orange)
++                            }
++                        }
+                 }
+             }
+@@ -1455,6 +1472,6 @@ private struct InlinePresetList: View {
      }
 
 -    private func row(_ entry: PresetEntry, favorites: Set<PresetFavorite>) -> some View {
@@ -423,7 +456,7 @@ index db4dacf..a0cfaaa 100644
 +        let key = PresetKey(kind, entry)
          let marked = favorites.contains(key)
          return HStack(spacing: 4) {
-@@ -1501,9 +1499,6 @@ private struct InlinePresetList: View {
+@@ -1501,9 +1518,6 @@ private struct InlinePresetList: View {
  }
 
 -/// Desktop ConfigWizard parity (user spec): pick printers, then CHECK the
@@ -435,7 +468,7 @@ index db4dacf..a0cfaaa 100644
 +/// does not change the active engine selection or its compatibility flags.
  struct SetupWizardSheet: View {
      let presets: PresetStore
-@@ -1520,5 +1515,26 @@ struct SetupWizardSheet: View {
+@@ -1520,5 +1534,26 @@ struct SetupWizardSheet: View {
      @State private var selectedPrinters: Set<String> = []
      @State private var selectedFilaments: Set<String> = []
 -    @State private var search = ""
@@ -463,7 +496,7 @@ index db4dacf..a0cfaaa 100644
 +    }
 
      var body: some View {
-@@ -1535,7 +1551,24 @@ struct SetupWizardSheet: View {
+@@ -1535,7 +1570,24 @@ struct SetupWizardSheet: View {
 
                  List {
 -                    switch step {
@@ -491,7 +524,7 @@ index db4dacf..a0cfaaa 100644
 +                        }
                      }
                  }
-@@ -1560,97 +1593,52 @@ struct SetupWizardSheet: View {
+@@ -1560,97 +1612,52 @@ struct SetupWizardSheet: View {
          }
          .onAppear {
 -            selectedPrinters = presets.installedPrinters
@@ -624,14 +657,14 @@ index db4dacf..a0cfaaa 100644
 -
      private func checkRow(
          name: String, checked: Bool, hint: String?, action: @escaping () -> Void
-@@ -1663,5 +1651,5 @@ struct SetupWizardSheet: View {
+@@ -1663,5 +1670,5 @@ struct SetupWizardSheet: View {
                      Text(name)
                          .foregroundStyle(Color.primary)
 -                        .lineLimit(1)
 +                        .lineLimit(2)
                          .minimumScaleFactor(0.6)
                      if let hint {
-@@ -1673,5 +1661,8 @@ struct SetupWizardSheet: View {
+@@ -1673,5 +1680,8 @@ struct SetupWizardSheet: View {
                  Spacer()
              }
 +            .frame(minHeight: 44)

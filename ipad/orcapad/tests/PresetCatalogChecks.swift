@@ -32,3 +32,27 @@ for number in 0..<12 {
 let printers = PresetHistory.read(history).filter { $0.kind == 0 }
 precondition(printers.count == 8 && printers.first?.name == "11" && printers.last?.name == "4")
 precondition(PresetHistory.read(PresetHistory.clearing(0, in: history)) == [pla])
+
+// Quotes, vendor exclusions and full-size tokens share one query with Setup.
+for phrase in ["\"Bambu Lab A1\" -mini 0,40mm", "“bambu lab” -Prusa", "„Lab A1“ 0.40 mm"] {
+    precondition(PresetQuery(phrase).matches(name: printer, vendor: "BBL"))
+}
+for phrase in ["\"Bambu A1\"", "-\"Lab A1\"", "-BBL", "-0,4 mm", "0.04mm"] {
+    precondition(!PresetQuery(phrase).matches(name: printer, vendor: "BBL"))
+}
+let nozzle = PresetQuery("0,40 mm")
+for label in ["Prusa MK4 MMU3 HF0.4 nozzle", "0.4+0.6", "0.6+0.4", "0.400mm Standard"] {
+    precondition(nozzle.matches(name: label, vendor: ""))
+}
+for label in ["0.45mm", "10.4 nozzle", "HF0.42", "0.04mm", "A1 0.6 nozzle"] {
+    precondition(!nozzle.matches(name: label, vendor: ""))
+}
+precondition(!PresetQuery("\"Lab A1\" -mini").matches(name: "Bambu Lab A1 mini", vendor: "BBL"))
+precondition(PresetQuery("PLA-CF -silk").matches(name: "Generic PLA-CF", vendor: "Generic"))
+var recent = Data()
+for key in [user, other, a1, pla] { recent = PresetHistory.recording(key, in: recent) }
+let removed = PresetHistory.removing(a1, in: recent)
+precondition(PresetHistory.read(removed) == [pla, other, user])
+precondition(PresetHistory.removing(a1, in: removed) == removed)
+precondition(PresetHistory.removing(a1, in: old) != old)
+precondition(favorites == [a1])

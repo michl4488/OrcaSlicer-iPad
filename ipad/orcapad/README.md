@@ -174,9 +174,11 @@ On the iPad, restore the A1 combination, select a Prusa MK4, then return to the 
 
 The printer, filament and process lists accept multiple search terms in any order. Each term can match the vendor or the profile name. Try `Prusa 0,4mm MK4` or `standard A1 0.20`. Both decimal separators work for numeric search terms. The search uses profile labels. The engine determines compatibility.
 
-Use **All presets** to filter by favorites, recent selections or origin. Combine that filter with **All vendors** to narrow results to one manufacturer. **Reset filters** clears a search with no matches and restores the default compatibility filter. A star changes only the favorite status.
+Use quotes for an ordered phrase and a leading minus to exclude a word or phrase. Try `"Bambu Lab A1" -mini 0,40mm`. An explicit mm suffix matches a complete numeric size in the label, including `0.4 nozzle`, `HF0.4` and dual-size labels. It does not verify installed hardware.
 
-**Recently used** keeps up to eight confirmed system or user selections per preset kind on this device. The list includes choices for additional filament slots. It excludes project and external presets, canceled switches and temporary selections made by the comparison tool. Installation, compatibility, search and vendor filters still apply. In **Recently used**, open the list menu and choose **Clear recent list** to clear just that kind. This leaves favorites and the active configuration intact.
+Use **All presets** to filter by favorites, recent selections or origin. Combine that filter with **All vendors** to narrow results to one manufacturer. The count reflects the current filters. **Reset filters** clears the search, scope and vendor, and restores the default compatibility filter. A star changes only the favorite status.
+
+**Recently used** keeps up to eight confirmed system or user selections per preset kind on this device. The list includes choices for additional filament slots. It excludes project and external presets, canceled switches and temporary selections made by the comparison tool. Installation, compatibility, search and vendor filters still apply. In **Recently used**, swipe left and choose **Remove from recent** to forget one entry. To forget a category, open the list menu and choose **Clear recent list** to clear just that kind. This leaves favorites and the active configuration intact.
 
 On the iPad, edit the active preset and tap its selected row again. The edit should remain. Cancel a switch to another preset, then complete a switch and inspect **Recently used**. Change printer, check hidden incompatible entries, compare profiles and restart. Confirm the order, favorite stars and current selection.
 
