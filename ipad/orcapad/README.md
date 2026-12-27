@@ -6,7 +6,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 
 - [bally199/OrcaPad](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) at `7e5e564a063a2d63226db25960a82c1b5247d181` from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Both development teams provided the technical foundation. The gitlink preserves their source and history.
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
-- [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
+- [offline.patch](offline.patch) records changes on 2026-12-26 and 2026-12-27. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar, warnings in Preview and the [device checklist](DeviceCheck.swift) in About. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
 - [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The tool panel also uses the existing OrcaPad fill and triangle selection modes. The upstream checkout remains pinned.
@@ -115,9 +115,21 @@ This runner produces Linux host and original desktop measurements only. Device i
 
 ## Signing and device checks
 
-Open the generated Distribution/OrcaPad.xcodeproj in Xcode. Select the internal OrcaPadApp scheme, Automatic Signing and your own development team. Use an available bundle identifier in the app target (provisional default `io.github.michl4488.iPadOrca`). Select the paired iPad and run with a development signature. For a modified copy, commit changes to the integration patch in your checkout and rebuild to refresh the source reference.
+### Install with a free Personal Team
 
-After provisioning, test **iPad Orca** offline. Keep printer connections and print jobs disabled. Record the iPad model, iPadOS version, app version, build and source commit from About.
+1. On the Mac, sign in with your Apple Account in **Xcode → Settings → Accounts**. A free Personal Team supports testing on your own device. Xcode needs network access for provisioning. Keep account details, certificates and signing profiles out of Git.
+2. Connect the unlocked iPad to the Mac, trust the computer and let Xcode finish pairing in **Window → Devices and Simulators**. On the iPad, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm when prompted.
+3. Open the generated `Distribution/OrcaPad.xcodeproj` at the path printed by [project mode](#generate-the-signing-project). The separate `iPadOrca.xcodeproj` is the old prototype. In the generated **OrcaPadApp** target, select **Signing & Capabilities → Automatically manage signing** and your **Personal Team**.
+4. Choose the **OrcaPadApp** scheme and the physical iPad as the run destination. Select **Product → Run**. If iPadOS requests developer trust, verify your own account in **Settings → General → VPN & Device Management**. Stop the Xcode session and open **iPad Orca** again from the Home Screen.
+5. Keep the same team and bundle ID for subsequent installs. Free provisioning typically expires after seven days. Use **Run** again to renew. For source changes, commit the integration edits and regenerate the project to refresh its source reference.
+
+If registration fails, check the team and use a unique bundle ID in the app target. Keep the same `BUNDLE_ID` for future project generation. If the device is unavailable, check pairing, Developer Mode and Xcode support for its iPadOS version. Record the first error and the Xcode and iPadOS versions without credentials or device identifiers.
+
+### Record a device test
+
+After provisioning, test offline. Keep printer connections and print jobs disabled. After the model check, open **File → About iPad Orca → Device check**. Mark only what you observed. A GPU name and the scene triangle count alone cannot establish that rendering worked. Simulator sessions cannot record physical passes.
+
+Use **Copy report** before leaving the screen or changing the scene. Paste into a local note within ten minutes and add the iPad model, test fixture and any failure steps manually. The checklist resets with the view or scene revision. The copy stays on the local clipboard until it expires or is replaced. The app sends no report and changes no version.
 
 1. **0.0.6** — Copy [Cube.stl](../Cube.stl) to Files. Confirm installation, launch the signed app from the iPad, choose **Import model** on Home and open the STL. Check that the 20 mm cube appears on the plate and responds to rotation and zoom in the Metal viewer. Record each result separately.
 2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.

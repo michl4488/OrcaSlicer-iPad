@@ -2,7 +2,7 @@
 
 iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](AUTHORS.md)
 
-**For iPad Orca 0.0.5 (build 5), [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac.** This is the active SwiftUI client with OrcaSlicer 2.5.4. The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
+**For iPad Orca 0.0.5 (build 5), [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac.** This is the active SwiftUI client with OrcaSlicer 2.5.4. Run `bash ipad/orcapad/build.sh doctor` after initializing both submodules to check the Mac without compiling. See [Personal Team signing and device checks](orcapad/README.md#signing-and-device-checks). The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
 
 This is an independent AGPL v3 port. The desktop application remains unchanged.
 [German setup](README.de.md) · [Prototype baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
