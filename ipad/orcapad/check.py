@@ -173,6 +173,21 @@ def check_move_jump(preview):
                ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])
 
 
+def check_preview_inspection(preview):
+    check_text(preview / "PreviewTabView.swift",
+               ["preview.lineTypeFilter", "store.isolateRole(summary.role)", "store.hiddenRoles.removeAll()",
+                "preview.bookmarks", "bookmarks.removeAll()", "store.restorePosition(position)",
+                "focusedLayers = position.plate", "position.previousLower.map"])
+    path = preview / "PreviewInspection.swift"
+    check_text(path, ["position.canRestore(identity: loadedIdentity", "layerRange == plate",
+                      "hiddenRoles = position.hidden", "showSeams = position.seams",
+                      "bookmarks.remove(atOffsets:", "guard !alreadySaved else"],
+               ["UserDefaults", "GcodeToolpath", "ToolpathSegment"])
+    source = path.read_text()
+    require(source.index("setLayerRange(lower:") < source.index("setTopLayerProgress(position.move)"),
+            "restore layer before move")
+
+
 def check_device_panel(app):
     check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
     check_text(app / "DeviceCheck.swift",
@@ -211,6 +226,7 @@ def check(stage, pad):
     check_touch(client)
     check_layer_jump(client / "Features/Preview")
     check_move_jump(client / "Features/Preview")
+    check_preview_inspection(client / "Features/Preview")
     app = client / "App"
     check_device_panel(app)
     check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",

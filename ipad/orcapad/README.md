@@ -162,6 +162,13 @@ Review the selected tool, end position and available line details. **Go** applie
 
 On the iPad, start playback and open the move counter. Check that playback stops. Search backward from **End** for a seam, then forward from **Start** for an outer wall. Test a layer without a tool change. Compare the endpoint with the tool marker, toggle visibility, try **Cancel** and check that switching files clears the draft.
 
+### Compare toolpaths
+
+- In the Preview toolbar, open **Line type → Show only** and choose a role such as **Outer wall** or **Support**. You can also press and hold a line in the **Line Type** legend, use a secondary click or choose the VoiceOver action. A normal tap still toggles just that row. **Show all line types** clears the extrusion filter. Travel, markers and the color scheme have independent controls.
+- Tap **Bookmarks** or press **Command-B**. Enter an optional name and tap **Add bookmark**. Reopen the list and tap a position to restore its plate selection, layer range, one-layer mode, move, scheme and visibility filters. The camera stays in place. Swipe to delete a position or tap **Edit**. Bookmarks belong to the current preview session and clear when another toolpath loads.
+
+On the iPad, isolate a wall, scrub halfway through a layer and save a bookmark. Change plates, enable one-layer mode, show all line types and save another position. Switch between them and check the visible paths, move count and lower slider handle after leaving one-layer mode. Re-slice and verify that the list is empty. Neither operation changes the G-code.
+
 ## Rapid preview changes
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.

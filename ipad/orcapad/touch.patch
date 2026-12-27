@@ -867,29 +867,31 @@ index 6810ab4..2a43828 100644
                  .font(.caption2.monospaced())
                  .padding(.horizontal, 6)
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-index 23aa5b5..141ff0e 100644
+index 23aa5b5..8791a7f 100644
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-@@ -23,6 +23,10 @@ struct PreviewTabView: View {
+@@ -23,6 +23,12 @@ struct PreviewTabView: View {
      /// externally opened file, while every new slice replaces it.
      @State private var consumedSliceJob: UInt64?
 -    /// Desktop "Jump to layer": typed layer number.
 -    @State private var jumpLayerText = ""
 +    @State private var layerJumpPresented = false
 +    @State private var moveJumpPresented = false
++    @State private var bookmarks: [PreviewBookmark] = []
++    @State private var bookmarksPresented = false
 +    @State private var focusedLayers: Range<Int>?
 +    @State private var savedRange: (identity: String?, lower: Int)?
 +    @Environment(\.scenePhase) private var scenePhase
 +    @State private var playback: Task<Void, Never>?
      /// Desktop layer ticks: custom G-code (pause / colour change / custom).
      @State private var ticksPresented = false
-@@ -92,5 +96,4 @@ struct PreviewTabView: View {
+@@ -92,5 +98,4 @@ struct PreviewTabView: View {
              guard let outcome = environment.slicing.lastOutcome,
                    consumedSliceJob != outcome.jobID else { return }
 -            consumedSliceJob = outcome.jobID
              // ColorPrint scheme inputs: the slot colours + colour-change
              // ticks captured at load (ticks are document state; a re-slice
-@@ -98,4 +101,8 @@ struct PreviewTabView: View {
+@@ -98,4 +103,8 @@ struct PreviewTabView: View {
              let filamentColours = environment.presets.filamentSlots.map(\.colour)
              let colourChanges = (await environment.document.customGcodes()) ?? []
 +            // A newer slice or an explicit file open can win during the await.
@@ -898,12 +900,14 @@ index 23aa5b5..141ff0e 100644
 +            consumedSliceJob = outcome.jobID
              if outcome.plateSections.isEmpty {
                  await store.load(
-@@ -122,5 +129,11 @@ struct PreviewTabView: View {
+@@ -122,5 +131,13 @@ struct PreviewTabView: View {
                  )
              }
 -            frameRequest += 1
 +        }
 +        .onChange(of: store.loadedIdentity) { _, identity in
++            bookmarksPresented = false
++            bookmarks.removeAll()
 +            focusedLayers = nil
 +            savedRange = nil
 +            layerJumpPresented = false
@@ -911,7 +915,7 @@ index 23aa5b5..141ff0e 100644
 +            if identity != nil { frameRequest += 1 }
          }
          .fileImporter(
-@@ -236,6 +249,6 @@ struct PreviewTabView: View {
+@@ -236,6 +253,6 @@ struct PreviewTabView: View {
                      return
                  }
 +                consumedSliceJob = environment.slicing.lastOutcome?.jobID
@@ -919,7 +923,7 @@ index 23aa5b5..141ff0e 100644
 -                frameRequest += 1
              }
          case .failure(let error):
-@@ -316,41 +329,37 @@ struct PreviewTabView: View {
+@@ -316,41 +333,42 @@ struct PreviewTabView: View {
              .ignoresSafeArea()
 
 -            // One wide top pill bar (Plate-style chrome): Scheme | View |
@@ -974,6 +978,11 @@ index 23aa5b5..141ff0e 100644
              }
 +            .padding(.top, 8)
 +        }
++        .sheet(isPresented: $bookmarksPresented) {
++            if let current = store.position(plate: focusedLayers, previousLower: savedRange?.lower) {
++                PreviewBookmarksView(current: current, bookmarks: $bookmarks, restore: restoreBookmark)
++            }
++        }
 +        .sheet(isPresented: $moveJumpPresented) {
 +            PreviewMovesView(store: store)
 +        }
@@ -990,18 +999,25 @@ index 23aa5b5..141ff0e 100644
 +            moveJumpPresented = false
          }
          // Hardware-keyboard parity for the preview sliders (desktop arrow
-@@ -388,5 +397,5 @@ struct PreviewTabView: View {
+@@ -388,5 +406,5 @@ struct PreviewTabView: View {
          Button("Move forward ×5", action: { scrubMoves(5) })
              .keyboardShortcut(.rightArrow, modifiers: .shift)
 -        Button("One layer mode", action: { store.oneLayerMode.toggle() })
 +        Button("One layer mode", action: { toggleSingleLayer() })
              .keyboardShortcut("l", modifiers: [])
          Button("G-code window", action: { lineWindowPresented.toggle() })
-@@ -394,14 +403,159 @@ struct PreviewTabView: View {
+@@ -394,14 +412,166 @@ struct PreviewTabView: View {
      }
 
 -    /// Translates the visible layer band (top handle first, span kept);
 -    /// in one-layer mode the store collapses it to single-layer walking.
++    private func restoreBookmark(_ position: PreviewPosition) -> Bool {
++        guard store.restorePosition(position) else { return false }
++        focusedLayers = position.plate
++        savedRange = position.previousLower.map { (identity: store.loadedIdentity, lower: $0) }
++        return true
++    }
++
 +    private var navigationLayers: Range<Int> {
 +        if let focusedLayers, focusedLayers.contains(store.upperLayer),
 +           focusedLayers.upperBound <= store.layerCount { return focusedLayers }
@@ -1163,7 +1179,7 @@ index 23aa5b5..141ff0e 100644
 +        stopPlayback()
          store.setTopLayerProgress(store.topLayerProgress + delta)
      }
-@@ -409,15 +563,5 @@ struct PreviewTabView: View {
+@@ -409,19 +579,27 @@ struct PreviewTabView: View {
      private func layerLabel(_ index: Int) -> String {
          guard let layer = store.layer(at: index) else { return "\(index + 1)" }
 -        return String(format: "%d · %.2f", index + 1, layer.z)
@@ -1180,8 +1196,43 @@ index 23aa5b5..141ff0e 100644
 +        return String(format: "%d · %.2f mm", index + 1, layer.z)
      }
 
-@@ -440,16 +584,20 @@ struct PreviewTabView: View {
+     // MARK: Bottom panel: move scrubber + scheme controls
+
++    private var lineTypeMenu: some View {
++        Menu {
++            Button("Show all line types") { store.hiddenRoles.removeAll() }
++                .disabled(store.hiddenRoles.isEmpty)
++            Section("Show only") {
++                ForEach(store.roles) { item in
++                    Button(ToolpathRole.name(item.role)) { store.isolateRole(item.role) }
++                }
++            }
++        } label: {
++            ChromeToolLabel(symbol: store.hiddenRoles.isEmpty ? "line.3.horizontal.decrease.circle"
++                                                             : "line.3.horizontal.decrease.circle.fill",
++                            label: "Line type")
++        }
++        .disabled(store.roles.isEmpty)
++        .accessibilityIdentifier("preview.lineTypeFilter")
++    }
++
+     /// Preview chrome: ONE wide, horizontally SCROLLABLE pill with direct
+     /// (de-nested) controls: Scheme menu | travel / seams / retractions /
+@@ -439,17 +617,33 @@ struct PreviewTabView: View {
+                     ChromeToolLabel(symbol: "paintpalette", label: "Scheme")
                  }
++                lineTypeMenu
++                Button {
++                    stopPlayback()
++                    bookmarksPresented = true
++                } label: {
++                    ChromeToolLabel(symbol: bookmarks.isEmpty ? "bookmark" : "bookmark.fill",
++                                    label: "Bookmarks")
++                }
++                .buttonStyle(.plain)
++                .disabled(store.layerCount == 0)
++                .keyboardShortcut("b", modifiers: .command)
++                .accessibilityIdentifier("preview.bookmarks")
                  if store.sections.count > 1 {
 -                    // Slice-all results: jump the layer range onto one
 -                    // plate's layers (the whole plate stack stays rendered).
@@ -1206,14 +1257,14 @@ index 23aa5b5..141ff0e 100644
 +                            .disabled(section.layerRange.isEmpty)
                          }
                      } label: {
-@@ -475,5 +623,5 @@ struct PreviewTabView: View {
+@@ -475,5 +669,5 @@ struct PreviewTabView: View {
                  }
                  barToggle("1.circle", "1 layer", store.oneLayerMode) {
 -                    store.oneLayerMode.toggle()
 +                    toggleSingleLayer()
                  }
                  barToggle("list.bullet.rectangle", "Legend", showLegend) {
-@@ -560,10 +708,15 @@ struct PreviewTabView: View {
+@@ -560,10 +754,15 @@ struct PreviewTabView: View {
      /// screen the slider gets a row of its own.
      private var bottomPanel: some View {
 -        let layout = isRegular
@@ -1235,7 +1286,7 @@ index 23aa5b5..141ff0e 100644
 +            }
          }
          .padding(.horizontal, 16)
-@@ -576,29 +729,63 @@ struct PreviewTabView: View {
+@@ -576,29 +775,63 @@ struct PreviewTabView: View {
      @ViewBuilder
      private var moveSlider: some View {
 -            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -1313,7 +1364,7 @@ index 23aa5b5..141ff0e 100644
 +            .keyboardShortcut("j", modifiers: .command)
              if !isRegular { Spacer(minLength: 0) }
              // Desktop layer ticks: custom G-code at the top visible layer.
-@@ -649,14 +836,20 @@ struct PreviewTabView: View {
+@@ -649,14 +882,20 @@ struct PreviewTabView: View {
                  .buttonStyle(.plain)
              }
 -            // Desktop "Jump to layer": type a layer number, land on it.
@@ -1343,7 +1394,7 @@ index 23aa5b5..141ff0e 100644
 +            .keyboardShortcut("l", modifiers: .command)
      }
 
-@@ -681,13 +874,16 @@ struct PreviewTabView: View {
+@@ -681,13 +920,25 @@ struct PreviewTabView: View {
                                  .opacity(hidden ? 0.25 : 1)
                              Text(ToolpathRole.name(summary.role))
 -                                .font(.caption2)
@@ -1360,6 +1411,15 @@ index 23aa5b5..141ff0e 100644
                      }
                      .buttonStyle(.plain)
 +                    .accessibilityValue(hidden ? "Hidden" : "Visible")
++                    .accessibilityAction(named: Text("Show only this line type")) {
++                        store.isolateRole(summary.role)
++                    }
++                    .contextMenu {
++                        Button("Show only \(ToolpathRole.name(summary.role))") {
++                            store.isolateRole(summary.role)
++                        }
++                        Button("Show all line types") { store.hiddenRoles.removeAll() }
++                    }
                  }
              case .speed:
 diff --git a/Sources/OrcaPad/Services/GcodePreviewStore.swift b/Sources/OrcaPad/Services/GcodePreviewStore.swift
