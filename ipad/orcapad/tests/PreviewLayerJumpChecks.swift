@@ -41,3 +41,37 @@ for lower in plate {
         }
     }
 }
+
+precondition(PreviewLayerJump.nearest(0.2, in: plate, lastMatch: true) { heights[$0] } == 6)
+precondition(PreviewLayerJump.nearest(0.36, in: plate, lastMatch: true) { heights[$0] } == 7)
+precondition(PreviewLayerJump.relative(-2, from: 5, in: plate) == 3)
+for offset in [-3, 3, Int.max, Int.min] {
+    precondition(PreviewLayerJump.relative(offset, from: 5, in: plate) == nil)
+}
+for first in [Int.min, 3, 5, 6, Int.max] {
+    for width in [1, 2, 4, 5, Int.max] {
+        let span = PreviewLayerJump.window(start: first, count: width, in: plate)!
+        precondition(span.count == min(width, plate.count))
+        precondition(plate.contains(span.lowerBound) && plate.contains(span.upperBound))
+    }
+}
+precondition(PreviewLayerJump.window(start: 6, count: 4, in: plate) == 4...7)
+precondition(PreviewLayerJump.window(start: 0, count: 0, in: plate) == nil)
+let seconds: [Float] = [0, 0, 0, 10, 20, 10, 15, 5]
+func timed(_ amount: Double, percent: Bool) -> Int? {
+    PreviewLayerJump.elapsed(amount, percent: percent, in: plate) { seconds[$0] }
+}
+precondition(timed(0, percent: true) == 3)
+precondition(timed(50, percent: true) == 4)
+precondition(timed(51, percent: true) == 5)
+precondition(timed(100, percent: true) == 7)
+precondition(timed(0.75, percent: false) == 6)
+precondition(timed(1.1, percent: false) == nil)
+for bad in [-1, 101, Double.nan, .infinity] { precondition(timed(bad, percent: true) == nil) }
+precondition(PreviewLayerJump.elapsed(0, percent: true, in: plate) { _ in 0 } == nil)
+precondition(PreviewLayerJump.elapsed(0, percent: true, in: plate) { _ in .nan } == nil)
+let details = PreviewLayerJump.stats(in: 3...7) { (seconds[$0], $0) }!
+precondition(details.seconds == 60 && details.moves == 25)
+precondition(details.slowest == 4 && details.busiest == 7)
+precondition(PreviewLayerJump.stats(in: 3...7) { _ in (.nan, 1) } == nil)
+precondition(PreviewLayerJump.stats(in: 3...7) { _ in (1, Int.max) } == nil)

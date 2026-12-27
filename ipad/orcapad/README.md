@@ -198,7 +198,11 @@ In Preview, tap **Layer** or press **Command-L**. Choose **First**, **Middle** o
 
 Under **Visible range**, enter **From layer** and **Through layer** using the displayed plate limits, then tap **Show range**. Both endpoints are included. Equal numbers show one layer. **Show whole plate** selects the current plate from its first layer through the last move. Both commands leave one-layer mode. A reversed or out-of-plate interval cannot be applied.
 
-Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma decimal and check the suggested layer before tapping **Go**. The search compares heights to 0.001 mm and chooses the first occurrence on a tie, including sequential prints where Z restarts. It rejects heights outside the displayed precision of the plate’s range. Opening the panel stops playback. A jump uses the existing layer controls and respects one-layer mode.
+Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma decimal and check the suggested layer before tapping **Go**. The search compares heights to 0.001 mm and chooses the first occurrence on a tie, including sequential prints where Z restarts. It rejects heights outside the displayed precision of the plate’s range. Enable **Last match** for the last equally close layer. **Relative layers** accepts signed offsets. **Elapsed minutes** and **Estimated time (%)** locate the first layer reaching that estimated time on this plate, using the engine’s layer durations. No time jump is available without timing data.
+
+Use **Use visible layers** or center a fixed number of layers on the current layer. Previous and Next group shift the draft by its width, overlapping at the plate edges to preserve the count. **Inspect range** totals full layers and moves regardless of visibility filters, adds estimated time and offers jumps to the slowest and busiest layers. Editing the endpoints clears those results. **Show range** applies the draft.
+
+Opening the panel stops playback. A jump uses the existing layer controls and respects one-layer mode.
 
 On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. On the second plate, step five layers across each boundary with Shift and the arrow keys. Drag both handles to the ends, switch plates while in one-layer mode and return to the full stack. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
 

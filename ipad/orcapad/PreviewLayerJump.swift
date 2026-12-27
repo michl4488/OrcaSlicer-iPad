@@ -24,9 +24,73 @@ enum PreviewLayerJump {
         return start...end
     }
 
+    static func relative(_ offset: Int, from current: Int, in layers: Range<Int>) -> Int? {
+        guard layers.contains(current) else { return nil }
+        let (index, overflow) = current.addingReportingOverflow(offset)
+        return !overflow && layers.contains(index) ? index : nil
+    }
+
+    /// Keep a full window at either edge whenever enough layers exist.
+    static func window(start: Int, count: Int, in layers: Range<Int>) -> ClosedRange<Int>? {
+        guard !layers.isEmpty, count > 0 else { return nil }
+        let width = min(count, layers.count)
+        let lower = max(layers.lowerBound, min(start, layers.upperBound - width))
+        return lower...(lower + (width - 1))
+    }
+
+    struct Stats {
+        var seconds = 0.0
+        var moves = 0
+        var slowest: Int?
+        var busiest: Int?
+    }
+
+    static func stats(in range: ClosedRange<Int>, read: (Int) -> (Float, Int)?) -> Stats? {
+        var result = Stats()
+        var slowest: Float = 0
+        var most = 0
+        for index in range {
+            guard let (time, moves) = read(index), time.isFinite, time >= 0,
+                  moves >= 0, moves <= Int.max - result.moves else { return nil }
+            result.seconds += Double(time)
+            result.moves += moves
+            if time > slowest {
+                slowest = time
+                result.slowest = index
+            }
+            if moves > most {
+                most = moves
+                result.busiest = index
+            }
+        }
+        return result
+    }
+
+    /// Walk engine layer estimates in print order, including sequential objects.
+    static func elapsed(_ amount: Double, percent: Bool, in layers: Range<Int>,
+                        time: (Int) -> Float?) -> Int? {
+        guard amount.isFinite, amount >= 0, !layers.isEmpty, !percent || amount <= 100 else { return nil }
+        var total = 0.0
+        for index in layers {
+            guard let value = time(index), value.isFinite, value >= 0 else { return nil }
+            total += Double(value)
+        }
+        let target = percent ? total * (amount / 100) : amount * 60
+        guard total > 0, target <= total else { return nil }
+        if target == 0 { return layers.lowerBound }
+        if target == total { return layers.upperBound - 1 }
+        var elapsed = 0.0
+        for index in layers {
+            guard let value = time(index) else { return nil }
+            elapsed += Double(value)
+            if elapsed >= target { return index }
+        }
+        return nil
+    }
+
     /// The order can restart in sequential prints. Compare displayed Z values
     /// in microns and keep the first occurrence on a tie, without sorting.
-    static func nearest(_ z: Double, in layers: Range<Int>, height: (Int) -> Float?) -> Int? {
+    static func nearest(_ z: Double, in layers: Range<Int>, lastMatch: Bool = false, height: (Int) -> Float?) -> Int? {
         guard z.isFinite, z >= 0 else { return nil }
         let target = (z * 1000).rounded()
         var best: Int?
@@ -37,10 +101,10 @@ enum PreviewLayerJump {
             guard let value = height(index), value.isFinite, value >= 0 else { continue }
             let microns = (Double(value) * 1000).rounded()
             let delta = abs(microns - target)
-            if delta < distance {
+            if delta < distance || (lastMatch && delta == distance) {
                 best = index
                 distance = delta
-                if delta == 0 { return index }
+                if delta == 0 && !lastMatch { return index }
             }
             low = min(low, microns)
             high = max(high, microns)
@@ -58,7 +122,17 @@ struct PreviewLayerJumpView: View {
     let store: GcodePreviewStore
     let showRange: (ClosedRange<Int>) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var byHeight = false
+    private enum JumpMode: String, CaseIterable {
+        case number = "Layer number"
+        case height = "Height (mm)"
+        case relative = "Relative layers"
+        case minutes = "Elapsed minutes"
+        case percent = "Estimated time (%)"
+    }
+    @State private var mode = JumpMode.number
+    @State private var lastMatch = false
+    @State private var stats: PreviewLayerJump.Stats?
+    @State private var width = "5"
     @State private var input = ""
     @State private var first = ""
     @State private var last = ""
@@ -70,14 +144,25 @@ struct PreviewLayerJumpView: View {
     }
 
     private var target: Int? {
-        guard byHeight else { return PreviewLayerJump.index(number: input, in: layers) }
-        guard let z = CalibrationNumber.parse(input) else { return nil }
-        return PreviewLayerJump.nearest(z, in: layers) { store.layer(at: $0)?.z }
+        switch mode {
+        case .number: return PreviewLayerJump.index(number: input, in: layers)
+        case .height:
+            guard let z = CalibrationNumber.parse(input) else { return nil }
+            return PreviewLayerJump.nearest(z, in: layers, lastMatch: lastMatch) { store.layer(at: $0)?.z }
+        case .relative:
+            guard let offset = Int(input.trimmingCharacters(in: .whitespaces)) else { return nil }
+            return PreviewLayerJump.relative(offset, from: store.upperLayer, in: layers)
+        case .minutes, .percent:
+            guard let value = CalibrationNumber.parse(input) else { return nil }
+            return PreviewLayerJump.elapsed(value, percent: mode == .percent, in: layers) {
+                store.layer(at: $0)?.timeSeconds
+            }
+        }
     }
 
     private func jump(_ index: Int) {
         guard layers.contains(index), store.layer(at: index) != nil else { return }
-        store.setLayerRange(lower: min(store.lowerLayer, index), upper: index)
+        store.setLayerRange(lower: max(layers.lowerBound, min(store.lowerLayer, index)), upper: index)
         dismiss()
     }
 
@@ -94,51 +179,28 @@ struct PreviewLayerJumpView: View {
                 if !range.isEmpty {
                     Section("Current plate · Layers \(range.lowerBound + 1)–\(range.upperBound)") {
                         LabeledContent("Current", value: label(store.upperLayer))
-                        Picker("Jump by", selection: $byHeight) {
-                            Text("Layer number").tag(false)
-                            Text("Height (mm)").tag(true)
+                        Picker("Jump by", selection: $mode) {
+                            ForEach(JumpMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
-                        .pickerStyle(.segmented)
-                        .onChange(of: byHeight) { input = "" }
-                        TextField(byHeight ? "Z height in mm" : "Layer number", text: $input)
-                            .keyboardType(byHeight ? .decimalPad : .numberPad)
-                            .id(byHeight)
+                        .onChange(of: mode) { input = "" }
+                        if mode == .height { Toggle("Last match", isOn: $lastMatch) }
+                        if mode == .minutes || mode == .percent {
+                            Text("Uses estimated layer times on this plate, in print order.").font(.caption)
+                        }
+                        TextField(mode.rawValue, text: $input)
+                            .keyboardType(mode == .relative ? .numbersAndPunctuation : .decimalPad)
+                            .id(mode)
                             .onSubmit { if let destination { jump(destination) } }
                             .accessibilityIdentifier("preview.jumpInput")
                         if let destination {
                             Button("Go to \(label(destination))") { jump(destination) }
                                 .frame(minHeight: 44)
                         } else if !input.isEmpty {
-                            Text(byHeight ? "Enter a height within this plate’s layer range."
-                                          : "Enter a layer number in the range above.")
+                            Text("No layer matches this value on the current plate.")
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Section("Visible range") {
-                        rangeField("From layer", value: $first, hint: range.lowerBound + 1)
-                        rangeField("Through layer", value: $last, hint: range.upperBound)
-                        let selected = PreviewLayerJump.interval(from: first, through: last, in: range)
-                        Button("Show range") {
-                            if let selected {
-                                showRange(selected)
-                                dismiss()
-                            }
-                        }
-                        .disabled(selected == nil)
-                        .accessibilityIdentifier("preview.showRange")
-                        if !first.isEmpty && !last.isEmpty && selected == nil {
-                            Text("Use layers on this plate, from lowest to highest.")
-                                .foregroundStyle(.secondary)
-                        }
-                        Button("Show whole plate") {
-                            showRange(range.lowerBound...(range.upperBound - 1))
-                            dismiss()
-                        }
-                        if store.oneLayerMode {
-                            Text("Showing a range or the whole plate turns off one-layer mode.")
-                                .font(.footnote)
-                        }
-                    }
+                    rangeSection(range)
                     Section("Quick navigation") {
                         shortcut("First", range.lowerBound)
                         shortcut("Middle", range.lowerBound + (range.count - 1) / 2)
@@ -153,6 +215,90 @@ struct PreviewLayerJumpView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func setDraft(_ range: ClosedRange<Int>) {
+        first = String(range.lowerBound + 1)
+        last = String(range.upperBound + 1)
+        stats = nil
+    }
+
+    private func windowButtons(_ selected: ClosedRange<Int>, in range: Range<Int>) -> some View {
+        HStack {
+            Button("Previous group") {
+                if let window = PreviewLayerJump.window(start: selected.lowerBound - selected.count,
+                                                       count: selected.count, in: range) { setDraft(window) }
+            }
+            .disabled(selected.lowerBound == range.lowerBound)
+            Spacer()
+            Button("Next group") {
+                if let window = PreviewLayerJump.window(start: selected.upperBound + 1,
+                                                       count: selected.count, in: range) { setDraft(window) }
+            }
+            .disabled(selected.upperBound == range.upperBound - 1)
+        }
+        .buttonStyle(.borderless)
+        .frame(minHeight: 44)
+    }
+
+    @ViewBuilder
+    private func rangeSection(_ range: Range<Int>) -> some View {
+        Section("Visible range") {
+            rangeField("From layer", value: $first, hint: range.lowerBound + 1)
+            rangeField("Through layer", value: $last, hint: range.upperBound)
+            let selected = PreviewLayerJump.interval(from: first, through: last, in: range)
+            Button("Use visible layers") {
+                setDraft(max(range.lowerBound, store.lowerLayer)...store.upperLayer)
+            }
+            if let selected {
+                windowButtons(selected, in: range)
+                Button("Inspect range") {
+                    stats = PreviewLayerJump.stats(in: selected) { index in
+                        guard let layer = store.layer(at: index) else { return nil }
+                        return (layer.timeSeconds, layer.segmentCount)
+                    }
+                }
+                if let stats {
+                    LabeledContent("Layers", value: String(selected.count))
+                    LabeledContent("Moves", value: String(stats.moves))
+                    LabeledContent("Estimated time", value: String(format: "%.2f min", stats.seconds / 60))
+                    if let slowest = stats.slowest { shortcut("Longest time", slowest) }
+                    if let busiest = stats.busiest { shortcut("Most moves", busiest) }
+                }
+            }
+            Button("Show range") {
+                if let selected {
+                    showRange(selected)
+                    dismiss()
+                }
+            }
+            .disabled(selected == nil)
+            .accessibilityIdentifier("preview.showRange")
+            if !first.isEmpty && !last.isEmpty && selected == nil {
+                Text("Use layers on this plate, from lowest to highest.")
+                    .foregroundStyle(.secondary)
+            }
+            Button("Show whole plate") {
+                showRange(range.lowerBound...(range.upperBound - 1))
+                dismiss()
+            }
+            if store.oneLayerMode {
+                Text("Showing a range or the whole plate turns off one-layer mode.")
+                    .font(.footnote)
+            }
+        }
+        .onChange(of: first) { stats = nil }
+        .onChange(of: last) { stats = nil }
+        Section("Around current layer") {
+            rangeField("Number of layers", value: $width, hint: 5)
+            let count = Int(width) ?? 0
+            Button("Center range here") {
+                guard count > 0, let window = PreviewLayerJump.window(
+                    start: store.upperLayer - count / 2, count: count, in: range) else { return }
+                setDraft(window)
+            }
+            .disabled(count < 1 || count > range.count)
         }
     }
 

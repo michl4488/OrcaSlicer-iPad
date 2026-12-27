@@ -218,7 +218,9 @@ def check_layer_jump(preview):
     check_text(preview / "PreviewLayerJump.swift",
                ["layerRange.contains(store.upperLayer)", "CalibrationNumber.parse(input)",
                 "PreviewLayerJump.interval(from: first, through: last, in: range)", "preview.showRange",
-                "store.layer(at: $0)?.z", "store.setLayerRange(lower: min(store.lowerLayer, index), upper: index)"])
+                "store.layer(at: $0)?.z", "max(layers.lowerBound, min(store.lowerLayer, index))",
+                "PreviewLayerJump.elapsed(", "PreviewLayerJump.relative(", "PreviewLayerJump.stats(",
+                "PreviewLayerJump.window(", "lastMatch: lastMatch", "layer.timeSeconds, layer.segmentCount"])
 
 
 def check_move_jump(preview):
