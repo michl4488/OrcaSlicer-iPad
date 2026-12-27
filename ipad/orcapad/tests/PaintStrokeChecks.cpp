@@ -56,6 +56,41 @@ int main()
         orca_paint_mesh_dispose(&mesh);
         return result;
     };
+    // Exercise the same native fill commands the Pencil panel sends on a tap.
+    auto fill = [&](uint8_t layer, int state, double angle, bool propagate, double x = 95.) {
+        expect(orca_plater_volume_paint_fill(plater, object, volume, layer,
+                                            x, 100, 20, 0, 0, -1,
+                                            angle, propagate, state, &revision));
+    };
+    fill(ORCA_PAINT_SUPPORT, 2, 30, false);
+    const auto top = faces(ORCA_PAINT_SUPPORT, 2);
+    check(top.size() == 18, "smart fill covers both top triangles");
+    for (size_t i = 2; i < top.size(); i += 3)
+        check(top[i] == 20, "smart fill stops at vertical sides");
+    fill(ORCA_PAINT_SEAM, 1, 0, true);
+    check(faces(ORCA_PAINT_SEAM, 1) == top, "bucket covers connected flat surface");
+    fill(ORCA_PAINT_MMU, 3, 0, false);
+    check(faces(ORCA_PAINT_MMU, 3).size() == 9, "triangle selects exactly one facet");
+    fill(ORCA_PAINT_MMU, 7, 0, true, 105);
+    orca_paint_mesh colors{};
+    expect(orca_plater_volume_paint(plater, object, volume, ORCA_PAINT_MMU, &colors));
+    check(colors.count == 2 &&
+          ((colors.triangles[0].state == 3 && colors.triangles[1].state == 7) ||
+           (colors.triangles[0].state == 7 && colors.triangles[1].state == 3)),
+          "bucket preserves adjacent color");
+    orca_paint_mesh_dispose(&colors);
+    history(4, 0);
+    fill(ORCA_PAINT_MMU, 0, 0, true, 105);
+    check(faces(ORCA_PAINT_MMU, 3).size() == 9, "bucket eraser respects the color boundary");
+    history(5, 0);
+    for (int i = 0; i < 5; ++i) expect(orca_plater_undo(plater, &revision));
+    history(0, 5);
+    check(faces(ORCA_PAINT_SUPPORT, 2).empty() && faces(ORCA_PAINT_SEAM, 1).empty() &&
+          faces(ORCA_PAINT_MMU, 3).empty(), "undo all fill tools");
+    expect(orca_plater_redo(plater, &revision));
+    check(faces(ORCA_PAINT_SUPPORT, 2) == top, "redo smart fill");
+    expect(orca_plater_undo(plater, &revision));
+
     ipad_orca_paint_dab dabs[] = {{95, 98, 20, 0, 0, -1, 2}, {100, 99, 20, 0, 0, -1, 3},
                                   {105, 101, 20, 0, 0, -1, 2.5}};
     auto stroke = [&](uint8_t layer, int state) {

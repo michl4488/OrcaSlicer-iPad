@@ -91,19 +91,23 @@ def check_pencil(client):
     check_text(client / "Features/Plate/PlateTabView.swift",
                ["openBrush(.support, state: 2)", "openBrush(.seam)", "openBrush(.mmu)",
                 "slots.prefix(PencilBrush.maxSlots)", "onPencilDoubleTap: pencilDoubleTap",
-                "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)"])
+                "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)",
+                "PencilBrush.Tool.allCases", "$document.smartFillAngle", "ViewThatFits(in: .horizontal)"])
     check_text(client / "Viewer/MetalCanvas.swift",
                ["view.addInteraction(pencil)", "pencilInteractionDidTap", "stroke.isEnabled = drawing",
                 "UIPencilInteraction.preferredTapAction != .ignore", "lastPaintGeneration != generation"])
     check_text(client / "Viewer/PencilInput.swift",
                ["touch.type == .pencil", "touch.maximumPossibleForce", "active.matches(brush)",
-                "renderer.paintVolume(for: face) == volume", "PencilBrush.next(", "state = .cancelled"])
+                "renderer.paintVolume(for: face) == volume", "PencilBrush.next(", "state = .cancelled",
+                "tool == other.tool", "angle == other.angle", "PencilBrush.isTap("])
     check_text(client / "Viewer/Renderer.swift",
                ["device.makeBuffer(length: stride * count", "encoder.setVertexBuffer(paintOverlay",
                 "target.layer == .mmu", "filamentColors[slot]", "target.selected * target.first.inverse"],
                ["&paintOverlay,"])
     check_text(client / "Stores/DocumentStore.swift",
-               ["target.matches(paintTarget)", "generation == paintGeneration", ".paintStroke(objectID: target.selection.objectID"])
+               ["target.matches(paintTarget)", "generation == paintGeneration",
+                "target.tool.command(", ".paintStroke(objectID: target.selection.objectID",
+                ".paintFill(objectID: target.selection.objectID", "angleDeg: degrees, propagate: propagate"])
     check_text(client.parent / "OrcaBridge/EnginePlater.swift",
                ["case .paintStroke(", "samples.withUnsafeBufferPointer", "ipad_orca_paint_stroke(",
                 "Int(IPAD_ORCA_MAX_PAINT_DABS)"], ["for dab in dabs", "the stroke painted nothing"])

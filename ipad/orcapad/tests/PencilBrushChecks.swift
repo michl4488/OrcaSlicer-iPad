@@ -25,3 +25,23 @@ precondition(PencilBrush.next(from: end, toward: .zero, spacing: 50) == .zero)
 precondition(PencilBrush.next(from: end, toward: .zero, spacing: 51) == nil)
 precondition(PencilBrush.next(from: end, toward: end, spacing: 0) == nil)
 precondition(PencilBrush.maxDabs == 128)
+
+// Fill modes must never send a drag as dozens of fill commands.
+for tool in PencilBrush.Tool.allCases {
+    precondition(tool.command(samples: 0, angle: 30) == nil)
+    precondition(tool.command(samples: 129, angle: 30) == nil)
+    if tool != .brush {
+        precondition(tool.command(samples: 2, angle: 30) == nil)
+    }
+}
+precondition(PencilBrush.Tool.brush.command(samples: 128, angle: 30) == .stroke)
+precondition(PencilBrush.Tool.bucket.command(samples: 1, angle: 30) == .fill(degrees: 0, propagate: true))
+precondition(PencilBrush.Tool.triangle.command(samples: 1, angle: 30) == .fill(degrees: 0, propagate: false))
+for angle in [1.0, 30, 90] {
+    precondition(PencilBrush.Tool.smart.command(samples: 1, angle: angle) == .fill(degrees: angle, propagate: false))
+}
+for angle in [Double.nan, .infinity, -1, 0, 91] {
+    precondition(PencilBrush.Tool.smart.command(samples: 1, angle: angle) == nil)
+}
+precondition(PencilBrush.isTap(from: .zero, to: CGPoint(x: 0, y: 8)))
+precondition(!PencilBrush.isTap(from: .zero, to: CGPoint(x: 6, y: 6)))

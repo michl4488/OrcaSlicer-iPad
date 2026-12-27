@@ -7,6 +7,36 @@ enum PencilBrush {
     static let maxDabs = 128  // Matches IPAD_ORCA_MAX_PAINT_DABS in the staged bridge.
     static let maxSlots = 32  // TriangleSelector.hpp, ExtruderMax
 
+    enum Command: Equatable, Sendable {
+        case stroke
+        case fill(degrees: Double, propagate: Bool)
+    }
+
+    enum Tool: String, CaseIterable, Sendable {
+        case brush = "Brush"
+        case smart = "Smart fill"
+        case bucket = "Bucket fill"
+        case triangle = "Triangle"
+
+        // Zero selects the bridge's bucket path. Never send it as a smart angle.
+        func command(samples: Int, angle: Double) -> Command? {
+            guard samples > 0, samples <= PencilBrush.maxDabs else { return nil }
+            if self == .brush { return .stroke }
+            guard samples == 1 else { return nil }
+            if self == .smart {
+                guard PencilBrush.angleRange.contains(angle) else { return nil }
+                return .fill(degrees: angle, propagate: false)
+            }
+            return .fill(degrees: 0, propagate: self == .bucket)
+        }
+    }
+
+    static let angleRange = 1.0...90.0
+
+    static func isTap(from start: CGPoint, to end: CGPoint) -> Bool {
+        hypot(end.x - start.x, end.y - start.y) <= 8
+    }
+
     static func radius(_ base: Double, force: Double, maximum: Double) -> Double {
         guard maximum.isFinite, maximum > 0, force.isFinite, force > 0 else { return base }
         return max(0.5, base * (0.25 + 0.75 * min(force / maximum, 1)))

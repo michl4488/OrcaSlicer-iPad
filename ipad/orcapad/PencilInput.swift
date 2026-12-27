@@ -15,6 +15,8 @@ struct PaintTarget: Sendable {
     let volume: VolumeID
     let layer: EnginePlater.PaintLayer
     let state: Int32
+    let tool: PencilBrush.Tool
+    let angle: Double
     let radius: Double
     let pressure: Bool
     let first: simd_double4x4
@@ -24,7 +26,8 @@ struct PaintTarget: Sendable {
         guard let other else { return false }
         return documentID == other.documentID && revision == other.revision &&
             selection == other.selection && volume == other.volume && layer == other.layer &&
-            state == other.state && radius == other.radius && pressure == other.pressure
+            state == other.state && tool == other.tool && angle == other.angle &&
+            radius == other.radius && pressure == other.pressure
     }
 
     @MainActor
@@ -40,6 +43,8 @@ struct PaintTarget: Sendable {
             point: SIMD3(hit.x, hit.y, hit.z),
             direction: simd_normalize(SIMD3(direction.x, direction.y, direction.z)),
             radius: radiusMM)
+        // A fill previews its seed, independent of pressure or brush size.
+        if tool != .brush { return (dab, 6) }
         // The picker's enginePoint is relative to the bed center.
         let center = CoordinateMapper.viewerPoint(fromEngine: SIMD3<Float>(face.enginePoint), bedCenter: .zero)
         let edge = center + renderer.camera.right * Float(radiusMM)
@@ -113,6 +118,15 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
 
     private func advance(_ touch: UITouch) {
         let end = touch.location(in: view)
+        // A fill must remain a tap. Retain the original hit and cancel on
+        // motion even if the Pencil subsequently returns to its starting point.
+        if let active, active.tool != .brush {
+            guard let start = previous, PencilBrush.isTap(from: start, to: end) else {
+                state = .cancelled
+                return
+            }
+            return
+        }
         while state == .began || state == .changed, let start = previous,
               let next = PencilBrush.next(from: start, toward: end, spacing: spacing) {
             sample(next, touch: touch)
@@ -132,7 +146,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         }
         samples += 1
         previous = point
-        let radius = active.pressure && touch.phase != .ended
+        let radius = active.tool == .brush && active.pressure && touch.phase != .ended
             ? PencilBrush.radius(active.radius, force: Double(touch.force),
                                  maximum: Double(touch.maximumPossibleForce))
             : dabs.last?.radius ?? active.radius

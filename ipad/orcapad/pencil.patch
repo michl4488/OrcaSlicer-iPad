@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..5b9d067 100644
+index 60164b3..333b361 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -37,6 +37,4 @@ struct PlateTabView: View {
@@ -277,23 +277,20 @@ index 60164b3..5b9d067 100644
                  }
 -                .buttonStyle(.bordered)
              }
-             HStack(spacing: 8) {
+-            HStack(spacing: 8) {
 -                Image(systemName: "circle.dotted")
 -                    .font(.caption)
 -                    .foregroundStyle(.secondary)
 -                Slider(value: $radius, in: 0.5...20, step: 0.5) { _ in
 -                    onChangeRadius(radius)
-+                Image(systemName: "circle.dotted").foregroundStyle(.secondary)
-+                Slider(value: $document.paintRadiusMM, in: 0.5...20, step: 0.5)
-+                    .accessibilityLabel("Brush radius")
-+                Text(String(format: "%.1f mm", document.paintRadiusMM))
-+                    .font(.callout.monospacedDigit()).fixedSize()
-+                if pencil {
-+                    Toggle(isOn: $document.paintPressure) {
-+                        Image(systemName: "pencil.tip").frame(minWidth: 32, minHeight: 32)
-+                    }
-+                    .toggleStyle(.button)
-+                    .accessibilityLabel("Pressure-sensitive radius")
++            ViewThatFits(in: .horizontal) {
++                HStack(spacing: 12) {
++                    toolButtons.fixedSize(horizontal: true, vertical: false)
++                    toolOptions.frame(minWidth: 250)
++                }
++                VStack(spacing: 4) {
++                    compactTools
++                    toolOptions
                  }
 -                Text(String(format: "%.1f mm", radius))
 -                    .font(.caption.monospacedDigit())
@@ -306,8 +303,12 @@ index 60164b3..5b9d067 100644
 +                Text("Add a second filament to paint multiple colors.").font(.caption)
 +            } else if layer == .support && !supportEnabled {
 +                Text("Enable support in Process before slicing painted supports.").font(.caption)
-+            } else if pencil {
++            } else if document.paintTool == .brush && pencil {
 +                Text("Draw on the selected part. Double-tap Apple Pencil to switch to the eraser.")
++                    .font(.caption).foregroundStyle(.secondary)
++            } else if document.paintTool != .brush {
++                Text(document.paintState == 0 ? "Tap to erase with the selected tool. Drag to cancel."
++                                              : "Tap to apply the selected tool. Drag to cancel.")
 +                    .font(.caption).foregroundStyle(.secondary)
 +            }
 +        }
@@ -315,10 +316,100 @@ index 60164b3..5b9d067 100644
 +            if layer == .mmu && document.paintState > count { document.paintState = 1 }
          }
          .padding(10)
-@@ -2969,15 +3044,23 @@ private struct PaintPanel: View {
+@@ -2969,15 +3044,113 @@ private struct PaintPanel: View {
      }
 
 -    /// State choices per layer (engine EnforcerBlockerType semantics).
++    private func symbol(_ tool: PencilBrush.Tool) -> String {
++        switch tool {
++        case .brush: "paintbrush.pointed"
++        case .smart: "wand.and.stars"
++        case .bucket: "paintpalette.fill"
++        case .triangle: "triangle"
++        }
++    }
++
++    private var toolButtons: some View {
++        HStack(spacing: 4) {
++            ForEach(PencilBrush.Tool.allCases, id: \.self) { tool in
++                let selected = tool == document.paintTool
++                Button { document.paintTool = tool } label: {
++                    Label(tool.rawValue, systemImage: symbol(tool))
++                        .font(.callout.weight(.medium))
++                        .padding(.horizontal, 10)
++                        .frame(minHeight: 44)
++                        .foregroundStyle(selected ? Color.white : Color.primary)
++                        .background(selected ? Color.accentColor : Color.clear,
++                                    in: RoundedRectangle(cornerRadius: 10))
++                        .contentShape(Rectangle())
++                }
++                .buttonStyle(.plain)
++                .accessibilityAddTraits(selected ? .isSelected : [])
++            }
++        }
++    }
++
++    private var compactTools: some View {
++        Menu {
++            Picker("Tool type", selection: $document.paintTool) {
++                ForEach(PencilBrush.Tool.allCases, id: \.self) { tool in
++                    Label(tool.rawValue, systemImage: symbol(tool)).tag(tool)
++                }
++            }
++        } label: {
++            HStack {
++                Label(document.paintTool.rawValue, systemImage: symbol(document.paintTool))
++                Spacer()
++                Image(systemName: "chevron.up.chevron.down")
++            }
++            .padding(.horizontal, 10)
++            .frame(minHeight: 44)
++            .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
++            .contentShape(Rectangle())
++        }
++        .accessibilityLabel("Tool type")
++        .accessibilityValue(document.paintTool.rawValue)
++    }
++
++    @ViewBuilder
++    private var toolOptions: some View {
++        switch document.paintTool {
++        case .brush:
++            HStack(spacing: 8) {
++                Image(systemName: "circle.dotted").foregroundStyle(.secondary)
++                Slider(value: $document.paintRadiusMM, in: 0.5...20, step: 0.5)
++                    .accessibilityLabel("Brush radius")
++                Text(String(format: "%.1f mm", document.paintRadiusMM))
++                    .font(.callout.monospacedDigit()).fixedSize()
++                if pencil {
++                    Toggle(isOn: $document.paintPressure) {
++                        Image(systemName: "pencil.tip").frame(minWidth: 32, minHeight: 32)
++                    }
++                    .toggleStyle(.button)
++                    .accessibilityLabel("Pressure-sensitive radius")
++                }
++            }
++        case .smart:
++            HStack(spacing: 8) {
++                Image(systemName: "angle").foregroundStyle(.secondary)
++                Slider(value: $document.smartFillAngle, in: PencilBrush.angleRange, step: 1)
++                    .accessibilityLabel("Smart fill angle")
++                    .accessibilityValue("\(Int(document.smartFillAngle)) degrees")
++                Text("\(Int(document.smartFillAngle))°").monospacedDigit().fixedSize()
++                Button { document.smartFillAngle = 30 } label: {
++                    Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
++                }
++                .accessibilityLabel("Reset smart fill angle to 30 degrees")
++            }
++        case .bucket:
++            Text("Connected flat faces with the same paint state.")
++                .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
++        case .triangle:
++            Text("Only the triangle under the tip.")
++                .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
++        }
++    }
++
      private var stateChoices: [(String, Int32)] {
          switch layer {
 -        case .support: return [("Enforcer", 1), ("Blocker", 2)]
@@ -344,10 +435,10 @@ index 60164b3..5b9d067 100644
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..29a7080 100644
+index c60f35e..6f4dfe7 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,80 @@ final class DocumentStore {
+@@ -1674,78 +1674,95 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -361,6 +452,8 @@ index c60f35e..29a7080 100644
 -    /// Paint state (EnforcerBlockerType: 1 enforcer/colour-1, 2 blocker/colour-2...).
 +    var paintRadiusMM = 2.0
 +    var paintPressure = true
++    var paintTool = PencilBrush.Tool.brush
++    var smartFillAngle = 30.0
      var paintState: Int32 = 1
 +    private var previousPaintState: Int32 = 1
 
@@ -388,7 +481,8 @@ index c60f35e..29a7080 100644
 +              }) else { return nil }
 +        return PaintTarget(documentID: scene.documentID, revision: scene.revision,
 +                           selection: selection, volume: volume.id, layer: paintLayer,
-+                           state: paintState, radius: paintRadiusMM, pressure: paintPressure,
++                           state: paintState, tool: paintTool, angle: smartFillAngle,
++                           radius: paintRadiusMM, pressure: paintPressure,
 +                           first: first.matrix, selected: selected.matrix)
 +    }
 +
@@ -442,21 +536,35 @@ index c60f35e..29a7080 100644
 -        let layer = paintLayer
 -        let radius = paintRadiusMM
 -        let state = paintState
-+    func paint(_ target: PaintTarget, dabs: [EnginePlater.PaintDab]) async {
-+        guard target.matches(paintTarget), !dabs.isEmpty else {
-+            status.report(.document, "Painting stopped. Check the selection and try again.")
-+            return
-+        }
-         _ = await applyMutation(
+-        _ = await applyMutation(
 -            .paintSphere(
 -                objectID: objectID, volumeID: volumeID, layer: layer,
 -                hit: hit, viewDir: viewDir, radiusMM: radius, state: state),
 -            operation: "paint"
-+            .paintStroke(objectID: target.selection.objectID, volumeID: target.volume,
-+                         layer: target.layer, state: target.state, dabs: dabs),
-+            operation: "paint stroke"
-         )
+-        )
 -        await reloadPaint()
++    func paint(_ target: PaintTarget, dabs: [EnginePlater.PaintDab]) async {
++        guard target.matches(paintTarget),
++              let command = target.tool.command(samples: dabs.count, angle: target.angle) else {
++            status.report(.document, "Painting stopped. Check the selection and try again.")
++            return
++        }
++        switch command {
++        case .stroke:
++            _ = await applyMutation(
++                .paintStroke(objectID: target.selection.objectID, volumeID: target.volume,
++                             layer: target.layer, state: target.state, dabs: dabs),
++                operation: "paint stroke"
++            )
++        case .fill(let degrees, let propagate):
++            let seed = dabs[0]
++            _ = await applyMutation(
++                .paintFill(objectID: target.selection.objectID, volumeID: target.volume,
++                           layer: target.layer, hit: seed.point, viewDir: seed.direction,
++                           angleDeg: degrees, propagate: propagate, state: target.state),
++                operation: "paint fill"
++            )
++        }
      }
 
      func clearPaint() async {
