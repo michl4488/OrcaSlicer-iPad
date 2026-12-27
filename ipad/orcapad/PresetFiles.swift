@@ -42,6 +42,102 @@ struct PresetBundleFolder: Identifiable, Sendable {
     }
 }
 
+/// Inspect the declared files only. Inheritance and compatibility belong to OrcaSlicer.
+struct VendorReview: Sendable, Equatable {
+    enum Group: String, CaseIterable, Sendable {
+        case models = "machine_model_list", printers = "machine_list"
+        case filaments = "filament_list", processes = "process_list"
+
+        var title: String {
+            switch self {
+            case .models: "Printer models"
+            case .printers: "Printers"
+            case .filaments: "Filaments"
+            case .processes: "Processes"
+            }
+        }
+    }
+
+    struct Entry: Identifiable, Equatable, Sendable {
+        let id: Int
+        let group: Group
+        let name: String
+        let path: String
+        let missing: Bool
+    }
+
+    enum Issue: LocalizedError {
+        case invalid, empty, unsafe
+        var errorDescription: String? {
+            switch self {
+            case .invalid: "Invalid vendor index. Check the JSON lists, names and sub_path fields."
+            case .empty: "No printer models, printers, filaments or processes were listed."
+            case .unsafe: "Choose an original vendor folder with relative file paths and no symbolic links."
+            }
+        }
+    }
+
+    let name: String
+    let version: String?
+    let entries: [Entry]
+    let missing: Int
+    private let manifest: Data
+
+    init(index: URL, in folder: PresetBundleFolder) throws {
+        let manager = FileManager.default
+        func type(_ url: URL) -> FileAttributeType? {
+            (try? manager.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+        }
+        let base = index.deletingPathExtension()
+        guard folder.indexes.contains(index), type(index) == .typeRegular,
+              type(base) == .typeDirectory else { throw Issue.unsafe }
+        let bytes = try Data(contentsOf: index)
+        guard let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else {
+            throw Issue.invalid
+        }
+        var records = [Entry]()
+        var directories = Set<URL>()
+        for group in Group.allCases {
+            guard let list = json[group.rawValue] else { continue }
+            guard let items = list as? [[String: Any]] else { throw Issue.invalid }
+            for item in items {
+                guard let label = item["name"] as? String, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      let path = item["sub_path"] as? String else { throw Issue.invalid }
+                let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+                guard !path.contains("\\"), !path.contains("\0"),
+                      parts.allSatisfy({ !$0.isEmpty && $0 != ".." && $0 != "." }),
+                      let file = parts.last else { throw Issue.unsafe }
+                var parent = base
+                var absent = false
+                for part in parts.dropLast() {
+                    parent.appendPathComponent(String(part), isDirectory: true)
+                    if directories.contains(parent) { continue }
+                    guard let kind = type(parent) else { absent = true; break }
+                    guard kind == .typeDirectory else { throw Issue.unsafe }
+                    directories.insert(parent)
+                }
+                if !absent {
+                    let kind = type(parent.appendingPathComponent(String(file), isDirectory: false))
+                    if let kind, kind != .typeRegular { throw Issue.unsafe }
+                    absent = kind == nil
+                }
+                records.append(Entry(id: records.count, group: group, name: label, path: path, missing: absent))
+            }
+        }
+        guard !records.isEmpty else { throw Issue.empty }
+        manifest = bytes
+        name = json["name"] as? String ?? base.lastPathComponent
+        version = json["version"] as? String
+        entries = records
+        missing = records.filter(\.missing).count
+    }
+
+    func accepts(_ latest: VendorReview) -> Bool {
+        missing == 0 && self == latest
+    }
+}
+
+
 #if os(iOS)
 import OrcaBridge
 import SwiftUI
@@ -106,6 +202,135 @@ struct PresetExportCommands: View {
     }
 }
 
+private extension PresetBundleFolder {
+    func inspect(_ index: URL) async -> Result<VendorReview, AppFailure> {
+        let scoped = id.startAccessingSecurityScopedResource()
+        defer { if scoped { id.stopAccessingSecurityScopedResource() } }
+        return await BackgroundWork.run(operation: "review vendor index") {
+            do {
+                return try VendorReview(index: index, in: self)
+            } catch {
+                throw AppFailure.invariant(operation: "review vendor index", diagnostic: error.localizedDescription)
+            }
+        }
+    }
+}
+
+private struct VendorReviewView: View {
+    let bundle: PresetBundleFolder
+    let index: URL
+    let confirm: (VendorReview) -> Void
+    @State private var review: VendorReview?
+    @State private var issue: String?
+    @State private var query = ""
+    @State private var group: VendorReview.Group?
+    @State private var missingOnly = false
+
+    var body: some View {
+        Group {
+            if let review {
+                contents(review)
+            } else if let issue {
+                ContentUnavailableView("Cannot review bundle", systemImage: "folder.badge.questionmark",
+                                       description: Text(issue))
+            } else {
+                ProgressView("Checking profile files…")
+            }
+        }
+        .navigationTitle(index.deletingPathExtension().lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: index) {
+            let result = await bundle.inspect(index)
+            guard !Task.isCancelled else { return }
+            switch result {
+            case .success(let value): review = value
+            case .failure(let failure): issue = failure.plainText
+            }
+        }
+    }
+
+    private func contents(_ value: VendorReview) -> some View {
+        let search = PresetQuery(query)
+        let matches = value.entries.filter {
+            (group == nil || group == $0.group) && (!missingOnly || $0.missing) &&
+            search.matches(name: $0.name, vendor: $0.path)
+        }
+        return List {
+            Section {
+                LabeledContent("Vendor", value: value.name)
+                if let version = value.version { LabeledContent("Version", value: version) }
+                ForEach(VendorReview.Group.allCases, id: \.self) { kind in
+                    LabeledContent(kind.title, value: String(value.entries.filter { $0.group == kind }.count))
+                }
+                if value.missing > 0 {
+                    Label("\(value.missing) files unavailable. Restore them and reopen the folder.",
+                          systemImage: "exclamationmark.triangle")
+                    Toggle("Show unavailable only", isOn: $missingOnly)
+                }
+            } footer: {
+                Text("Filters only change this preview. Import reads the entire vendor, including templates.")
+            }
+            Section {
+                Picker("Category", selection: $group) {
+                    Text("All").tag(nil as VendorReview.Group?)
+                    ForEach(VendorReview.Group.allCases, id: \.self) { kind in
+                        Text(kind.title).tag(Optional(kind))
+                    }
+                }
+                ForEach(matches) { entry in
+                    VStack(alignment: .leading) {
+                        Text(entry.name)
+                        Text(entry.path).font(.caption).foregroundStyle(.secondary)
+                        if entry.missing { Label("Unavailable", systemImage: "exclamationmark.triangle") }
+                    }
+                }
+            } header: { Text("\(matches.count) of \(value.entries.count) entries") }
+        }
+        .searchable(text: $query, prompt: "Name or relative path")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Import vendor") { confirm(value) }.disabled(value.missing > 0)
+            }
+        }
+    }
+}
+
+private struct VendorChooser: View {
+    let bundle: PresetBundleFolder
+    let confirm: (URL, VendorReview) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        let filter = PresetQuery(query)
+        NavigationStack {
+            Group {
+                if bundle.indexes.count == 1, let index = bundle.indexes.first {
+                    review(index)
+                } else {
+                    List(bundle.indexes.filter {
+                        filter.matches(name: $0.deletingPathExtension().lastPathComponent, vendor: "")
+                    }, id: \.self) { index in
+                        NavigationLink(value: index) {
+                            Text(index.deletingPathExtension().lastPathComponent).frame(minHeight: 44)
+                        }
+                    }
+                    .navigationTitle("Choose vendor")
+                    .searchable(text: $query, prompt: "Vendor")
+                    .navigationDestination(for: URL.self) { review($0) }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+    }
+
+    private func review(_ index: URL) -> some View {
+        VendorReviewView(bundle: bundle, index: index) { confirm(index, $0) }
+    }
+}
+
 /// Present from the app shell even when the Prepare sidebar is collapsed.
 struct PresetFilePicker: ViewModifier {
     @Environment(AppEnvironment.self) private var environment
@@ -124,23 +349,9 @@ struct PresetFilePicker: ViewModifier {
                           allowedContentTypes: app.presetFileKind.types,
                           onCompletion: picked)
             .sheet(item: $folder) { bundle in
-                NavigationStack {
-                    List(bundle.indexes, id: \.self) { index in
-                        Button {
-                            folder = nil
-                            Task { await importBundle(index, in: bundle) }
-                        } label: {
-                            Text(index.deletingPathExtension().lastPathComponent)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                    }
-                    .navigationTitle("Choose vendor")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { folder = nil }
-                        }
-                    }
+                VendorChooser(bundle: bundle) { index, reviewed in
+                    folder = nil
+                    Task { await importBundle(index, in: bundle, reviewed: reviewed) }
                 }
             }
             .alert("Unsaved preset changes", isPresented: Binding(
@@ -188,21 +399,28 @@ struct PresetFilePicker: ViewModifier {
             }
             switch result {
             case .success(let bundle):
-                if bundle.indexes.count == 1, let index = bundle.indexes.first {
-                    await importBundle(index, in: bundle)
-                } else {
-                    folder = bundle
-                }
+                folder = bundle
             case .failure(let failure):
                 environment.status.report(.presets, failure: failure)
             }
         }
     }
 
-    private func importBundle(_ index: URL, in bundle: PresetBundleFolder) async {
+    private func importBundle(_ index: URL, in bundle: PresetBundleFolder, reviewed: VendorReview) async {
+        await environment.commitPendingEdits()
         let scoped = bundle.id.startAccessingSecurityScopedResource()
         defer { if scoped { bundle.id.stopAccessingSecurityScopedResource() } }
-        await environment.presets.importBundle(at: index)
+        switch await bundle.inspect(index) {
+        case .failure(let failure):
+            environment.status.report(.presets, failure: failure)
+        case .success(let latest):
+            guard reviewed.accepts(latest) else {
+                environment.status.report(.presets, failure: .invariant(operation: "import vendor",
+                    diagnostic: "The index or file availability changed. Reopen the folder to review it again."))
+                return
+            }
+            await environment.presets.importBundle(at: index)
+        }
     }
 }
 #endif

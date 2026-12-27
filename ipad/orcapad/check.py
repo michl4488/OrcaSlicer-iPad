@@ -375,7 +375,9 @@ def check_preset_files(client):
     check_text(client / "Features/Prepare/PresetFiles.swift",
                ["case .bundle: [.folder]", "bundle.id.startAccessingSecurityScopedResource()",
                 "bundle.id.stopAccessingSecurityScopedResource()", "presets.importBundle(at: index)",
-                "environment.commitPendingEdits()", "presets.exportCurrentConfigs()"])
+                "environment.commitPendingEdits()", "presets.exportCurrentConfigs()",
+                "VendorChooser(bundle: bundle)", "guard reviewed.accepts(latest)",
+                ".disabled(value.missing > 0)", "kind != .typeRegular", "kind == .typeDirectory"])
     check_text(client / "Stores/PresetStore.swift",
                ["engine.migrateLegacyFilaments()", "migration.backup",
                 'EnginePaths.copyImportIntoSandbox(url, kind: "preset")',
