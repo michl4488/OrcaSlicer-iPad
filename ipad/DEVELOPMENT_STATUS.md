@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Pencil painting and layer heights
+
+- [Pencil tools](https://github.com/michl4488/OrcaSlicer-iPad/commit/a361b5016a3a1719882613d6984b5cf72c077052) route pressure-sensitive strokes to the original support, blocker, seam and multi-filament painters. The existing variable layer height strip is available from Brushes. Barrel double-tap switches between paint and erase or between increasing and decreasing height. The Metal overlay uses a vertex buffer, selected instance coordinates and configured filament colors.
+- All four patches applied to the pinned sources. Seven changed Swift sources and the input tests passed syntax checks. Eight intentional omissions failed their source checks. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52089089867/job/161063335639), including the Swift brush input test path. No full build or physical input test ran in this session.
+- The bridge stores one undo step per changed dab. The app rejects strokes beyond 48 dabs or 96 hit tests before submission. A failure during submission can leave partial changes. Single-step undo for a complete stroke remains open.
+- Next verify the signed 0.0.6 installation and Metal model view, then perform the [Pencil checks](orcapad/README.md#pencil-tools). Device pressure, double-tap, frame rate, annotation alignment and sliced output still require validation. Version stays at 0.0.5 (5).
+
 ## 2026-12-27 · Numeric model editing
 
 - Move, Scale and Rotate use the existing OrcaPad decimal parser. Numeric entry accepts decimal commas, points and a pasted minus sign. Invalid angles and overflowing conversions are blocked before individual or group rotation. The fields retain model precision when left untouched.

@@ -9,6 +9,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
+- [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The original C++ bridge and ABI remain pinned.
 
 ## Prepare a clean checkout
 
@@ -113,6 +114,26 @@ Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.
 
 On the iPad, start loading a large toolpath, then slice a small, visibly different model while Preview is still loading. Return to Preview and compare the file name, layer count, colors, warnings and export availability with the newest slice. Repeat with a combined plate preview, then explicitly open a local G-code file. Returning to the tab must preserve that file until a new slice arrives. An older read failure must never replace a newer result. Check that the next valid file loads after an error.
+
+## Pencil tools
+
+Select the model in Prepare. For a multipart model, select the printable part first. Without a part selection, the brush targets the first printable part. Turn on **Pencil** and open **Brushes**. Drag a finger to orbit and use Apple Pencil to edit. A pointer can apply individual marks.
+
+| Tool | How to use it |
+| --- | --- |
+| Paint supports / Support blocker | Draw an enforcer or blocker. Enable support in Process and choose the appropriate support type before slicing. Painting preserves the selected process settings. |
+| Seam painting | Mark preferred or blocked seam areas. Inspect actual seam positions after slicing. |
+| Color painting | Add the required filaments first. Choose a numbered swatch in the scrolling palette. Colors follow the configured slots, up to 32. |
+| Variable layer height | Tap or drag on the height strip beside the model. Release at the target height to commit the adjusted band. Choose Increase, Decrease, Reset to base or Smooth. |
+| Eraser | Erase locally on the active layer. The trash button asks before clearing the layer on the selected part. |
+
+The radius slider sets the maximum in millimetres. With pressure enabled, a light touch starts near one quarter of that value, with a 0.5 mm minimum. Without a pressure reading the selected radius applies. Disable pressure for fixed-size marks. The temporary trace shows the sampled points. Lift the tip to submit the stroke and inspect the resulting engine annotations.
+
+On a supported Pencil with double-tap enabled, double-tap the barrel to alternate between the brush and eraser. In Variable layer height it alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
+
+The pinned bridge records individual sphere edits in its 64-entry undo history. Undo may take several taps. A stroke exceeding 48 dabs or 96 hit tests is rejected before submission. Use shorter strokes. An engine error during submission can leave a partial stroke. Inspect the result before continuing. Volume annotations are shared by instances of the same model.
+
+Run `python3 -B ipad/orcapad/test_benchmark.py -k pencil_brush -v` with Swift 6 for the input rules. On iPad, test each tool with an off-center model and a rotated second instance. Confirm that finger orbit and canceled strokes leave annotations untouched. Check brush pressure, toolbar and barrel switching, erasing, Undo, and a slot beyond T4. Change layers without moving the model, save and reopen the project, then inspect a fresh offline slice. Record the device, Pencil model and observed results.
 
 ## Touch and Pencil checks
 
