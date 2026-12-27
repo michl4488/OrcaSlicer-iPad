@@ -57,6 +57,9 @@ class OfflineTests(unittest.TestCase):
         subprocess.run(["swift", "-swift-version", "6", "-"], input=code + "\n" + tests,
                        text=True, check=True, timeout=45)
 
+    def test_session_revision(self):
+        self.run_swift_checks("SessionRevision.swift", "SessionRevisionChecks.swift")
+
     def test_plate_workflow(self):
         self.run_swift_checks("PlateWorkflow.swift", "PlateWorkflowChecks.swift")
 

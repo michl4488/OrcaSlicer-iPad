@@ -1,0 +1,202 @@
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -90,7 +90,6 @@
+         category: "autosave"
+     )
+-    /// Document revision captured at the last session autosave (either
+-    /// path). The interval timer compares against it to decide "dirty".
+-    private var lastAutosaveRevision: UInt64?
++    /// Only a successful autosave or removal advances this marker.
++    private var lastAutosaveRevision: SessionRevision?
+
+     /// Writes a lightweight 3MF snapshot of the current session when the
+@@ -103,4 +102,5 @@
+               document.isReady, !document.isBusy,
+               let scene = document.scene else { return }
++        let stamp = SessionRevision(scene: scene.sceneRevision, config: presets.configRevision)
+         let url = EnginePaths.autosaveURL()
+         let manager = FileManager.default
+@@ -114,17 +114,16 @@
+                     status.report(.document, failure: AppFailure.wrap(
+                         error, operation: "clear session autosave"))
++                    return
+                 }
+             }
+-            lastAutosaveRevision = scene.revision.rawValue
++            lastAutosaveRevision = stamp
+             return
+         }
++        var written = false
+         await presets.withExclusiveSession {
+-            await document.saveAutosave(to: url, presets: engine)
+-        }
+-        // The revision is marked saved AFTER the write: a failed save
+-        // surfaces loudly through the status banner, and the next document
+-        // change re-dirties it (the same retry cadence as desktop's
+-        // auto-backup).
+-        lastAutosaveRevision = scene.revision.rawValue
++            written = await document.saveAutosave(to: url, presets: engine)
++        }
++        guard written else { return }
++        lastAutosaveRevision = stamp
+         autosaveLogger.notice(
+             "session autosaved at revision \(scene.revision.rawValue, privacy: .public)"
+@@ -140,5 +139,6 @@
+         guard document.isReady, presets.isReady, !document.isBusy else { return }
+         guard let scene = document.scene else { return }
+-        guard scene.revision.rawValue != lastAutosaveRevision else { return }
++        let stamp = SessionRevision(scene: scene.sceneRevision, config: presets.configRevision)
++        guard stamp != lastAutosaveRevision else { return }
+         autosaveLogger.notice(
+             "autosave interval reached at revision \(scene.revision.rawValue, privacy: .public)"
+@@ -159,11 +159,11 @@
+             status.report(.document, "session restored from autosave")
+         } else {
+-            // The engine was ready and still refused the file: it is
+-            // corrupt — a broken autosave must not fail every future launch.
++            // A failed open can also indicate a transient error. Preserve the bytes.
+             do {
+-                try FileManager.default.removeItem(at: url)
++                try SessionArchive.retainFailedRestore(url)
++                status.report(.document, "Session restore failed. Save the recovery copy from Plate workflow.")
+             } catch {
+                 status.report(.document, failure: AppFailure.wrap(
+-                    error, operation: "discard broken autosave"))
++                    error, operation: "retain session backup"))
+             }
+         }
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -790,14 +790,18 @@
+     /// thumbnail-less 3MF at a fixed Application Support path. Restored once
+     /// on the next launch by AppEnvironment.
+-    func saveAutosave(to url: URL, presets: EnginePresets) async {
+-        guard let plater, let scene, !isBusy, !scene.objects.isEmpty else { return }
++    func saveAutosave(to url: URL, presets: EnginePresets) async -> Bool {
++        guard let plater, let scene, !isBusy, !scene.objects.isEmpty else { return false }
+         isMutating = true
++        defer { isMutating = false }
+         let result = await BackgroundWork.run(operation: "autosave project") {
+-            try plater.saveProject(path: url.path, presets: presets, thumbnail: nil)
+-        }
+-        isMutating = false
++            try SessionArchive.write(to: url) { staging in
++                try plater.saveProject(path: staging.path, presets: presets, thumbnail: nil)
++            }
++        }
+         if case .failure(let failure) = result {
+             status.report(.document, failure: failure)
+-        }
++            return false
++        }
++        return true
+     }
+
+diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
+--- a/Sources/OrcaPad/Services/SliceService.swift
++++ b/Sources/OrcaPad/Services/SliceService.swift
+@@ -23,5 +23,5 @@
+     /// refresh consumers (Preview) keyed by it.
+     let jobID: UInt64
+-    let sourceRevision: DocumentRevision
++    let sourceRevision: SceneRevision
+     /// `PresetStore.configRevision` at slice time.
+     let configRevision: Int
+@@ -62,5 +62,6 @@
+             return false
+         }
+-        return outcome.sourceRevision == scene.revision
++        return outcome.sourceRevision == scene.sceneRevision
++            && outcome.presetSelection == presets.selection
+             && outcome.configRevision == presets.configRevision
+             && (outcome.plateIndex == nil || outcome.plateIndex == scene.currentPlate)
+@@ -74,4 +75,8 @@
+         guard !presets.isSelecting else {
+             status.report(.slice, "Wait for the preset change to finish before slicing.")
++            return
++        }
++        guard presets.isReady, presets.engineForSlicing != nil else {
++            status.report(.slice, "Wait for the preset engine before slicing.")
+             return
+         }
+@@ -196,4 +201,8 @@
+         guard !presets.isSelecting else {
+             status.report(.slice, "Wait for the preset change to finish before slicing.")
++            return
++        }
++        guard presets.isReady, presets.engineForSlicing != nil else {
++            status.report(.slice, "Wait for the preset engine before slicing.")
+             return
+         }
+@@ -337,5 +346,5 @@
+             let outcome = CompletedSlice(
+                 jobID: jobID,
+-                sourceRevision: input.snapshot.revision,
++                sourceRevision: input.snapshot.sceneRevision,
+                 configRevision: activeConfigRevision,
+                 plateIndex: plateSections.isEmpty ? input.snapshot.currentPlate : nil,
+@@ -387,5 +396,6 @@
+         // never becomes a silent first slice.
+         guard lastOutcome != nil, presets.hasListedMachine else { return }
+-        guard let revision = document.scene?.revision,
++        guard let revision = document.scene?.sceneRevision,
++            revision.document == lastOutcome?.sourceRevision.document,
+             revision != lastOutcome?.sourceRevision else { return }
+         do {
+@@ -401,5 +411,5 @@
+         // or a manual slice may be in flight — none of these re-slice.
+         guard !isSlicing, !document.isBusy,
+-            let current = document.scene?.revision,
++            let current = document.scene?.sceneRevision,
+             current == revision,
+             lastOutcome?.sourceRevision != revision,
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -94,4 +94,10 @@
+                     if let outcome = environment.slicing.lastOutcome,
+                        store.loadedIdentity == "slice:\(outcome.jobID)" {
++                        if !environment.canPrintPlate || environment.slicing.lastFailure != nil {
++                            Label("Previous slice. Slice the active plate again before exporting.",
++                                  systemImage: "exclamationmark.triangle")
++                                .font(.callout)
++                                .accessibilityIdentifier("preview.staleSlice")
++                        }
+                         PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings))
+                             .id(outcome.jobID)
+@@ -156,5 +162,5 @@
+             onCompletion: openExternal
+         )
+-        .task(id: environment.document.scene?.revision.rawValue) {
++        .task(id: environment.document.scene?.sceneRevision) {
+             await reloadTicks()
+         }
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -127,5 +127,5 @@
+     /// evaluates the current revision immediately).
+     private var autoSliceTaskKey: String {
+-        "\(autoSlice)-\(environment.document.scene?.revision.rawValue ?? 0)"
++        "\(autoSlice)-\(environment.document.scene?.documentID.rawValue ?? 0)-\(environment.document.scene?.revision.rawValue ?? 0)"
+     }
+
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -681,4 +681,6 @@
+             return true
+         case .failure(let failure):
++            // A write can succeed before its readback fails. Invalidate older exports.
++            configRevision += 1
+             status.report(.presets, failure: failure)
+             return false
+@@ -1543,4 +1545,6 @@
+             status.update(.presets, "presets: \(key) modified")
+         case .failure(let failure):
++            // A write can succeed before its readback fails. Invalidate older exports.
++            configRevision += 1
+             status.report(.presets, failure: failure)
+         }

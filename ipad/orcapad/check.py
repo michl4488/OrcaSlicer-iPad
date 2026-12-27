@@ -210,6 +210,23 @@ def check_touch(client):
                 "consumedSlice = previewKey", "restore: environment.restoreSlicedPreview"])
 
 
+def check_session_revision(client):
+    app = client / "App"
+    check_text(app / "AppEnvironment.swift",
+               ["SessionRevision(scene: scene.sceneRevision, config: presets.configRevision)",
+                "guard written else { return }", "guard stamp != lastAutosaveRevision",
+                "SessionArchive.retainFailedRestore(url)"])
+    check_text(client / "Stores/DocumentStore.swift",
+               ["SessionArchive.write(to: url)", "plater.saveProject(path: staging.path"])
+    check_text(app / "SessionRevision.swift",
+               ["document: documentID.rawValue, revision: revision.rawValue",
+                "rename(temporary.path, destination.path)", "FilesCopyPicker(copy: copy)"])
+    check_text(client / "Services/SliceService.swift",
+               ["outcome.sourceRevision == scene.sceneRevision", "outcome.presetSelection == presets.selection",
+                "sourceRevision: input.snapshot.sceneRevision", "revision.document == lastOutcome?.sourceRevision.document"])
+    check_text(client / "Features/Preview/PreviewTabView.swift", ["preview.staleSlice"])
+
+
 def check_plate_workflow(client):
     app = client / "App"
     check_text(app / "FileMenu.swift", ["file.plateWorkflow", "Button(action: onWorkflow)"])
@@ -321,6 +338,7 @@ def check(stage, pad):
     client = stage / "Sources/OrcaPad"
     check_touch(client)
     check_plate_workflow(client)
+    check_session_revision(client)
     check_layer_jump(client / "Features/Preview")
     check_move_jump(client / "Features/Preview")
     check_preview_inspection(client / "Features/Preview")

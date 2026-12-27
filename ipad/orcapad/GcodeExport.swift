@@ -526,7 +526,7 @@ struct GcodeExportReview: View {
         }
         .interactiveDismissDisabled(preparing)
         .sheet(item: $copy) { item in
-            GcodeExportPicker(copy: item) { success in
+            FilesCopyPicker(copy: item) { success in
                 if success {
                     environment.verifiedExportJobID = nil
                     submitted = item
@@ -587,14 +587,21 @@ struct GcodeExportReview: View {
     }
 }
 
-private struct GcodeExportPicker: UIViewControllerRepresentable {
-    let copy: GcodeCopy
+protocol FilesCopySource {
+    var url: URL { get }
+}
+
+extension GcodeCopy: FilesCopySource {}
+
+struct FilesCopyPicker: UIViewControllerRepresentable {
+    // Keep ownership of any temporary copy through picker completion.
+    let copy: any FilesCopySource
     let finish: (Bool) -> Void
 
     @MainActor
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let owner: GcodeExportPicker
-        init(_ owner: GcodeExportPicker) { self.owner = owner }
+        let owner: FilesCopyPicker
+        init(_ owner: FilesCopyPicker) { self.owner = owner }
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             owner.finish(!urls.isEmpty)
         }

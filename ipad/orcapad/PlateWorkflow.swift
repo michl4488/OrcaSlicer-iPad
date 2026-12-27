@@ -110,6 +110,7 @@ struct PlateWorkflowView: View {
                     }
                 }
                 if let outcome = environment.slicing.lastOutcome { review(outcome) }
+                SessionRecoverySection()
             }
             .disabled(changing)
             .navigationTitle("Plate workflow")
