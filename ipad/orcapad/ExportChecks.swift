@@ -26,6 +26,44 @@ struct ExportChecks {
         precondition(GcodeExport.matchesReport(file, bytes: 4))
         precondition(!GcodeExport.matchesReport(file, bytes: 5))
         precondition(!GcodeExport.matchesReport(file, bytes: 0))
-        print("G-code export: \(cases) policy checks and four file checks passed.")
+        let link = file.appendingPathExtension("link")
+        defer { try? FileManager.default.removeItem(at: link) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        precondition(!GcodeExport.matchesReport(link, bytes: 4))
+        precondition(!GcodeExport.matchesReport(file.deletingLastPathComponent(), bytes: 4))
+        precondition(GcodeExport.filename("  Part A.GCODE ") == "Part A.gcode")
+        precondition(GcodeExport.filename("Brücke 2.5") == "Brücke 2.5.gcode")
+        for bad in ["", "  ", ".", "..", ".hidden", "../part", "/tmp/file", "a\\b", "a:b",
+                    "a\nb", "part.gcode.GCODE", "test.", String(repeating: "é", count: 125)] {
+            precondition(GcodeExport.filename(bad) == nil)
+        }
+        let bytes: Int64 = 131_079
+        let payload = Data(repeating: 65, count: Int(bytes))
+        try payload.write(to: file)
+        let short = try? GcodeCopy.prepare(source: file, name: "Part", bytes: bytes - 1)
+        precondition(short == nil)
+        let invalid = try? GcodeCopy.prepare(source: file, name: "../Part", bytes: bytes)
+        precondition(invalid == nil)
+        let folder = try verifyCopy(source: file, bytes: bytes, payload: payload)
+        precondition(!FileManager.default.fileExists(atPath: folder.path))
+        let original = try Data(contentsOf: file)
+        precondition(original == payload)
+        print("G-code export passed \(cases) policy cases, name and file checks, copy comparison and cleanup.")
+    }
+
+    private static func verifyCopy(source: URL, bytes: Int64, payload: Data) throws -> URL {
+        let copy = try GcodeCopy.prepare(source: source, name: "Plate 1", bytes: bytes)
+        precondition(copy.url.lastPathComponent == "Plate 1.gcode" && copy.url != source)
+        let identical = try GcodeCopy.identical(source, copy.url, bytes: bytes)
+        precondition(identical)
+        var changed = payload
+        changed[changed.count - 1] = 66
+        try changed.write(to: copy.url)
+        let corrupted = try GcodeCopy.identical(source, copy.url, bytes: bytes)
+        precondition(!corrupted)
+        try changed.prefix(100).write(to: copy.url)
+        let truncated = try GcodeCopy.identical(source, copy.url, bytes: bytes)
+        precondition(!truncated)
+        return copy.url.deletingLastPathComponent()
     }
 }

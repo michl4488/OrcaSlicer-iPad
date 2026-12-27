@@ -294,7 +294,7 @@ def check(stage, pad):
                                                 "environment.slicing.cancel()"], ["onPrint", "action.print"])
     check_text(app / "FileMenu.swift", ["Migrate Filament Presets", "GcodeExportButton(outcome: outcome)"],
                ["onPlugins", "exportGcode3mf"])
-    check_text(app / "RootView.swift", ["GcodeExportPicker(url: request.url)"])
+    check_text(app / "RootView.swift", ["GcodeExportReview(request: request)"])
     output = (client / "Services/EnginePaths.swift").read_text().split("func gcodeOutputURL(", 1)[1]
     output = output.split("func uniqueFileURL(", 1)[0]
     require("fileManager.temporaryDirectory" in output and ".documentDirectory" not in output,
@@ -302,6 +302,9 @@ def check(stage, pad):
     check_text(client / "Services/GcodeExport.swift",
                ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
                 "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
+                "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
+                "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
+                "picker.delegate = context.coordinator", "owner.finish(!urls.isEmpty)",
                 "UIDocumentPickerViewController(forExporting: [url], asCopy: true)"])
     check_preset_catalog(client)
     check_preset_files(client)

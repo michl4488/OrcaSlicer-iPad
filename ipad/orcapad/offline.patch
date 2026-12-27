@@ -546,7 +546,7 @@ index ca9dcfe..306fb7d 100644
 +            get: { environment.gcodeExport },
 +            set: { environment.gcodeExport = $0 }
 +        )) { request in
-+            GcodeExportPicker(url: request.url)
++            GcodeExportReview(request: request)
 +        }
          .sheet(item: Binding(
              get: { environment.document.stepImport.request },

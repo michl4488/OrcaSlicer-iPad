@@ -111,6 +111,16 @@ class OfflineTests(unittest.TestCase):
                 "".join(f"; {key} = {value}\n" for key, value in fields.items()) +
                 "; CONFIG_BLOCK_END\nM140 S40\n; Z_HEIGHT: 0.2\nG1 X1 Y2 E0.3\n; filament used [mm] = 0.3\n")
 
+    def test_export_copy(self):
+        if not shutil.which("swift"):
+            self.skipTest("Swift interpreter unavailable")
+        here = Path(__file__).resolve().parent
+        source = (here / "GcodeExport.swift").read_text()
+        # Run the same Foundation checks used by the macOS preflight, in script mode.
+        checks = (here / "ExportChecks.swift").read_text().replace("@main\n", "", 1)
+        subprocess.run(["swift", "-swift-version", "6", "-"], text=True, check=True, timeout=45,
+                       input=source + "\n" + checks + "\ntry ExportChecks.main()\n")
+
     def test_export_checks(self):
         path = self.root / "parser.txt"
         for old, new in (("2.5.4", "2.5.3"), ("15%", "10%"), ("gyroid", "grid"),

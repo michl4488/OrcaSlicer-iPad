@@ -311,7 +311,8 @@ When a Swift 6 interpreter is available, the staged source check runs [numeric i
 The generated G-code stays in temporary app storage for Preview. Save a copy to **On My iPad** explicitly before leaving the session. Older files already in Documents are untouched.
 
 - A critical warning such as 1000C001 must block export in Prepare, Preview and File → Export. Verify that the layers remain visible and no new G-code appears in Files. Keep the reference profile unchanged.
-- On a separate warning-free single plate, verify that **Export G-code** opens Files. Cancel once, then save. Compare the file size, layers, commands, temperatures and motion limits against the desktop reference. No printer connection is needed.
+- On a separate warning-free single plate, open **Export G-code**. Check the plate number, byte count, estimated time and slice presets. Review any warnings on other eligible slices. Enter a file name without path separators. Confirm the displayed name ends in a single .gcode extension.
+- Choose **Save to Files…**. The app checks a private copy against the source in blocks of up to 64 KiB and rechecks the job before opening Files. Cancel once and retry. A successful picker callback means Files accepted the copy. It does not certify the saved G-code or the print. Compare the file size, layers, commands, temperatures and motion limits against the desktop reference. No printer connection is needed.
 - Change a model or preset, switch plates, and repeat while slicing. An old preview must never export a different job. Check an uncommitted field edit as well. Re-slice before exporting.
 - Slice all plates for preview only. The combined file contains multiple plate sections. Sliced 3MF export re-slices without returning the same warning report and is unavailable in this offline build. Generic 3MF and STL export remain available.
 
