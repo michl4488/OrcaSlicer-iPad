@@ -167,6 +167,16 @@ struct PresetImportCommands: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
+        Button {
+            Task {
+                await environment.commitPendingEdits()
+                environment.showSavedPresetSets = true
+            }
+        } label: {
+            Label("Preset sets…", systemImage: "square.stack.3d.up")
+        }
+        .disabled(!environment.presets.isReady || environment.presets.isSelecting || environment.document.isBusy)
+        .accessibilityIdentifier("presets.savedSets")
         ForEach(PresetFileKind.allCases, id: \.self) { kind in
             Button {
                 environment.presetFileKind = kind
@@ -348,6 +358,7 @@ struct PresetFilePicker: ViewModifier {
             .fileImporter(isPresented: $app.showPresetPicker,
                           allowedContentTypes: app.presetFileKind.types,
                           onCompletion: picked)
+            .sheet(isPresented: $app.showSavedPresetSets) { SavedPresetSetsView() }
             .sheet(item: $folder) { bundle in
                 VendorChooser(bundle: bundle) { index, reviewed in
                     folder = nil

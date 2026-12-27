@@ -362,10 +362,12 @@ def check_preset_catalog(client):
             listing = f"engine.entries(kind: .{kind})"
             require(0 <= fragment.find(switch) < fragment.find(listing), f"refresh {kind} after selection")
     check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }",
-                       "remember: Bool = false", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
+                       "remember: Bool = false", "try engine.select(machine: restoring.machine", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
                        "rememberProfile(.filament, name: actual)", "name: name, remember: true) else { return }"])
     check_text(client / "Features/Prepare/PresetCatalog.swift",
-               ["entry.origin == .system || entry.origin == .user", "PresetHistory.recording("])
+               ["entry.origin == .system || entry.origin == .user", "PresetHistory.recording(",
+                "presets.missingInSet(item)", "presets.captureSet(title: item.title) == item",
+                "presets.modifiedKeys(in:", "presets.filamentCount != 1", "restoring: requested"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["presets.matchCount", "PresetHistory.removing(PresetKey(kind, entry)", "allowsFullSwipe: false",
                 "let query = PresetQuery(search.wrappedValue)", "presets.installedPrinters.intersection",
@@ -385,7 +387,7 @@ def check_preset_files(client):
                ["case .bundle: [.folder]", "bundle.id.startAccessingSecurityScopedResource()",
                 "bundle.id.stopAccessingSecurityScopedResource()", "presets.importBundle(at: index)",
                 "environment.commitPendingEdits()", "presets.exportCurrentConfigs()",
-                "VendorChooser(bundle: bundle)", "guard reviewed.accepts(latest)",
+                "SavedPresetSetsView()", "$app.showSavedPresetSets", "VendorChooser(bundle: bundle)", "guard reviewed.accepts(latest)",
                 ".disabled(value.missing > 0)", "kind != .typeRegular", "kind == .typeDirectory"])
     check_text(client / "Stores/PresetStore.swift",
                ["engine.migrateLegacyFilaments()", "migration.backup",

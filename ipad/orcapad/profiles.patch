@@ -2,11 +2,12 @@ diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppE
 index 4e40a49..c44ad8b 100644
 --- a/Sources/OrcaPad/App/AppEnvironment.swift
 +++ b/Sources/OrcaPad/App/AppEnvironment.swift
-@@ -17,4 +17,6 @@ final class AppEnvironment {
+@@ -17,4 +17,7 @@ final class AppEnvironment {
      let slicing: SliceService
      var gcodeExport: GcodeExport?
 +    var presetFileKind = PresetFileKind.preset
 +    var showPresetPicker = false
++    var showSavedPresetSets = false
      let printHost: PrintHostService
      let printers: PrinterStore
 diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
@@ -729,55 +730,67 @@ index 6c5ad04..9ce2fee 100644
      /// before re-applying captured values).
      @discardableResult
 -    func select(kind: PresetKind, name: String) async -> Bool {
-+    func select(kind: PresetKind, name: String, remember: Bool = false) async -> Bool {
++    func select(kind: PresetKind, name: String, remember: Bool = false, restoring: PresetSelection? = nil) async -> Bool {
          guard let engine, isReady, !isSelecting else {
              status.report(.presets, "preset selection blocked: presets are busy")
-@@ -621,5 +622,5 @@ final class PresetStore {
+@@ -597,5 +598,10 @@ final class PresetStore {
+                 // selection is still a default preset, then
+                 // update_compatible(Always)).
+-                try engine.selectMachine(name).get()
++                if let restoring {
++                    try engine.select(machine: restoring.machine, filament: restoring.filament,
++                                      process: restoring.process).get()
++                } else {
++                    try engine.selectMachine(name).get()
++                }
+             case .filament:
+                 try engine.select(
+@@ -621,5 +627,5 @@ final class PresetStore {
                  memory[selected.machine], engine: engine
              )
 -            // Selection changes invalidate process compatibility, the bed,
 +            // Selection changes invalidate filament and process compatibility, the bed,
              // and the edited/system config pair (selecting resets the edited
              // working copy). Re-read engine state; the client never guesses.
-@@ -632,4 +633,5 @@ final class PresetStore {
+@@ -632,4 +638,5 @@ final class PresetStore {
              return (
                  selected,
 +                try engine.entries(kind: .filament).get(),
                  try engine.entries(kind: .process).get(),
                  try engine.printVolume().get(),
-@@ -644,4 +646,5 @@ final class PresetStore {
+@@ -644,4 +651,5 @@ final class PresetStore {
          case .success((
              let selected,
 +            let refreshedFilaments,
              let refreshedProcesses,
              let volume,
-@@ -654,4 +657,5 @@ final class PresetStore {
+@@ -654,4 +662,5 @@ final class PresetStore {
              // A printer change may swap the filament of every slot.
              filamentSlots = slots
 +            filaments = refreshedFilaments
              processes = refreshedProcesses
              printVolume = volume
-@@ -668,4 +672,5 @@ final class PresetStore {
+@@ -668,4 +677,5 @@ final class PresetStore {
              systemConfigs = system
              persist(selected)
 +            if remember { rememberProfile(kind, name: selectedName(for: kind)) }
              status.report(.presets, "presets: selection ready")
              return true
-@@ -711,5 +716,5 @@ final class PresetStore {
+@@ -711,5 +721,5 @@ final class PresetStore {
          let untransferrable = modified.count - captured.count
          // The plain selection; its own failure already reached the banner.
 -        guard await select(kind: kind, name: name) else { return }
 +        guard await select(kind: kind, name: name, remember: true) else { return }
          guard !captured.isEmpty else {
              status.report(
-@@ -837,4 +842,6 @@ final class PresetStore {
+@@ -837,4 +847,6 @@ final class PresetStore {
          case .process: return source  // processes have no wizard set
          }
 +        // An empty selection means show all for this kind, independently of other kinds.
 +        guard !installed.isEmpty else { return source }
          return source.filter { $0.origin != .system || installed.contains($0.name) }
      }
-@@ -842,5 +849,7 @@ final class PresetStore {
+@@ -842,5 +854,7 @@ final class PresetStore {
      // MARK: Multi-filament (desktop Sidebar filament list, ABI v31)
 
 -    private(set) var filamentSlots: [EnginePresets.FilamentSlot] = []
@@ -786,14 +799,14 @@ index 6c5ad04..9ce2fee 100644
 +    }
 
      var filamentCount: Int { filamentSlots.count }
-@@ -857,4 +866,6 @@ final class PresetStore {
+@@ -857,4 +871,6 @@ final class PresetStore {
          case .success(let slots): filamentSlots = slots
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              // Never silently empty the filament bar — the typed failure
              // reaches the user like every other engine error.
-@@ -931,5 +942,8 @@ final class PresetStore {
+@@ -931,5 +947,8 @@ final class PresetStore {
          case .success:
              await refreshFilamentSlots()
 -            status.report(.presets, "slot \(slot + 1): \(name)")
@@ -803,28 +816,28 @@ index 6c5ad04..9ce2fee 100644
 +            status.report(.presets, "slot \(slot + 1): \(actual)")
          case .failure(let failure):
              status.report(.presets, failure: failure)
-@@ -1082,4 +1096,6 @@ final class PresetStore {
+@@ -1082,4 +1101,6 @@ final class PresetStore {
              return true
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
              return false
-@@ -1217,4 +1233,6 @@ final class PresetStore {
+@@ -1217,4 +1238,6 @@ final class PresetStore {
              return
          }
 +        isSelecting = true
 +        defer { isSelecting = false }
          let machine = selection.machine
          let result = await BackgroundWork.run(operation: "set plate type") {
-@@ -1229,4 +1247,6 @@ final class PresetStore {
+@@ -1229,4 +1252,6 @@ final class PresetStore {
              status.update(.presets, "presets: plate type set")
          case .failure(let failure):
 +            // An engine change may have succeeded before the readback failed.
 +            configRevision += 1
              status.report(.presets, failure: failure)
          }
-@@ -1305,5 +1325,6 @@ final class PresetStore {
+@@ -1305,5 +1330,6 @@ final class PresetStore {
          defer { isSelecting = false }
          let result = await BackgroundWork.run(operation: "import preset") { () -> String in
 -            let name = try engine.importPreset(from: url.path).get()
