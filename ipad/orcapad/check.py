@@ -120,11 +120,15 @@ def check_pencil(client):
                 "document.vlhAction == 0 ? 1 : 0", "document.commitVLHAdjust", ".task(id: paintKey)",
                 "document.switchPaintTool()", "doubleTapAction != .off", "document.validatePaintSlots(count)",
                 "paint.part", "object.volumes.filter { $0.role == .part }", "document.clearPaint(target)",
-                "Brush radius presets", "Smart fill angle presets",
+                "Brush radius presets", "Smart fill angle presets", "Eraser radius presets",
+                "document.matchEraserToBrush()", "if limited { pendingStroke = stroke }",
+                "Apply recorded part", 'Button("Discard", role: .cancel)', "target.matches(document.paintTarget)",
+                "environment.presets.configRevision == stroke.configRevision",
                 "PressureResponsePicker(document: document)", "$document.paintResponse",
                 "PencilBrush.Tool.allCases", "$document.smartFillAngle", "ViewThatFits(in: .horizontal)"])
     check_text(client / "Viewer/MetalCanvas.swift",
                ["view.addInteraction(pencil)", "pencilInteractionDidTap", "stroke.isEnabled = drawing",
+                "onPaint?(brush, dabs, limited)", "onPaint?(target, [dab], false)",
                 "UIPencilInteraction.preferredTapAction != .ignore", "lastPaintGeneration != generation"])
     check_text(client / "Viewer/PencilInput.swift",
                ["touch.type == .pencil", "touch.maximumPossibleForce", "active.matches(brush)",
@@ -132,7 +136,8 @@ def check_pencil(client):
                 "tool == other.tool", "angle == other.angle", "PencilBrush.isTap(",
                 "response == other.response", "response: active.response", "PencilBrush.visitSamples(",
                 "event.coalescedTouches(for: touch)", "renderer.paintTint(", "PencilBrush.readoutFrame(",
-                "guard remaining > 0", "readout.removeFromSuperview()", "label.isUserInteractionEnabled = false"],
+                "guard budget.beginSample(dabs: dabs.count)", "while !budget.exceeded",
+                "finish?(active, dabs, budget.exceeded)", "readout.removeFromSuperview()", "label.isUserInteractionEnabled = false"],
                ["event.predictedTouches(", "UIColor.systemBlue"])
     check_text(client / "Viewer/Renderer.swift",
                ["device.makeBuffer(length: stride * count", "encoder.setVertexBuffer(paintOverlay",
@@ -142,7 +147,7 @@ def check_pencil(client):
     check_text(client / "Stores/DocumentStore.swift",
                ["target.matches(paintTarget)", "generation == paintGeneration",
                 "guard !isBusy, target.matches(paintTarget)", "brushes[paintLayer]", "state ?? brush.ink",
-                "brush.response = newValue", "response: paintResponse",
+                "brush.response = newValue", "response: paintResponse", "brush.matchBrushRadius()",
                 "target.tool.command(", ".paintStroke(objectID: target.selection.objectID",
                 ".paintFill(objectID: target.selection.objectID", "angleDeg: degrees, propagate: propagate"])
     check_text(client.parent / "OrcaBridge/EnginePlater.swift",

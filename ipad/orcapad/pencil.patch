@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..19b3b37 100644
+index 60164b3..92a227c 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -65,7 +65,19 @@ index 60164b3..19b3b37 100644
 -    @State private var paintState: Int32 = 1
      @State private var textPresented = false
      @State private var textContent = "OrcaPad"
-@@ -160,13 +159,8 @@ struct PlateTabView: View {
+@@ -88,4 +87,11 @@ struct PlateTabView: View {
+     @AppStorage("units.inches") private var measureInches = false
+
++    private struct PendingStroke {
++        let target: PaintTarget
++        let dabs: [EnginePlater.PaintDab]
++        let configRevision: Int
++    }
++    @State private var pendingStroke: PendingStroke?
++
+     private var document: DocumentStore { environment.document }
+
+@@ -160,13 +166,8 @@ struct PlateTabView: View {
          }
          if gizmoMode == .paint, document.selection != nil {
 -            PaintPanel(
@@ -83,14 +95,14 @@ index 60164b3..19b3b37 100644
 +                .disabled(document.isBusy || environment.presets.isSelecting)
              .padding(.bottom, 8)
          }
-@@ -222,5 +216,5 @@ struct PlateTabView: View {
+@@ -222,5 +223,5 @@ struct PlateTabView: View {
              .padding(.bottom, 8)
          }
 -        if gizmoMode == .vlh, document.selection != nil {
 +        if let key = heightContext, document.vlhKey == key {
              VLHPanel(
                  stats: document.vlhStats,
-@@ -232,41 +226,22 @@ struct PlateTabView: View {
+@@ -232,41 +233,22 @@ struct PlateTabView: View {
                  bandWidth: document.vlhBandWidth,
                  action: document.vlhAction,
 +                maximumZ: document.vlhObjectMaxZ,
@@ -140,7 +152,7 @@ index 60164b3..19b3b37 100644
 +           let selection = document.selection,
             let object = document.scene?.object(id: selection.objectID),
             let transform = document.selectedDisplayTransform {
-@@ -328,5 +303,6 @@ struct PlateTabView: View {
+@@ -328,5 +310,6 @@ struct PlateTabView: View {
                      setTransform: { newTransform, label in
                          Task {
 -                            guard document.selection == selection else { return }
@@ -148,7 +160,7 @@ index 60164b3..19b3b37 100644
 +                                  !document.isBusy else { return }
                              await document.setSelectedTransform(newTransform, label: label)
                          }
-@@ -399,18 +375,4 @@ struct PlateTabView: View {
+@@ -399,18 +382,4 @@ struct PlateTabView: View {
                          document.clearFlattenPlanes()
                      }
 -                    // Painter gizmo: (re)load the active layer's overlay.
@@ -167,7 +179,7 @@ index 60164b3..19b3b37 100644
 -                    }
                      // Brim-ears gizmo (desktop GLGizmoBrimEars): reload the
                      // ears on activation and after every revision change.
-@@ -430,4 +392,18 @@ struct PlateTabView: View {
+@@ -430,4 +399,18 @@ struct PlateTabView: View {
                      }
                  }
 +                .task(id: heightContext) {
@@ -186,47 +198,43 @@ index 60164b3..19b3b37 100644
 +                }
                  // Cut flow (sheet + placement): the placed connectors reload
                  // on every revision change while the flow is active.
-@@ -682,4 +658,5 @@ struct PlateTabView: View {
+@@ -682,4 +665,5 @@ struct PlateTabView: View {
      private var canvas: some View {
          if let scene = document.scene {
 +            let loadedHeight = heightContext == document.vlhKey ? heightContext : nil
              MetalCanvas(
                  onStatus: { environment.status.report(.renderer, $0) },
-@@ -700,5 +677,5 @@ struct PlateTabView: View {
+@@ -700,5 +684,5 @@ struct PlateTabView: View {
                      flattenHighlight: document.flattenHighlight,
                      filamentColors: environment.presets.filamentSlots
 -                        .compactMap { slot in Color(hex: slot.colour).map { UIColor($0) } }
 +                        .map { slot in UIColor(Color(hex: slot.colour) ?? .gray) }
                          .map { ui in
                              var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-@@ -707,4 +684,6 @@ struct PlateTabView: View {
+@@ -707,4 +691,6 @@ struct PlateTabView: View {
                          },
                      paintTriangles: gizmoMode == .paint ? document.paintTriangles : [],
 +                    paintGeneration: document.paintGeneration,
 +                    paintTarget: gizmoMode == .paint ? document.paintTarget : nil,
                      overhangEnabled: showOverhang,
                      overhangThresholdDegrees: overhangThresholdDegrees,
-@@ -716,5 +695,5 @@ struct PlateTabView: View {
+@@ -716,5 +702,5 @@ struct PlateTabView: View {
                      measureOverlay: gizmoMode == .measure
                          ? document.measureOverlay(labelText: measureLabelText) : nil,
 -                    vlhOverlay: gizmoMode == .vlh
 +                    vlhOverlay: loadedHeight != nil
                          ? document.vlhRendererOverlay() : nil,
                      brimEars: gizmoMode == .brimEars
-@@ -776,25 +755,26 @@ struct PlateTabView: View {
+@@ -776,25 +762,22 @@ struct PlateTabView: View {
                  onEnd: { Task { await document.commitSelectedTransform() } },
                  onCancel: { document.cancelCanvasDrag() },
 -                onPaint: { hit, viewDir in
 -                    Task { await document.paint(at: hit, viewDir: viewDir) }
-+                onPaint: { target, dabs in
-+                    Task {
-+                        guard gizmoMode == .paint, !environment.presets.isSelecting else { return }
-+                        if target.layer == .mmu && target.state > environment.presets.filamentSlots.count {
-+                            environment.status.report(.document, "Add the filament before painting with it.")
-+                            return
-+                        }
-+                        await document.paint(target, dabs: dabs)
-+                    }
++                onPaint: { target, dabs, limited in
++                    let stroke = PendingStroke(target: target, dabs: dabs,
++                                               configRevision: environment.presets.configRevision)
++                    if limited { pendingStroke = stroke }
++                    else { applyStroke(stroke) }
                  },
 +                onPencilDoubleTap: pencilDoubleTap,
                  onMeasureTap: { face in
@@ -253,7 +261,22 @@ index 60164b3..19b3b37 100644
 +                    adjustHeight(min(z, document.vlhObjectMaxZ), key: loadedHeight)
                  },
                  onBrimEarSelect: { index in
-@@ -847,4 +827,76 @@ struct PlateTabView: View {
+@@ -818,4 +801,14 @@ struct PlateTabView: View {
+             // the live MTKView (which would invalidate every pipeline).
+             .id("\(viewerMSAA) \(colorScheme)")
++            .alert("Stroke limit reached", isPresented: Binding(
++                get: { pendingStroke != nil },
++                set: { if !$0 { pendingStroke = nil } }
++            ), presenting: pendingStroke) { stroke in
++                Button("Apply recorded part") { applyStroke(stroke) }
++                Button("Discard", role: .cancel) {}
++            } message: { stroke in
++                Text("Only the first \(stroke.dabs.count) marks were recorded. The rest of the stroke will be omitted.")
++            }
++            .onChange(of: paintKey) { pendingStroke = nil }
+         } else {
+             Color(red: 0.075, green: 0.078, blue: 0.093)
+@@ -847,4 +840,93 @@ struct PlateTabView: View {
      }
 
 +    private var heightContext: DocumentStore.HeightContext? {
@@ -285,6 +308,23 @@ index 60164b3..19b3b37 100644
 +    private func openBrush(_ layer: EnginePlater.PaintLayer, state: Int32? = nil) {
 +        document.selectPaintLayer(layer, state: state)
 +        gizmoMode = .paint
++    }
++
++    private func applyStroke(_ stroke: PendingStroke) {
++        Task { @MainActor in
++            let target = stroke.target
++            guard gizmoMode == .paint, !document.isBusy, !environment.presets.isSelecting,
++                  environment.presets.configRevision == stroke.configRevision,
++                  target.matches(document.paintTarget) else {
++                environment.status.report(.document, "Painting stopped. Check the selection and try again.")
++                return
++            }
++            if target.layer == .mmu && target.state > environment.presets.filamentSlots.count {
++                environment.status.report(.document, "Add the filament before painting with it.")
++                return
++            }
++            await document.paint(target, dabs: stroke.dabs)
++        }
 +    }
 +
 +    private func pencilDoubleTap() {
@@ -330,20 +370,20 @@ index 60164b3..19b3b37 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1009,5 @@ struct PlateTabView: View {
+@@ -957,4 +1039,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1625,5 +1678,5 @@ struct PlateTabView: View {
+@@ -1625,5 +1708,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -2904,80 +2957,295 @@ private struct CutPlacementBar: View {
+@@ -2904,80 +2987,300 @@ private struct CutPlacementBar: View {
  }
 
 +private struct PressureResponsePicker: View {
@@ -593,10 +633,15 @@ index 60164b3..19b3b37 100644
 +        switch document.paintTool {
 +        case .brush:
 +            HStack(spacing: 8) {
-+                Image(systemName: "circle.dotted").foregroundStyle(.secondary)
++                let erasing = document.paintState == 0
++                Image(systemName: erasing ? "eraser" : "circle.dotted").foregroundStyle(.secondary)
 +                Slider(value: $document.paintRadiusMM, in: 0.5...20, step: 0.5)
-+                    .accessibilityLabel("Brush radius")
++                    .accessibilityLabel(erasing ? "Eraser radius" : "Brush radius")
 +                Menu {
++                    if erasing {
++                        Button("Match brush radius") { document.matchEraserToBrush() }
++                        Divider()
++                    }
 +                    if pencil && document.paintPressure {
 +                        PressureResponsePicker(document: document)
 +                        Divider()
@@ -608,7 +653,7 @@ index 60164b3..19b3b37 100644
 +                    Text(String(format: "%.1f mm", document.paintRadiusMM))
 +                        .font(.callout.monospacedDigit()).fixedSize().frame(minHeight: 44)
 +                }
-+                .accessibilityLabel("Brush radius presets")
++                .accessibilityLabel(erasing ? "Eraser radius presets" : "Brush radius presets")
 +                if pencil {
 +                    Toggle(isOn: $document.paintPressure) {
 +                        Image(systemName: "pencil.tip").frame(minWidth: 32, minHeight: 32)
@@ -684,7 +729,7 @@ index 60164b3..19b3b37 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
-@@ -3426,4 +3694,20 @@ private struct ManipulationPanel: View {
+@@ -3426,4 +3729,20 @@ private struct ManipulationPanel: View {
      var volumeActions: VolumeActions?
 
 +    @State private var relativeEdit: RelativeTransform?
@@ -705,13 +750,13 @@ index 60164b3..19b3b37 100644
 +
      private var showsExtruderMenu: Bool {
          filamentSlots.count > 1 && onSetExtruder != nil
-@@ -3445,4 +3729,5 @@ private struct ManipulationPanel: View {
+@@ -3445,4 +3764,5 @@ private struct ManipulationPanel: View {
                      .truncationMode(.middle)
                  Spacer(minLength: 8)
 +                relativeButton
                  if showsExtruderMenu { extruderChip }
              }
-@@ -3511,4 +3796,13 @@ private struct ManipulationPanel: View {
+@@ -3511,4 +3831,13 @@ private struct ManipulationPanel: View {
          .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 16))
          .disabled(isBusy)
 +        .sheet(item: $relativeEdit) { kind in
@@ -835,10 +880,10 @@ index aa5bc87..4e1a431 100644
 +    }
 +}
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..1ca8576 100644
+index c60f35e..97de25b 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,127 @@ final class DocumentStore {
+@@ -1674,78 +1674,131 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -860,6 +905,14 @@ index c60f35e..1ca8576 100644
 +        get { brush.radius }
 +        set { brush.radius = newValue }
 +    }
++    func matchEraserToBrush() {
++        brush.matchBrushRadius()
++    }
+
+-    /// Brush radius in world mm (desktop painter slider).
+-    var paintRadiusMM: Double = 2.0
+-    /// Paint state (EnforcerBlockerType: 1 enforcer/colour-1, 2 blocker/colour-2...).
+-    var paintState: Int32 = 1
 +    var paintTool: PencilBrush.Tool {
 +        get { brush.tool }
 +        set { brush.tool = newValue }
@@ -873,11 +926,6 @@ index c60f35e..1ca8576 100644
 +        set { brush.state = newValue }
 +    }
 
--    /// Brush radius in world mm (desktop painter slider).
--    var paintRadiusMM: Double = 2.0
--    /// Paint state (EnforcerBlockerType: 1 enforcer/colour-1, 2 blocker/colour-2...).
--    var paintState: Int32 = 1
--
 -    func selectPaintLayer(_ layer: EnginePlater.PaintLayer) {
 +    func selectPaintLayer(_ layer: EnginePlater.PaintLayer, state: Int32? = nil) {
 +        if paintLayer != layer { discardPaintOverlay() }
@@ -1020,7 +1068,7 @@ index c60f35e..1ca8576 100644
 +        )
      }
 
-@@ -1922,26 +1971,18 @@ final class DocumentStore {
+@@ -1922,26 +1975,18 @@ final class DocumentStore {
      private(set) var vlhObjectIDs: Set<ObjectID> = []
 
 -    private var vlhKey: (revision: DocumentRevision, objectID: ObjectID)?
@@ -1060,7 +1108,7 @@ index c60f35e..1ca8576 100644
 +        let objectID = key.objectID
          // Engine ModelObject::max_z() semantics (Model.cpp:1466 — the
          // Bridge validates profile tops against it to 1e-6): the max z
-@@ -1954,61 +1995,38 @@ final class DocumentStore {
+@@ -1954,61 +1999,38 @@ final class DocumentStore {
          let positions = snapshotObject?.mesh.positions ?? []
          let matrices = (snapshotObject?.instances ?? []).map(\.matrix)
 -        let context: (profile: [Double], layerHeight: Double, minLayer: Double, maxLayer: Double, maxZ: Double)?
@@ -1152,7 +1200,7 @@ index c60f35e..1ca8576 100644
 +            vlhKey = key
              vlhProfile = context.profile
              vlhLayerHeight = context.layerHeight
-@@ -2017,8 +2035,6 @@ final class DocumentStore {
+@@ -2017,8 +2039,6 @@ final class DocumentStore {
              vlhDisplayMax = max(1.12 * context.maxLayer, 0.6)
              vlhObjectMaxZ = context.maxZ
 -        } else {
@@ -1163,13 +1211,13 @@ index c60f35e..1ca8576 100644
 +            status.report(.document, failure: failure)
          }
      }
-@@ -2026,4 +2042,5 @@ final class DocumentStore {
+@@ -2026,4 +2046,5 @@ final class DocumentStore {
      /// Clears the VLH session (gizmo off / selection gone).
      func clearVLH() {
 +        vlhObjectMaxZ = 0
          vlhProfile = []
          vlhPreview = nil
-@@ -2065,4 +2082,10 @@ final class DocumentStore {
+@@ -2065,4 +2086,10 @@ final class DocumentStore {
              return
          }
 +        guard let vlhKey, vlhKey.objectID == selection.objectID,
@@ -1180,28 +1228,28 @@ index c60f35e..1ca8576 100644
 +        }
          let objectID = selection.objectID
          let delta = vlhThicknessDelta
-@@ -2096,5 +2119,5 @@ final class DocumentStore {
+@@ -2096,5 +2123,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.mutation.snapshot.revision, objectID: objectID)
 +            self.vlhKey?.revision = outcome.mutation.snapshot.revision
          case .failure(let failure):
              status.report(.document, failure: failure)
-@@ -2130,5 +2153,5 @@ final class DocumentStore {
+@@ -2130,5 +2157,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "adaptive layers applied")
          case .failure(let failure):
-@@ -2165,5 +2188,5 @@ final class DocumentStore {
+@@ -2165,5 +2192,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "layers smoothed")
          case .failure(let failure):
-@@ -2189,5 +2212,5 @@ final class DocumentStore {
+@@ -2189,5 +2216,5 @@ final class DocumentStore {
      /// curve while a drag runs, else the engine profile.
      func vlhRendererOverlay() -> Renderer.VLHOverlay? {
 -        guard let selection else { return nil }
@@ -1209,7 +1257,7 @@ index c60f35e..1ca8576 100644
          return Renderer.VLHOverlay(
              objectID: selection.objectID,
 diff --git a/Sources/OrcaPad/Viewer/MetalCanvas.swift b/Sources/OrcaPad/Viewer/MetalCanvas.swift
-index 2302437..fb0600d 100644
+index 2302437..1f5a385 100644
 --- a/Sources/OrcaPad/Viewer/MetalCanvas.swift
 +++ b/Sources/OrcaPad/Viewer/MetalCanvas.swift
 @@ -35,4 +35,6 @@ struct SceneSync {
@@ -1226,7 +1274,7 @@ index 2302437..fb0600d 100644
 -    /// tap (desktop painter strokes; one stroke per tap). LAST member: the
 -    /// memberwise init order follows declaration order.
 -    var onPaint: ((SIMD3<Double>, SIMD3<Double>) -> Void)? = nil
-+    var onPaint: ((PaintTarget, [EnginePlater.PaintDab]) -> Void)? = nil
++    var onPaint: ((PaintTarget, [EnginePlater.PaintDab], Bool) -> Void)? = nil
 +    var onPencilDoubleTap: (() -> Void)? = nil
      /// Measure mode (ABI v40): the merged-mesh triangle index + raw
      /// OBJECT-space hit point of the tap — DocumentStore builds/picks the
@@ -1317,7 +1365,7 @@ index 2302437..fb0600d 100644
 +        }
          /// The renderer's current selection volume (for the tap toggle);
          /// kept in sync by updateUIView.
-@@ -329,4 +355,12 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -329,4 +355,14 @@ struct MetalCanvas: UIViewRepresentable {
              renderer = Renderer(view: view, onStatus: onStatus)
              self.onStatus = onStatus
 +            let pencil = UIPencilInteraction()
@@ -1326,11 +1374,13 @@ index 2302437..fb0600d 100644
 +            stroke.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
 +            stroke.renderer = renderer
 +            stroke.report = onStatus
-+            stroke.finish = { [weak self] brush, dabs in self?.manipulation?.onPaint?(brush, dabs) }
++            stroke.finish = { [weak self] brush, dabs, limited in
++                self?.manipulation?.onPaint?(brush, dabs, limited)
++            }
 +            view.addGestureRecognizer(stroke)
 
              let doubleTap = UITapGestureRecognizer(target: self, action: #selector(onDoubleTap(_:)))
-@@ -417,11 +451,9 @@ struct MetalCanvas: UIViewRepresentable {
+@@ -417,11 +453,9 @@ struct MetalCanvas: UIViewRepresentable {
              let location = gesture.location(in: view)
              if renderer.gizmoMode == .paint {
 -                // Tap-paint: hit the selected object's mesh, stroke at the
@@ -1342,7 +1392,7 @@ index 2302437..fb0600d 100644
 -                    manipulation?.onPaint?(face.enginePoint, viewDir)
 +                if let target = stroke.brush,
 +                   let (dab, _) = target.sample(location, in: view, renderer: renderer, radiusMM: target.radius) {
-+                    manipulation?.onPaint?(target, [dab])
++                    manipulation?.onPaint?(target, [dab], false)
 +                } else {
 +                    report("Select a model part and paint on its surface.")
                  }

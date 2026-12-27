@@ -243,7 +243,11 @@ For **Brush**, the radius slider sets the maximum in millimetres. With pressure 
 
 On the model, compare the temporary Pencil trace with the painted faces after lifting. Enforcers use green, blockers use red, multicolor marks use the selected filament and the eraser uses gray. During a brush stroke, **R** shows the last sampled radius in millimetres. Check that the indicator stays inside the canvas in Split View and disappears on lift or cancellation.
 
-**Lift soon** counts down the remaining samples when 16 or fewer are available. Lift the tip to commit the stroke and start another one. The limit is 128 marks or 256 surface tests, including misses. Moving past **Lift now** can cancel the entire stroke. A fast movement can consume the remaining samples in one event before the warning appears.
+**Lift soon** counts down the remaining samples when 16 or fewer are available. Lift the tip to commit the stroke and start another one. The limit is 128 marks or 256 surface tests, including misses. Lifting at **Lift now** commits the complete stroke. If the tip moves far enough for another sample, recording stops. Lift to choose **Apply recorded part** or **Discard**. The first option submits only the recorded marks as a single undoable edit. Discard preserves the model and undo history. This also covers a fast movement that consumes the remaining samples before the warning appears. A cancelled gesture or a stroke with no surface hits submits nothing.
+
+To check the limit, use a small brush on a large face. Keep moving past **Lift now**. First discard and check that Redo is still available after a previous undo. Repeat, apply the recorded part and undo once. Check that the marks stop at the recorded endpoint.
+
+Select **Brush** and set a 6 mm radius. Switch to the eraser, set 0.5 mm and toggle back using the eraser button or Pencil double-tap. The brush should still read 6 mm. Each layer remembers its eraser setting for this session. To follow the brush size again, open the radius menu while erasing and choose **Match brush radius**.
 
 With pressure enabled, choose **Brushes → Pressure response** or open the radius menu in Pencil mode. Each paint layer remembers its response during the session. **Standard** keeps the original response. **Light** reaches a wider radius with less force. **Firm** gives finer marks at the same pressure. At 8 mm and half pressure, check the displayed radii of 6.50, 5.00 and 3.50 mm for Light, Standard and Firm. Switch layers and back, then disable pressure to check fixed width.
 

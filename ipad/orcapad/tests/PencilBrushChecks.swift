@@ -152,3 +152,49 @@ for x in [canvas.minX, canvas.midX, canvas.maxX] {
     }
 }
 precondition(PencilBrush.readoutFrame(at: tip, size: badge, in: .zero) == nil)
+
+// An eraser follows the brush until adjusted. It never replaces the ink radius.
+var seam = PencilBrush.Settings()
+seam.radius = 6
+seam.state = 2
+seam.eraseOrRestore(limit: 2)
+precondition(seam.radius == 6 && seam.state == 0)
+seam.radius = 0.5
+seam.eraseOrRestore(limit: 2)
+precondition(seam.radius == 6 && seam.state == 2)
+seam.radius = 10
+seam.eraseOrRestore(limit: 2)
+precondition(seam.radius == 0.5)
+var support = PencilBrush.Settings()
+support.eraseOrRestore(limit: 2)
+precondition(support.radius == 2)
+seam.matchBrushRadius()
+precondition(seam.radius == 10)
+seam.eraseOrRestore(limit: 2)
+seam.radius = 4
+seam.eraseOrRestore(limit: 2)
+precondition(seam.radius == 4)
+
+// Lifting at the exact limit is a normal stroke. The first excess sample
+// stops the rest of the batch and requires a decision before applying it.
+var hits = PencilBrush.StrokeBudget()
+for count in 0..<128 {
+    precondition(hits.beginSample(dabs: count))
+}
+precondition(!hits.exceeded && hits.probes == 128)
+var attempts = 0
+PencilBrush.visitSamples(3, coalesced: [1, 2, 3]) { _ in
+    attempts += 1
+    return hits.beginSample(dabs: 128)
+}
+precondition(hits.exceeded && hits.probes == 128 && attempts == 1)
+precondition(!hits.beginSample(dabs: 0))
+var misses = PencilBrush.StrokeBudget()
+for count in 0..<256 {
+    precondition(misses.beginSample(dabs: count / 4))
+}
+precondition(!misses.exceeded && misses.probes == 256)
+precondition(!misses.beginSample(dabs: 64))
+precondition(misses.exceeded && misses.probes == 256)
+misses = PencilBrush.StrokeBudget()
+precondition(misses.beginSample(dabs: 0) && !misses.exceeded)

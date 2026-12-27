@@ -60,13 +60,13 @@ struct PaintTarget: Sendable {
 final class PencilStrokeRecognizer: UIGestureRecognizer {
     weak var renderer: Renderer?
     var brush: PaintTarget?
-    var finish: ((PaintTarget, [EnginePlater.PaintDab]) -> Void)?
+    var finish: ((PaintTarget, [EnginePlater.PaintDab], Bool) -> Void)?
     var report: ((String) -> Void)?
     private var active: PaintTarget?
     private var dabs: [EnginePlater.PaintDab] = []
     private var previous: CGPoint?
     private var spacing: CGFloat = 4
-    private var samples = 0
+    private var budget = PencilBrush.StrokeBudget()
     private let trace = CAShapeLayer()
     private let path = UIBezierPath()
     private let readout: UILabel = {
@@ -114,7 +114,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         if let touch = touches.first { advance(touch, event: event) }
         guard state == .began || state == .changed else { return }
         if let active, active.matches(brush), !dabs.isEmpty {
-            finish?(active, dabs)
+            finish?(active, dabs, budget.exceeded)
         } else {
             report?("Select a model part and draw on its surface.")
         }
@@ -133,19 +133,20 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         path.removeAllPoints()
         previous = nil
         active = nil
-        samples = 0
+        budget = PencilBrush.StrokeBudget()
         spacing = 4
         dabs.removeAll()
     }
 
     private var remaining: Int {
-        PencilBrush.remaining(dabs: dabs.count, probes: samples)
+        PencilBrush.remaining(dabs: dabs.count, probes: budget.probes)
     }
 
     // Refresh at most once per UIKit event, even with multiple coalesced samples.
     private func updateReadout(at point: CGPoint) {
         guard active?.tool == .brush, let radius = dabs.last?.radius, let view else { return }
-        let text = PencilBrush.readout(radius: radius, remaining: remaining)
+        let text = budget.exceeded ? "Limit · Lift to review" :
+            PencilBrush.readout(radius: radius, remaining: remaining)
         if readout.text != text {
             readout.text = text
             readout.textColor = remaining <= PencilBrush.warningThreshold ? .systemYellow : .white
@@ -161,10 +162,11 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
     }
 
     private func advance(_ touch: UITouch, event: UIEvent) {
+        guard !budget.exceeded else { return }
         PencilBrush.visitSamples(touch, coalesced: event.coalescedTouches(for: touch)) { sample in
             guard state == .began || state == .changed else { return false }
             advance(sample)
-            return state == .began || state == .changed
+            return !budget.exceeded && (state == .began || state == .changed)
         }
     }
 
@@ -179,7 +181,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
             }
             return
         }
-        while state == .began || state == .changed, let start = previous,
+        while !budget.exceeded, state == .began || state == .changed, let start = previous,
               let next = PencilBrush.next(from: start, toward: end, spacing: spacing) {
             sample(next, touch: touch)
         }
@@ -191,12 +193,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
             return
         }
         // Bound surface hit testing and the work submitted on lift.
-        guard remaining > 0 else {
-            report?("Stroke too long. Use a larger brush or a shorter stroke.")
-            state = .cancelled
-            return
-        }
-        samples += 1
+        guard budget.beginSample(dabs: dabs.count) else { return }
         previous = point
         let radius = active.tool == .brush && active.pressure && touch.phase != .ended
             ? PencilBrush.radius(active.radius, force: Double(touch.force),

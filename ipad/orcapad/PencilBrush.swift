@@ -22,6 +22,21 @@ enum PencilBrush {
         max(0, min(maxDabs - dabs, 2 * maxDabs - probes))
     }
 
+    /// Reaching the limit is valid. Only an attempted extra sample needs review.
+    struct StrokeBudget {
+        private(set) var probes = 0
+        private(set) var exceeded = false
+
+        mutating func beginSample(dabs: Int) -> Bool {
+            guard !exceeded, PencilBrush.remaining(dabs: dabs, probes: probes) > 0 else {
+                exceeded = true
+                return false
+            }
+            probes += 1
+            return true
+        }
+    }
+
     static func readout(radius: Double, remaining: Int) -> String {
         if remaining <= 0 { return "Lift now" }
         if remaining <= warningThreshold { return "Lift soon · \(remaining) left" }
@@ -134,7 +149,18 @@ extension PencilBrush {
             didSet { if oldValue != tool { previousTool = oldValue } }
         }
         private(set) var previousTool: Tool?
-        var radius = 2.0
+        private var brushRadius = 2.0
+        private var eraserRadius: Double?
+        var radius: Double {
+            get { state == 0 ? (eraserRadius ?? brushRadius) : brushRadius }
+            set {
+                if state == 0 { eraserRadius = newValue }
+                else { brushRadius = newValue }
+            }
+        }
+
+        mutating func matchBrushRadius() { eraserRadius = nil }
+
         var response = Response.standard
         var angle = 30.0
         var state: Int32 = 1 {
