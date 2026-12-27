@@ -184,6 +184,8 @@ On the iPad, edit the active preset and tap its selected row again. The edit sho
 
 ## Offline preset files
 
+Under **File → Import → Preset sets…**, save a named printer, filament and process combination for one filament slot. The set references installed profiles. It does not capture overrides, colors or the plate. Switch to a different printer, apply the set, then verify all three engine selections and the active bed. Test an edited preset, a missing profile and a second slot. None should allow the set to overwrite the selection.
+
 Use **File → Import** or **Presets and configs** in Prepare. Save edited settings before importing. The app asks before replacing unsaved settings with a standalone preset or INI.
 
 - For a single profile, choose **Import preset…** and select its JSON file. Use **Import INI…** for legacy configurations.
@@ -229,6 +231,8 @@ On the iPad, start playback and open the move counter. Check that playback stops
 
 On the iPad, isolate a wall, scrub halfway through a layer and save a bookmark. Change plates, enable one-layer mode, show all line types and save another position. Switch between them and check the visible paths, move count and lower slider handle after leaving one-layer mode. Re-slice and verify that the list is empty. Neither operation changes the G-code.
 
+Open the moves counter and choose **Measure toolpaths…**. Select a whole layer or an inclusive range starting at move 1 or later. Compare extrusion distances by tool and line type. Tap a peak to jump to the corresponding move. Hidden paths contribute to totals without changing visibility. Distances use preview centerlines and exclude bead width.
+
 ## Rapid preview changes
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.
@@ -236,6 +240,8 @@ Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Sw
 On the iPad, start loading a large toolpath, then slice a small, visibly different model while Preview is still loading. Return to Preview and compare the file name, layer count, colors, warnings and export availability with the newest slice. Repeat with a combined plate preview, then explicitly open a local G-code file. Returning to the tab must preserve that file until a new slice arrives. An older read failure must never replace a newer result. Check that the next valid file loads after an error.
 
 ## Pencil tools
+
+In **Brushes → Pencil stroke** or the Pencil radius menu, try a straight line and each angle guide. Drag across one part and lift. The dashed guide follows the screen plane. The last active pressure sets one radius for the line. Check undo, erasing and all three paint layers. A missed surface sample or an overlong line must leave the entire stroke unapplied. Fill tools still use taps. Select **Freehand** to return to continuous pressure changes.
 
 Select the model in Prepare. On multipart models, use the part menu above the brush controls. Only printable parts are listed. Without a part selection, the brush targets the first printable part. Clear checks the original part, paint layer and document revision again when confirmed. Turn on **Pencil** and open **Brushes**. Drag a finger to orbit and use Apple Pencil to edit. A pointer can apply individual marks.
 
@@ -305,6 +311,8 @@ When a Swift 6 interpreter is available, the staged source check runs [numeric i
 | Camera | Orbit over empty space, pan and pinch together, then double-tap with a finger. | Both Metal views pan and zoom together and can frame the scene. Model dimensions stay unchanged. |
 | Pencil | Enable **Pencil** on the plate. Drag a finger across the model, edit with Pencil and try a pointer. Turn the option off. | The finger orbits while Pencil and pointer can manipulate. A second Pencil tap does not frame the scene. Finger editing returns when disabled. |
 | Transform | Select an object and tap the active tool again. Nudge X by 0.1 mm, rotate Z by 5°, then resize a 20 mm cube by 105% from its original size. Undo each step. | The selected axis changes. A uniform resize gives a 21 mm edge. Interrupting a drag rolls back its preview. Check grouped moves and auto-drop separately. |
+| Position | In **Move by**, snap an off-grid instance to 5 mm X spacing with a 1 mm origin. Then use **Move point to point** with X from 2 to 7, leaving Y and Z blank. | The snapped X is 1 + 5n mm. The second transform adds 5 mm to X. Undo each operation separately. |
+| Resize | In **Scale by**, match a 20 mm feature to 25 mm. Undo. Set independent local dimensions on two axes and leave the third blank. | The first edit scales uniformly by 1.25. The second changes only the requested axes. An invalid target must prevent the entire edit. |
 | Move by | Select one instance. Open **Move by** in Move. Enter X `12,5`, Y `-2.25` and leave Z blank. Check the new coordinates, apply and undo. | X and Y change together and undo in one step. Z is editable only with **Keep floating**. A zero offset disables Apply. |
 | Direction | In **Move by**, choose inches and **Distance and angle**. Enter 1 at 90°, reverse, apply and undo. Switch input units. | Y changes by −25.4 mm, X and Z stay fixed. Changing units clears pending length fields. |
 | Fit | Try **Set longest side** and **Fit inside dimensions** with a 40 × 20 × 10 mm part. Limit Y to 15 mm. Then try a larger box with **Shrink only**. | The limiting axis is Y at 75% and the local dimensions become 30 × 15 × 7.5 mm. A larger box cannot enlarge the model while shrinking only. Check rotated bed clearance separately. |
@@ -317,6 +325,10 @@ When a Swift 6 interpreter is available, the staged source check runs [numeric i
 | Toolpaths | Play, pause, scrub, step by one move, change layers and leave Preview. Toggle a line type in the legend. | Playback follows existing segments and stops on manual navigation or exit. Color and visibility affect only the preview. Playback speed is illustrative. Compare estimated time and filament with Summary. |
 
 ## Offline export checks
+
+- In **Export G-code**, use **Compare with desktop G-code…** with an uncompressed reference file. Inspect the first differing command and layer marker, then compare preset labels. This ignores comments in the command stream. It does not require an exact file match.
+- After **Save to Files…**, tap **Verify saved file…** and select the exported copy again under **On My iPad**. This second check requires every byte to match. Test a truncated copy and a same-size edit. Only a complete match should appear as a verified copy in Device check. The tester still records the manual observation separately.
+- To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode --desktop desktop.gcode`. Use the same input model and the pinned 2.5.4 reference settings. The command only reads files. Exit 0 indicates matching normalized commands, motion, layer heights, material and settings without a detected thermal or 1000C001 flag. Exit 1 requires review. Exit 2 indicates invalid inputs. Check the original engine warnings separately. Their absence in the files cannot establish safety. No result validates all printer limits.
 
 The generated G-code stays in temporary app storage for Preview. Save a copy to **On My iPad** explicitly before leaving the session. Older files already in Documents are untouched.
 
