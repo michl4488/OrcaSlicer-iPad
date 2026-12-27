@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Pencil pressure and fast strokes
+
+- [Pressure response and stroke input](https://github.com/michl4488/OrcaSlicer-iPad/commit/87d3ecfd57455eb5130ed6bf8ff52109a3b9b1e7) add Light and Firm alongside the original Standard response. Each paint layer remembers its choice. The menu shows radius at half pressure. The existing fixed radius remains available.
+- The recognizer now follows intermediate UIKit samples in order, uses the final touch once and stops on cancellation. Fill tools also check intermediate movement against the tap tolerance. Hit testing, the stroke limit and the single undo command remain in place.
+- All five patches applied. Four staged Swift sources passed syntax checks for arm64 iOS 17. Source checks rejected six simulated omissions. The local Swift interpreter was unavailable. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52125582821/job/161180241153).
+- No full build or physical test ran. Version 0.0.5 (5) awaits signed installation, launch and a visible model in Metal. Next check [Pencil input](orcapad/README.md#pencil-tools) on the iPad with a fast corner, a cancelled fill, layer switching and single-step undo.
+
 ## 2026-12-27 · Pencil tools, layer heights and relative transforms
 
 - [Painting](https://github.com/michl4488/OrcaSlicer-iPad/commit/2baafbba6b2ee6426a187f5d219296061143a0ae) remembers settings separately for supports, seams and colors. Choose the double-tap action, target a printable part before painting or clearing, and select radius or fill angle presets. [Linux regression checks passed](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52118242111/job/161156794168).
