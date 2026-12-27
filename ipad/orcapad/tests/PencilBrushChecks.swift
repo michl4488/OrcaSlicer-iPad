@@ -121,3 +121,34 @@ PencilBrush.visitSamples(tip, coalesced: [corner, tip]) { point in
     return true
 }
 precondition(trace == [CGPoint(x: 6, y: 0), corner, CGPoint(x: 12, y: 6), tip])
+
+// The live trace and committed overlay use the same one-based filament slots.
+let inks: [SIMD4<Float>] = [SIMD4(0.1, 0.3, 0.7, 1), SIMD4(1, 0.6, 0.4, 1)]
+precondition(PencilBrush.filamentTint(0, colors: inks) == nil)
+precondition(PencilBrush.filamentTint(1, colors: inks) == SIMD4(0.1, 0.3, 0.7, 0.85))
+precondition(PencilBrush.filamentTint(2, colors: inks) == SIMD4(1, 0.6, 0.4, 0.85))
+precondition(PencilBrush.filamentTint(3, colors: inks) == nil)
+let manyInks = Array(repeating: inks[0], count: 33)
+precondition(PencilBrush.filamentTint(32, colors: manyInks) != nil)
+precondition(PencilBrush.filamentTint(33, colors: manyInks) == nil)
+
+// The stricter of the two limits controls the warning and the hard stop.
+precondition(PencilBrush.remaining(dabs: 0, probes: 0) == 128)
+precondition(PencilBrush.remaining(dabs: 112, probes: 120) == 16)
+precondition(PencilBrush.remaining(dabs: 64, probes: 255) == 1)
+precondition(PencilBrush.remaining(dabs: 128, probes: 128) == 0)
+precondition(PencilBrush.remaining(dabs: 30, probes: 256) == 0)
+precondition(PencilBrush.readout(radius: 3.25, remaining: 17) == "R 3.25 mm")
+precondition(PencilBrush.readout(radius: 3.25, remaining: 16) == "Lift soon · 16 left")
+precondition(PencilBrush.readout(radius: 3.25, remaining: 0) == "Lift now")
+
+let canvas = CGRect(x: 8, y: 12, width: 280, height: 360)
+let badge = CGSize(width: 142, height: 30)
+for x in [canvas.minX, canvas.midX, canvas.maxX] {
+    for y in [canvas.minY, canvas.midY, canvas.maxY] {
+        let point = CGPoint(x: x, y: y)
+        let frame = PencilBrush.readoutFrame(at: point, size: badge, in: canvas)!
+        precondition(canvas.contains(frame) && !frame.contains(point))
+    }
+}
+precondition(PencilBrush.readoutFrame(at: tip, size: badge, in: .zero) == nil)

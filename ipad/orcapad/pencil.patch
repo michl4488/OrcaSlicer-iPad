@@ -1348,7 +1348,7 @@ index 2302437..fb0600d 100644
                  }
                  return
 diff --git a/Sources/OrcaPad/Viewer/Renderer.swift b/Sources/OrcaPad/Viewer/Renderer.swift
-index 414c010..58f5547 100644
+index 414c010..901a231 100644
 --- a/Sources/OrcaPad/Viewer/Renderer.swift
 +++ b/Sources/OrcaPad/Viewer/Renderer.swift
 @@ -200,5 +200,5 @@ final class Renderer: NSObject, MTKViewDelegate {
@@ -1358,7 +1358,7 @@ index 414c010..58f5547 100644
 +    private var paintOverlay: MTLBuffer?
      private var paintOverlayCount = 0
 
-@@ -626,17 +626,42 @@ final class Renderer: NSObject, MTKViewDelegate {
+@@ -626,17 +626,45 @@ final class Renderer: NSObject, MTKViewDelegate {
      private var shellCache: ShellOverlayCache?
 
 -    func setPaintOverlay(_ triangles: [EnginePlater.PaintTriangle]?) {
@@ -1392,12 +1392,7 @@ index 414c010..58f5547 100644
 +        let transform = EngineMatrix.float(target.selected * target.first.inverse)
 +        var index = 0
 +        for triangle in triangles {
-+            var color = Renderer.paintColor(triangle.state)
-+            let slot = Int(triangle.state) - 1
-+            if target.layer == .mmu, filamentColors.indices.contains(slot) {
-+                color = filamentColors[slot]
-+                color.w = 0.85
-+            }
++            let color = paintTint(triangle.state, layer: target.layer)
 +            for point in [triangle.a, triangle.b, triangle.c] {
 +                let p = transform * SIMD4<Float>(point, 1)
 +                let position = CoordinateMapper.viewerPoint(
@@ -1410,16 +1405,24 @@ index 414c010..58f5547 100644
 -        paintOverlayCount = vertices.count
 +        paintOverlay = buffer
 +        paintOverlayCount = count
++    }
++
++    /// Share the displayed RGB values between the Pencil trace and painted faces.
++    func paintTint(_ state: UInt8, layer: EnginePlater.PaintLayer) -> SIMD4<Float> {
++        if layer == .mmu, let color = PencilBrush.filamentTint(state, colors: filamentColors) {
++            return color
++        }
++        return Renderer.paintColor(state)
      }
 
-@@ -2280,5 +2305,5 @@ final class Renderer: NSObject, MTKViewDelegate {
+@@ -2280,5 +2308,5 @@ final class Renderer: NSObject, MTKViewDelegate {
          // Painted-facet overlay (ABI v36): translucent world-space triangles
          // over the opaque object, depth-tested like desktop painter gizmos.
 -        if paintOverlayCount > 0 {
 +        if let paintOverlay, paintOverlayCount > 0 {
              encoder.pushDebugGroup("paint-overlay")
              encoder.setRenderPipelineState(pcBlendPipeline)
-@@ -2288,10 +2313,9 @@ final class Renderer: NSObject, MTKViewDelegate {
+@@ -2288,10 +2316,9 @@ final class Renderer: NSObject, MTKViewDelegate {
                  &overlayUniforms,
                  length: MemoryLayout<LineUniforms>.stride, index: 1)
 -            encoder.setVertexBytes(

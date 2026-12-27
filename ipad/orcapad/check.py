@@ -131,10 +131,13 @@ def check_pencil(client):
                 "renderer.paintVolume(for: face) == volume", "PencilBrush.next(", "state = .cancelled",
                 "tool == other.tool", "angle == other.angle", "PencilBrush.isTap(",
                 "response == other.response", "response: active.response", "PencilBrush.visitSamples(",
-                "event.coalescedTouches(for: touch)"], ["event.predictedTouches("])
+                "event.coalescedTouches(for: touch)", "renderer.paintTint(", "PencilBrush.readoutFrame(",
+                "guard remaining > 0", "readout.removeFromSuperview()", "label.isUserInteractionEnabled = false"],
+               ["event.predictedTouches(", "UIColor.systemBlue"])
     check_text(client / "Viewer/Renderer.swift",
                ["device.makeBuffer(length: stride * count", "encoder.setVertexBuffer(paintOverlay",
-                "target.layer == .mmu", "filamentColors[slot]", "target.selected * target.first.inverse"],
+                "paintTint(triangle.state, layer: target.layer)", "layer == .mmu",
+                "PencilBrush.filamentTint(state, colors: filamentColors)", "target.selected * target.first.inverse"],
                ["&paintOverlay,"])
     check_text(client / "Stores/DocumentStore.swift",
                ["target.matches(paintTarget)", "generation == paintGeneration",

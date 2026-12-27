@@ -241,6 +241,10 @@ Tap once to apply a fill or a triangle edit. The dot shows the initial contact. 
 
 For **Brush**, the radius slider sets the maximum in millimetres. With pressure enabled, a light touch starts near one quarter of that value, with a 0.5 mm minimum. Without a pressure reading the selected radius applies. Disable pressure for fixed-size marks. The temporary trace shows the sampled points. Lift the tip to submit the stroke and inspect the resulting engine annotations.
 
+On the model, compare the temporary Pencil trace with the painted faces after lifting. Enforcers use green, blockers use red, multicolor marks use the selected filament and the eraser uses gray. During a brush stroke, **R** shows the last sampled radius in millimetres. Check that the indicator stays inside the canvas in Split View and disappears on lift or cancellation.
+
+**Lift soon** counts down the remaining samples when 16 or fewer are available. Lift the tip to commit the stroke and start another one. The limit is 128 marks or 256 surface tests, including misses. Moving past **Lift now** can cancel the entire stroke. A fast movement can consume the remaining samples in one event before the warning appears.
+
 With pressure enabled, choose **Brushes → Pressure response** or open the radius menu in Pencil mode. Each paint layer remembers its response during the session. **Standard** keeps the original response. **Light** reaches a wider radius with less force. **Firm** gives finer marks at the same pressure. At 8 mm and half pressure, check the displayed radii of 6.50, 5.00 and 3.50 mm for Light, Standard and Firm. Switch layers and back, then disable pressure to check fixed width.
 
 On iPad, draw a fast L-shaped stroke on one face and vary pressure around the turn. The brush follows intermediate Pencil positions reported by UIKit and keeps the existing limit of 128 marks per stroke. Check that the corner follows the tip and that Undo removes the entire stroke. In a fill tool, drag more than 8 points away and return before lifting. The fill should cancel even if the excursion happens between screen updates.

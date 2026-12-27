@@ -5,7 +5,38 @@ import Foundation
 /// Millimetres in the engine, points only for spacing the screen samples.
 enum PencilBrush {
     static let maxDabs = 128  // Matches IPAD_ORCA_MAX_PAINT_DABS in the staged bridge.
+    static let warningThreshold = 16
     static let maxSlots = 32  // TriangleSelector.hpp, ExtruderMax
+
+    /// Filament numbers are one-based. Zero is reserved for the eraser.
+    static func filamentTint(_ state: UInt8, colors: [SIMD4<Float>]) -> SIMD4<Float>? {
+        let slot = Int(state) - 1
+        guard slot < maxSlots, colors.indices.contains(slot) else { return nil }
+        var color = colors[slot]
+        color.w = 0.85
+        return color
+    }
+
+    /// Misses consume hit tests but do not use a bridge dab.
+    static func remaining(dabs: Int, probes: Int) -> Int {
+        max(0, min(maxDabs - dabs, 2 * maxDabs - probes))
+    }
+
+    static func readout(radius: Double, remaining: Int) -> String {
+        if remaining <= 0 { return "Lift now" }
+        if remaining <= warningThreshold { return "Lift soon · \(remaining) left" }
+        return String(format: "R %.2f mm", radius)
+    }
+
+    /// Prefer the space above the tip. Stay inside the canvas in Split View.
+    static func readoutFrame(at tip: CGPoint, size: CGSize, in bounds: CGRect) -> CGRect? {
+        guard size.width <= bounds.width, size.height <= bounds.height else { return nil }
+        let x = min(max(bounds.minX, tip.x - size.width / 2), bounds.maxX - size.width)
+        let above = tip.y - 44 - size.height
+        let y = above >= bounds.minY ? above : tip.y + 44
+        return CGRect(x: x, y: min(max(bounds.minY, y), bounds.maxY - size.height),
+                      width: size.width, height: size.height)
+    }
 
     enum Command: Equatable, Sendable {
         case stroke

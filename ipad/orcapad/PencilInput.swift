@@ -69,25 +69,45 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
     private var samples = 0
     private let trace = CAShapeLayer()
     private let path = UIBezierPath()
+    private let readout: UILabel = {
+        let label = UILabel()
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
+        label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        label.textAlignment = .center
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.82)
+        label.layer.cornerRadius = 8
+        label.clipsToBounds = true
+        return label
+    }()
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let touch = touches.first, touch.type == .pencil, let brush else {
+        guard let touch = touches.first, touch.type == .pencil, let brush, let renderer else {
             state = .failed
             return
         }
         active = brush
         state = .began
-        trace.fillColor = (brush.state == 0 ? UIColor.systemGray : UIColor.systemBlue)
-            .withAlphaComponent(0.35).cgColor
+        if brush.state == 0 {
+            trace.fillColor = UIColor.systemGray.withAlphaComponent(0.45).cgColor
+        } else {
+            let tint = renderer.paintTint(UInt8(clamping: brush.state), layer: brush.layer)
+            trace.fillColor = UIColor(red: CGFloat(tint.x), green: CGFloat(tint.y),
+                                      blue: CGFloat(tint.z), alpha: 0.5).cgColor
+        }
         trace.actions = ["path": NSNull()]
         view?.layer.addSublayer(trace)
         sample(touch.location(in: view), touch: touch)
+        updateReadout(at: touch.location(in: view))
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first else { return }
         advance(touch, event: event)
-        if state == .began || state == .changed { state = .changed }
+        if state == .began || state == .changed {
+            state = .changed
+            updateReadout(at: touch.location(in: view))
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -107,6 +127,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
 
     override func reset() {
         super.reset()
+        readout.removeFromSuperview()
         trace.removeFromSuperlayer()
         trace.path = nil
         path.removeAllPoints()
@@ -115,6 +136,28 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         samples = 0
         spacing = 4
         dabs.removeAll()
+    }
+
+    private var remaining: Int {
+        PencilBrush.remaining(dabs: dabs.count, probes: samples)
+    }
+
+    // Refresh at most once per UIKit event, even with multiple coalesced samples.
+    private func updateReadout(at point: CGPoint) {
+        guard active?.tool == .brush, let radius = dabs.last?.radius, let view else { return }
+        let text = PencilBrush.readout(radius: radius, remaining: remaining)
+        if readout.text != text {
+            readout.text = text
+            readout.textColor = remaining <= PencilBrush.warningThreshold ? .systemYellow : .white
+        }
+        let area = view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 4, dy: 4)
+        let size = CGSize(width: ceil(readout.intrinsicContentSize.width) + 20, height: 30)
+        guard let frame = PencilBrush.readoutFrame(at: point, size: size, in: area) else {
+            readout.removeFromSuperview()
+            return
+        }
+        readout.frame = frame
+        if readout.superview == nil { view.addSubview(readout) }
     }
 
     private func advance(_ touch: UITouch, event: UIEvent) {
@@ -148,7 +191,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
             return
         }
         // Bound surface hit testing and the work submitted on lift.
-        guard samples < 2 * PencilBrush.maxDabs, dabs.count < PencilBrush.maxDabs else {
+        guard remaining > 0 else {
             report?("Stroke too long. Use a larger brush or a shorter stroke.")
             state = .cancelled
             return
