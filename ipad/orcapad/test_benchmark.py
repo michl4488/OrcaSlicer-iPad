@@ -60,6 +60,9 @@ class OfflineTests(unittest.TestCase):
         from tests.DoctorChecks import exercise_doctor
         exercise_doctor(self, self.root)
 
+    def test_device_check(self):
+        self.run_swift_checks("DeviceCheck.swift", "DeviceCheckChecks.swift")
+
     def test_preview_load_queue(self):
         self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
 

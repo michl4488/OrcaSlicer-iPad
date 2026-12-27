@@ -225,7 +225,7 @@ index ba4186a..13fc579 100644
          GENERATE_INFOPLIST_FILE: YES
          SWIFT_VERSION: "6.0"
 diff --git a/Sources/OrcaPad/App/AboutView.swift b/Sources/OrcaPad/App/AboutView.swift
-index f6a7663..03afa21 100644
+index f6a7663..62a9dd2 100644
 --- a/Sources/OrcaPad/App/AboutView.swift
 +++ b/Sources/OrcaPad/App/AboutView.swift
 @@ -83,5 +83,5 @@ struct AboutView: View {
@@ -266,8 +266,17 @@ index f6a7663..03afa21 100644
 +                        "Source code: github.com/michl4488/OrcaSlicer-iPad",
                          destination: Self.repositoryURL
                      )
-@@ -168,4 +168,8 @@ struct AboutView: View {
+@@ -168,4 +168,17 @@ struct AboutView: View {
 
++            #if os(iOS)
++            Section {
++                NavigationLink {
++                    DeviceCheckView(version: versionLine, source: sourceRef)
++                } label: {
++                    Label("Device check", systemImage: "ipad")
++                }
++            }
++            #endif
              Section("Attribution") {
 +                Text("Project Founder & Maintainer — michael neumeier")
 +                Text("Original iPad Orca contributions only · © 2027 michael neumeier and contributors")
@@ -275,7 +284,7 @@ index f6a7663..03afa21 100644
 +                Text("OrcaSlicer 2.5.4 · OrcaPad 7e5e564a · Bridge ABI 45")
                  Text(
                      "OrcaPad contains and modifies OrcaSlicer, "
-@@ -183,5 +187,5 @@ struct AboutView: View {
+@@ -183,5 +196,5 @@ struct AboutView: View {
                      "Complete instructions for building — and installing "
                          + "your own modified copy on your own device — are "
 -                        + "in BUILDING.md in the repository."

@@ -148,6 +148,15 @@ def check_touch(client):
                 "consumedSliceJob = environment.slicing.lastOutcome?.jobID"])
 
 
+def check_device_panel(app):
+    check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
+    check_text(app / "DeviceCheck.swift",
+               ["targetEnvironment(simulator)", "userInterfaceIdiom == .pad", "isiOSAppOnMac",
+                "MTLCreateSystemDefaultDevice()", "mesh.indices.count / 3", ".id(document.presentationRevision)",
+                "check.report(answers)", ".localOnly: true", ".expirationDate:"],
+               ["UIDevice.current.name", "identifierForVendor", "UserDefaults", "ShareLink(", "URLSession"])
+
+
 def check(stage, pad):
     bridge = stage / "Bridge"
     check_text(bridge / "engine-cxx/orca_bridge.h",
@@ -176,6 +185,7 @@ def check(stage, pad):
     client = stage / "Sources/OrcaPad"
     check_touch(client)
     app = client / "App"
+    check_device_panel(app)
     check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",
                                        "lastOutcome?.jobID", "selectedTab = .preview", "PreviewTabView()"],
                ["AppTab.device", "onPrint:", "environment.plugins.", "environment.printers."])
