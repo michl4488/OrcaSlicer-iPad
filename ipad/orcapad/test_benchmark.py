@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from benchmark import compare, inspect_gcode, measure, read_phases, timed
 from check import compare_profiles
+from check_exports import compare_exports, main as check_files
 from inputs import BED, PRESETS, PROCESS, complex_stl, digest, fixtures
 
 
@@ -142,6 +143,47 @@ class OfflineTests(unittest.TestCase):
             row = inspect_gcode(path)
             self.assertEqual((row["bed_peak_c"], row["vitrification_c"]), (value, 45))
             self.assertEqual(row["thermal_review"], review)
+
+    def test_existing_exports(self):
+        ipad, desktop = self.root / "ipad.gcode", self.root / "mac.gcode"
+        sample = self.sample()
+        ipad.write_text(sample)
+        desktop.write_text(sample.replace("on test", "on another day"))
+        with patch("subprocess.run") as run, redirect_stdout(StringIO()) as output:
+            result = check_files(["--ipad", str(ipad), "--desktop", str(desktop)])
+            run.assert_not_called()
+        report = json.loads(output.getvalue())
+        self.assertEqual((result, report["comparison"]), (0, "matched"))
+        self.assertFalse(report["printer_limits_verified"])
+        self.assertNotIn(str(ipad), output.getvalue())
+        with self.assertRaises(ValueError):
+            compare_exports(ipad, ipad)
+        for before, after, key in [
+                ("X1", "X2", "motions"), ("Z_HEIGHT: 0.2", "Z_HEIGHT: 0.3", "layer_heights"),
+                ("[mm] = 0.3", "[mm] = 0.2", "material"),
+                ("; CONFIG_BLOCK_END", "; extra = private\n; CONFIG_BLOCK_END", "settings")]:
+            desktop.write_text(sample.replace(before, after))
+            report = compare_exports(ipad, desktop)
+            self.assertIn(key, report["differences"])
+            self.assertNotIn("private", json.dumps(report))
+            if key == "layer_heights":
+                self.assertEqual(report["first_different_layer"], 1)
+        self.assertEqual(ipad.read_text(), sample)
+
+    def test_reference_warnings(self):
+        paths = [self.root / name for name in ("ipad.gcode", "desktop.gcode")]
+        for line in ["M190 R45.5", "; warning 1000C001", "m140 s45", "N12 M190 R45"]:
+            for path in paths:
+                path.write_text(self.sample() + line + "\nM140 S0\n")
+            report = compare_exports(*paths)
+            self.assertEqual(report["comparison"], "review")
+            self.assertEqual(report["differences"], [])
+            if "45.5" in line:
+                self.assertEqual(report["inputs"]["ipad"]["bed_peak_c"], 45.5)
+        for line in ["M190 SNaN", "M140 S50 R70", "M140 S-5", "M140S60", "M190 Rinf", "G1\0X2"]:
+            paths[0].write_text(self.sample() + line + "\n")
+            with self.assertRaises(ValueError):
+                compare_exports(*paths)
 
     def test_desktop_review(self):
         def cli(command, folder, diagnose):
