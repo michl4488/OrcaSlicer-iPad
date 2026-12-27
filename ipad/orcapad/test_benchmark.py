@@ -47,13 +47,20 @@ class OfflineTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    @unittest.skipUnless(shutil.which("swift"), "Swift interpreter unavailable")
-    def test_preview_load_queue(self):
+    def run_swift_checks(self, source, checks):
+        if not shutil.which("swift"):
+            self.skipTest("Swift interpreter unavailable")
         here = Path(__file__).resolve().parent
-        code = (here / "PreviewLoadQueue.swift").read_text()
-        tests = (here / "tests/PreviewLoadChecks.swift").read_text()
+        code = (here / source).read_text()
+        tests = (here / "tests" / checks).read_text()
         subprocess.run(["swift", "-swift-version", "6", "-"], input=code + "\n" + tests,
                        text=True, check=True, timeout=45)
+
+    def test_preview_load_queue(self):
+        self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
+
+    def test_preset_files(self):
+        self.run_swift_checks("PresetFiles.swift", "PresetFilesChecks.swift")
 
     def test_existing_models(self):
         expected = {"Cube": (12, 8000), "Pyramid": (6, 8000 / 3),

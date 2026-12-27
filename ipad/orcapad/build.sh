@@ -44,6 +44,8 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     export GIT_CEILING_DIRECTORIES="$out"
     git apply --no-index --whitespace=error "$here/offline.patch"
     git apply --no-index --whitespace=error "$here/touch.patch"
+    git apply --no-index --whitespace=error "$here/profiles.patch"
+    cp "$here/PresetFiles.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins

@@ -147,7 +147,7 @@ def check(stage, pad):
                ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
                 "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
                 "UIDocumentPickerViewController(forExporting: [url], asCopy: true)"])
-    check_text(client / "Stores/PresetStore.swift", ["engine.migrateLegacyFilaments()", "migration.backup"])
+    check_preset_files(client)
     check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
     check_text(client / "Features/Preview/PreviewTabView.swift",
                ["LayerRangeSlider(", "store.upperLayer", r'store.loadedIdentity == "slice:\(outcome.jobID)"',
@@ -167,6 +167,25 @@ def check(stage, pad):
     check_profiles(resources / "system")
     check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")
+
+
+def check_preset_files(client):
+    for path in ("App/FileMenu.swift", "Features/Prepare/PrepareTabView.swift"):
+        check_text(client / path, ["PresetImportCommands()", "PresetExportCommands()"])
+    check_text(client / "App/RootView.swift", [".modifier(PresetFilePicker())"])
+    check_text(client / "Features/Prepare/PresetFiles.swift",
+               ["case .bundle: [.folder]", "bundle.id.startAccessingSecurityScopedResource()",
+                "bundle.id.stopAccessingSecurityScopedResource()", "presets.importBundle(at: index)",
+                "environment.commitPendingEdits()", "presets.exportCurrentConfigs()"])
+    check_text(client / "Stores/PresetStore.swift",
+               ["engine.migrateLegacyFilaments()", "migration.backup",
+                'EnginePaths.copyImportIntoSandbox(url, kind: "preset")',
+                "engine.importPreset(from: sandboxURL.path)", "engine.importIni(path: sandboxURL.path)",
+                "bedType?.current != oldValue?.current { configRevision += 1 }",
+                "filamentSlots != oldValue { configRevision += 1 }"])
+    slicing = (client / "Services/SliceService.swift").read_text()
+    require(slicing.count("guard !presets.isSelecting else") == 2, "slice during preset change")
+    require("outcome.configRevision == presets.configRevision" in slicing, "stale slice after preset edit")
 
 
 if __name__ == "__main__":

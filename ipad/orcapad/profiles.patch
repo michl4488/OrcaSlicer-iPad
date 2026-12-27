@@ -1,0 +1,328 @@
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+index 4e40a49..c44ad8b 100644
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -17,4 +17,6 @@ final class AppEnvironment {
+     let slicing: SliceService
+     var gcodeExport: GcodeExport?
++    var presetFileKind = PresetFileKind.preset
++    var showPresetPicker = false
+     let printHost: PrintHostService
+     let printers: PrinterStore
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+index e1ce280..ed61635 100644
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -43,4 +43,6 @@ struct FileMenu: View {
+                     Label("Import zip…", systemImage: "doc.zipper")
+                 }
++                Divider()
++                PresetImportCommands()
+             } label: {
+                 Label("Import", systemImage: "square.and.arrow.down.on.square")
+@@ -139,58 +141,66 @@ struct FileMenu: View {
+
+     private var exportMenu: some View {
++        Menu {
++            if !isEmpty {
++                modelExports
++                Divider()
++            }
++            PresetExportCommands()
++        } label: {
++            Label("Export", systemImage: "square.and.arrow.up")
++        }
++    }
++
++    @ViewBuilder
++    private var modelExports: some View {
+         let name = environment.defaultProjectName
+-        return Menu {
+-            // Sliced 3MF re-slices without returning a warning report.
+-            if let outcome = environment.slicing.lastOutcome {
+-                GcodeExportButton(outcome: outcome) {
+-                    Label("G-code for current plate…", systemImage: "square.and.arrow.up")
+-                }
++        // Sliced 3MF re-slices without returning a warning report.
++        if let outcome = environment.slicing.lastOutcome {
++            GcodeExportButton(outcome: outcome) {
++                Label("G-code for current plate…", systemImage: "square.and.arrow.up")
+             }
++        }
++        Button {
++            Task { await document.export3mf(projectName: name) }
++        } label: {
++            Label("Generic 3MF…", systemImage: "shippingbox")
++        }
++        if let selection = document.selection {
+             Button {
+-                Task { await document.export3mf(projectName: name) }
+-            } label: {
+-                Label("Generic 3MF…", systemImage: "shippingbox")
+-            }
+-            if let selection = document.selection {
+-                Button {
+-                    Task {
+-                        await document.exportSTL(
+-                            objectID: selection.objectID,
+-                            objectName: document.scene?
+-                                .object(id: selection.objectID)?.name ?? "object")
+-                    }
+-                } label: {
+-                    Label("Selected object as STL…", systemImage: "cube")
++                Task {
++                    await document.exportSTL(
++                        objectID: selection.objectID,
++                        objectName: document.scene?
++                            .object(id: selection.objectID)?.name ?? "object")
+                 }
+-            }
+-            Button {
+-                Task { await document.exportAllSTL(projectName: name) }
+             } label: {
+-                Label("All objects as one STL…", systemImage: "cube.fill")
+-            }
+-            Button {
+-                Task { await document.exportEachSTL() }
+-            } label: {
+-                Label("Each object as an STL…", systemImage: "square.grid.3x3")
+-            }
+-            Button {
+-                Task { await document.exportDRC(projectName: name, separately: false) }
+-            } label: {
+-                Label("All objects as one DRC…", systemImage: "cube.fill")
+-            }
+-            Button {
+-                Task { await document.exportDRC(projectName: name, separately: true) }
+-            } label: {
+-                Label("Each object as a DRC…", systemImage: "square.grid.3x3")
+-            }
+-            if let export = document.lastExport {
+-                ShareLink(item: export) {
+-                    Label("Share \(export.lastPathComponent)", systemImage: "square.and.arrow.up")
+-                }
++                Label("Selected object as STL…", systemImage: "cube")
+             }
++        }
++        Button {
++            Task { await document.exportAllSTL(projectName: name) }
+         } label: {
+-            Label("Export", systemImage: "square.and.arrow.up")
++            Label("All objects as one STL…", systemImage: "cube.fill")
++        }
++        Button {
++            Task { await document.exportEachSTL() }
++        } label: {
++            Label("Each object as an STL…", systemImage: "square.grid.3x3")
++        }
++        Button {
++            Task { await document.exportDRC(projectName: name, separately: false) }
++        } label: {
++            Label("All objects as one DRC…", systemImage: "cube.fill")
++        }
++        Button {
++            Task { await document.exportDRC(projectName: name, separately: true) }
++        } label: {
++            Label("Each object as a DRC…", systemImage: "square.grid.3x3")
++        }
++        if let export = document.lastExport {
++            ShareLink(item: export) {
++                Label("Share \(export.lastPathComponent)", systemImage: "square.and.arrow.up")
++            }
+         }
+-        .disabled(isEmpty)
+     }
+
+diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
+index 306fb7d..25107a4 100644
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -250,4 +250,5 @@ struct RootView: View {
+         }
+         .sheet(isPresented: $preferencesPresented) { PreferencesScreen() }
++        .modifier(PresetFilePicker())
+         .sheet(isPresented: $aboutPresented) { AboutView() }
+         .sheet(item: Binding(
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+index db4dacf..ed0bcc6 100644
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -4,5 +4,4 @@
+ import OrcaBridge
+ import SwiftUI
+-import UniformTypeIdentifiers
+
+ /// Prepare tab (desktop parity): printer and filament presets with their
+@@ -63,8 +62,4 @@ struct PrepareTabView: View {
+     /// about the modified preset it would replace.
+     @State private var pendingSelection: PendingSelection?
+-    @State private var importPresetPresented = false
+-    @State private var importBundlePresented = false
+-    /// Legacy desktop config INI import (prepare config import).
+-    @State private var importIniPresented = false
+     /// Bed shape editor (prepare bed-shape), from the printer page.
+     @State private var bedShapePresented = false
+@@ -213,39 +208,6 @@ struct PrepareTabView: View {
+             )
+         }
+-        .fileImporter(
+-            isPresented: $importPresetPresented,
+-            allowedContentTypes: [.json],
+-            onCompletion: { result in
+-                if case .success(let url) = result {
+-                    Task { await presets.importPreset(at: url) }
+-                }
+-            }
+-        )
+-        .fileImporter(
+-            isPresented: $importBundlePresented,
+-            allowedContentTypes: [.json],
+-            onCompletion: { result in
+-                if case .success(let url) = result {
+-                    Task { await presets.importBundle(at: url) }
+-                }
+-            }
+-        )
+-        .fileImporter(
+-            isPresented: $importIniPresented,
+-            allowedContentTypes: Self.iniTypes,
+-            onCompletion: { result in
+-                if case .success(let url) = result {
+-                    Task { await presets.importLegacyIni(at: url) }
+-                }
+-            }
+-        )
+     }
+
+-    /// Legacy desktop config INIs (prepare config import): no dedicated
+-    /// system UTType exists — map the .ini extension; the plain-text
+-    /// fallback keeps the picker usable.
+-    private static let iniTypes: [UTType] =
+-        [UTType(filenameExtension: "ini", conformingTo: .data) ?? .plainText]
+-
+     // MARK: Sidebar blocks
+
+@@ -450,19 +412,5 @@ struct PrepareTabView: View {
+             Divider()
+             Menu {
+-                Button {
+-                    importPresetPresented = true
+-                } label: {
+-                    Label("Import preset\u{2026}", systemImage: "square.and.arrow.down")
+-                }
+-                Button {
+-                    importBundlePresented = true
+-                } label: {
+-                    Label("Import config bundle\u{2026}", systemImage: "shippingbox")
+-                }
+-                Button {
+-                    importIniPresented = true
+-                } label: {
+-                    Label("Import INI\u{2026}", systemImage: "arrow.down.doc")
+-                }
++                PresetImportCommands()
+                 Divider()
+                 // Desktop DiffPresetDialog parity: compare two presets of
+@@ -472,14 +420,5 @@ struct PrepareTabView: View {
+                 compareButton(.process, "Compare process presets\u{2026}")
+                 Divider()
+-                Button {
+-                    Task { await presets.exportCurrentConfigs() }
+-                } label: {
+-                    Label("Export current presets\u{2026}", systemImage: "square.and.arrow.up")
+-                }
+-                if let exported = presets.lastExportDirectory {
+-                    ShareLink(item: exported) {
+-                        Label("Share \(exported.lastPathComponent)", systemImage: "square.and.arrow.up.circle")
+-                    }
+-                }
++                PresetExportCommands()
+             } label: {
+                 Label("Presets and configs", systemImage: "arrow.left.arrow.right.square")
+@@ -487,5 +426,5 @@ struct PrepareTabView: View {
+             // Desktop File ▸ model-library links (files.model-links).
+             Menu {
+-                Text("Safari downloads land in Files ▸ OrcaPad ▸ Downloads when saved there.")
++                Text("Safari downloads land in Files ▸ iPad Orca ▸ Downloads when saved there.")
+                 Button {
+                     openURL(URL(string: "https://www.printables.com")!)
+diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
+index 86a5479..55e32cb 100644
+--- a/Sources/OrcaPad/Services/SliceService.swift
++++ b/Sources/OrcaPad/Services/SliceService.swift
+@@ -72,4 +72,8 @@ final class SliceService {
+
+     func run(document: DocumentStore, presets: PresetStore) async {
++        guard !presets.isSelecting else {
++            status.report(.slice, "Wait for the preset change to finish before slicing.")
++            return
++        }
+         guard presets.hasListedMachine else {
+             // Fresh install: the "- default -" printer slices with raw
+@@ -190,4 +194,8 @@ final class SliceService {
+     /// file with `; ORCA_PLATE` markers between the plate sections.
+     func runAll(document: DocumentStore, presets: PresetStore) async {
++        guard !presets.isSelecting else {
++            status.report(.slice, "Wait for the preset change to finish before slicing.")
++            return
++        }
+         guard presets.hasListedMachine else {
+             let failure = AppFailure.invariant(
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+index 6c5ad04..2199f25 100644
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -135,5 +135,7 @@ final class PresetStore {
+     private(set) var printVolume: PrintVolume?
+     /// Project plate type (`curr_bed_type`); nil until presets are ready.
+-    private(set) var bedType: BedTypeState?
++    private(set) var bedType: BedTypeState? {
++        didSet { if bedType?.current != oldValue?.current { configRevision += 1 } }
++    }
+     private var bedTypeMemory = BedTypeMemory.load()
+     /// Per-kind edited (working) and selected-system config dumps. Diffing the
+@@ -842,5 +844,7 @@ final class PresetStore {
+     // MARK: Multi-filament (desktop Sidebar filament list, ABI v31)
+
+-    private(set) var filamentSlots: [EnginePresets.FilamentSlot] = []
++    private(set) var filamentSlots: [EnginePresets.FilamentSlot] = [] {
++        didSet { if filamentSlots != oldValue { configRevision += 1 } }
++    }
+
+     var filamentCount: Int { filamentSlots.count }
+@@ -857,4 +861,6 @@ final class PresetStore {
+         case .success(let slots): filamentSlots = slots
+         case .failure(let failure):
++            // An engine change may have succeeded before the readback failed.
++            configRevision += 1
+             // Never silently empty the filament bar — the typed failure
+             // reaches the user like every other engine error.
+@@ -1082,4 +1088,6 @@ final class PresetStore {
+             return true
+         case .failure(let failure):
++            // An engine change may have succeeded before the readback failed.
++            configRevision += 1
+             status.report(.presets, failure: failure)
+             return false
+@@ -1217,4 +1225,6 @@ final class PresetStore {
+             return
+         }
++        isSelecting = true
++        defer { isSelecting = false }
+         let machine = selection.machine
+         let result = await BackgroundWork.run(operation: "set plate type") {
+@@ -1229,4 +1239,6 @@ final class PresetStore {
+             status.update(.presets, "presets: plate type set")
+         case .failure(let failure):
++            // An engine change may have succeeded before the readback failed.
++            configRevision += 1
+             status.report(.presets, failure: failure)
+         }
+@@ -1305,5 +1317,6 @@ final class PresetStore {
+         defer { isSelecting = false }
+         let result = await BackgroundWork.run(operation: "import preset") { () -> String in
+-            let name = try engine.importPreset(from: url.path).get()
++            let sandboxURL = try EnginePaths.copyImportIntoSandbox(url, kind: "preset")
++            let name = try engine.importPreset(from: sandboxURL.path).get()
+             return "preset \u{201c}\(name)\u{201d} imported — save it to keep it"
+         }
