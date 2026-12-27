@@ -7,7 +7,11 @@ trap 'rm -f "$log"' EXIT
 export LC_ALL=C
 for attempt in 1 2 3; do
     # A separate shell keeps errexit active inside the upstream fetch function.
-    if "$BASH" -euo pipefail -c 'source "$1"; engine_fetch_deps' bash "$1" >"$log" 2>&1; then
+    if "$BASH" -euo pipefail -s -- "$1" >"$log" 2>&1 <<'FETCH'
+source "$1"
+engine_fetch_deps
+FETCH
+    then
         echo "iPad Orca: bridge dependencies ready"
         exit 0
     else

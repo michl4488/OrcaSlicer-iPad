@@ -18,7 +18,7 @@ ar t "$archive" | grep -F 'oneTBB_src_tbb_task_dispatcher.cpp.o' >/dev/null
 libs=()
 while IFS= read -r lib; do
     libs+=("$lib")
-done < <(sed -n '/^"\$CXX".*"\$HOST_ARCHIVE"/,/^file "\$OUT"/p' "$bridge/build-host-tests.sh" |
+done < <(sed -n '/^"[$]CXX".*"[$]HOST_ARCHIVE"/,/^file "[$]OUT"/p' "$bridge/build-host-tests.sh" |
          grep -oE -- '-l[A-Za-z0-9_]+')
 [[ " ${libs[*]} " == *" -lTKXDESTEP "* && " ${libs[*]} " == *" -latomic "* ]]
 if [[ "${2:-}" == --stroke ]]; then

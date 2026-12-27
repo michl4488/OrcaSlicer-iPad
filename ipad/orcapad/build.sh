@@ -70,7 +70,8 @@ case "$root" in *' '*) fail "the upstream object cache requires a path without s
 export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
 [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
 export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
-export ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
+ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
+export ORCAPAD_SOURCE_REF
 git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
