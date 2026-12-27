@@ -7,7 +7,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [bally199/OrcaPad](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) at `7e5e564a063a2d63226db25960a82c1b5247d181` from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Both development teams provided the technical foundation. The gitlink preserves their source and history.
 - [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
-- [touch.patch](touch.patch) applies after the offline patch. The changes dated 2026-12-26 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
+- [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
 
 ## Prepare a clean checkout
@@ -116,7 +116,7 @@ On the iPad, start loading a large toolpath, then slice a small, visibly differe
 
 ## Touch and Pencil checks
 
-Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.
+When a Swift 6 interpreter is available, the staged source check runs [numeric input tests](tests/TransformEntryChecks.swift) with the original CalibrationNumber parser. Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.
 
 | Area | Steps | Expected result |
 | --- | --- | --- |
@@ -124,6 +124,8 @@ Use the same STL and record actual results for each input device. Start in full 
 | Camera | Orbit over empty space, pan and pinch together, then double-tap with a finger. | Both Metal views pan and zoom together and can frame the scene. Model dimensions stay unchanged. |
 | Pencil | Enable **Pencil** on the plate. Drag a finger across the model, edit with Pencil and try a pointer. Turn the option off. | The finger orbits while Pencil and pointer can manipulate. A second Pencil tap does not frame the scene. Finger editing returns when disabled. |
 | Transform | Select an object and tap the active tool again. Nudge X by 0.1 mm, rotate Z by 5°, then resize a 20 mm cube by 105% from its original size. Undo each step. | The selected axis changes. A uniform resize gives a 21 mm edge. Interrupting a drag rolls back its preview. Check grouped moves and auto-drop separately. |
+| Numeric entry | Expand Move, edit X with `12,5`, switch to Scale and enter `105.5` percent. Open Rotate in a narrow window. Enter `−12,5` and press Return. Try `NaN`, `1e308` and a mixed separator. | The panel stays expanded between transform tools. Valid inputs apply once. Invalid angles disable Apply and leave the model and undo history unchanged. The angle and step controls fit on separate rows. |
+| Selection | Type an angle for one object, select a different instance before applying, then return. Focus and leave an untouched rounded field. | A pending angle never transfers to another instance. Untouched fields preserve model precision. |
 | Profiles | Star a printer, filament and process. Search by vendor. Switch nozzle, change plate, then restart. | Starring never selects a preset. Favorites follow compatibility and search, with separate identities by kind, source, vendor and name. Project-only entries stay temporary. Check the restored selection and unsaved-edit prompt. |
 | Layers | Drag both handles past each other. Toggle one layer, step with the arrows, then leave single-layer mode. Re-slice while in single-layer mode. | The grabbed handle stays active. The lower limit is restored where possible. The new single-layer preview shows only its top layer. |
 | Toolpaths | Play, pause, scrub, step by one move, change layers and leave Preview. Toggle a line type in the legend. | Playback follows existing segments and stops on manual navigation or exit. Color and visibility affect only the preview. Playback speed is illustrative. Compare estimated time and filament with Summary. |

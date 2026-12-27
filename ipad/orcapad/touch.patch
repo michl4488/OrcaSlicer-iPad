@@ -115,7 +115,7 @@ index fa04f55..2c0f763 100644
      @AppStorage(TipCatalog.Storage.enabledKey) private var tipsEnabled = true
      @AppStorage("slice.auto") private var autoSlice = false
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 0c54882..75eab98 100644
+index 0c54882..60164b3 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -124,19 +124,46 @@ index 0c54882..75eab98 100644
 +    @AppStorage("ipadOrca.pencilEditsOnly") private var pencilEditsOnly = false
      /// The tools half-modal: collapsed = touch manipulation, expanded =
      /// numeric entry (per user spec).
-@@ -328,4 +329,5 @@ struct PlateTabView: View {
-                         Task { await document.setSelectedTransform(newTransform, label: label) }
+@@ -326,11 +327,21 @@ struct PlateTabView: View {
+                 actions: ManipulationActions(
+                     setTransform: { newTransform, label in
+-                        Task { await document.setSelectedTransform(newTransform, label: label) }
++                        Task {
++                            guard document.selection == selection else { return }
++                            await document.setSelectedTransform(newTransform, label: label)
++                        }
                      },
 +                    nudge: { dx, dy in keyboardMove(dx: dx, dy: dy) },
                      rotate: { axis, degrees in
-                         Task { await document.rotateSelected(axis: axis, degrees: degrees) }
-@@ -761,4 +763,5 @@ struct PlateTabView: View {
+-                        Task { await document.rotateSelected(axis: axis, degrees: degrees) }
++                        Task {
++                            guard document.selection == selection else { return }
++                            await document.rotateSelected(axis: axis, degrees: degrees)
++                        }
+                     },
+                     resetRotation: {
+-                        Task { await document.resetRotation() }
++                        Task {
++                            guard document.selection == selection else { return }
++                            await document.resetRotation()
++                        }
+                     }
+                 ),
+@@ -369,4 +380,7 @@ struct PlateTabView: View {
+                 }
+             )
++            // Never carry an unfinished numeric edit to another instance.
++            .id(selection.instanceID)
++            .id(selection.objectID)
+             .padding(.bottom, 8)
+             }
+@@ -761,4 +775,5 @@ struct PlateTabView: View {
                  },
                  onEnd: { Task { await document.commitSelectedTransform() } },
 +                onCancel: { document.cancelCanvasDrag() },
                  onPaint: { hit, viewDir in
                      Task { await document.paint(at: hit, viewDir: viewDir) }
-@@ -795,5 +798,7 @@ struct PlateTabView: View {
+@@ -795,5 +810,7 @@ struct PlateTabView: View {
                      canvasContextMenu(objectID: objectID, instanceID: instanceID)
                  }
 -                )
@@ -145,15 +172,18 @@ index 0c54882..75eab98 100644
 +                pencilEditsOnly: pencilEditsOnly
              )
              // MSAA rebuild: pipelines are compiled for the view's sample
-@@ -806,10 +811,28 @@ struct PlateTabView: View {
+@@ -806,10 +823,31 @@ struct PlateTabView: View {
      }
 
 +    private func toolButtons(_ modes: [GizmoMode]) -> some View {
 +        ForEach(Array(modes.enumerated()), id: \.offset) { _, mode in
 +            Button {
-+                let reopen = gizmoMode == mode && document.selection != nil && !toolsExpanded
++                if gizmoMode == mode && document.selection != nil {
++                    toolsExpanded.toggle()
++                } else if ![GizmoMode.move, .rotate, .scale].contains(mode) {
++                    toolsExpanded = false
++                }
 +                gizmoMode = mode
-+                toolsExpanded = reopen
 +            } label: {
 +                ChromeToolLabel(symbol: mode.symbol, label: mode.menuLabel)
 +                    .foregroundStyle(gizmoMode == mode ? Color.white : Color.primary)
@@ -178,7 +208,7 @@ index 0c54882..75eab98 100644
 +    /// Keep transforms near Add even when later actions scroll off screen.
      private var topBar: some View {
          ScrollView(.horizontal, showsIndicators: false) {
-@@ -901,4 +924,23 @@ struct PlateTabView: View {
+@@ -901,4 +939,23 @@ struct PlateTabView: View {
                  }
                  .disabled(document.isBusy)
 +                toolButtons([.move, .rotate, .scale])
@@ -202,7 +232,7 @@ index 0c54882..75eab98 100644
 +                Divider().frame(height: 28)
                  PlateActionButton(
                      symbol: "plus.rectangle.on.rectangle", label: "Add plate",
-@@ -953,19 +995,5 @@ struct PlateTabView: View {
+@@ -953,19 +1010,5 @@ struct PlateTabView: View {
                  // Slice lives in the app's top bar (desktop: top right).
                  Divider().frame(height: 28)
 -                ForEach(Array(GizmoMode.allCases.enumerated()), id: \.offset) { _, mode in
@@ -223,20 +253,20 @@ index 0c54882..75eab98 100644
 +                toolButtons(GizmoMode.allCases.filter { ![GizmoMode.move, .rotate, .scale].contains($0) })
                  // Filaments live in the sidebar's Filament block (desktop).
              }
-@@ -1477,5 +1505,5 @@ struct PlateTabView: View {
+@@ -1477,5 +1520,5 @@ struct PlateTabView: View {
      }
 
 -    /// Desktop arrow keys: move the selection on the bed plane, 10 mm
 +    /// Arrow keys and touch nudges share one commit path. Desktop keys move 10 mm
      /// (Shift = the 1 mm snap step) — the same begin/preview/commit chain
      /// the drag gesture runs (one "Move" undo step per key press).
-@@ -3355,4 +3383,5 @@ private struct ManipulationActions {
+@@ -3355,4 +3398,5 @@ private struct ManipulationActions {
      /// Absolute transform + the undo-step label ("Move", "Scale", ...).
      let setTransform: (InstanceTransform, String) -> Void
 +    let nudge: (Double, Double) -> Void
      let rotate: (EngineAxis, Double) -> Void
      let resetRotation: () -> Void
-@@ -3555,4 +3584,17 @@ private struct ManipulationPanel: View {
+@@ -3555,4 +3599,17 @@ private struct ManipulationPanel: View {
      // (auto drop off, ABI v41) gets a Z field — the Bridge keeps floating
      // offsets instead of re-resting them.
 +    @State private var moveStep = 1.0
@@ -254,7 +284,7 @@ index 0c54882..75eab98 100644
 +
      private var movePanel: some View {
          VStack(alignment: .leading, spacing: 10) {
-@@ -3570,4 +3612,21 @@ private struct ManipulationPanel: View {
+@@ -3570,4 +3627,21 @@ private struct ManipulationPanel: View {
                  }
              }
 +            HStack(spacing: 4) {
@@ -276,24 +306,53 @@ index 0c54882..75eab98 100644
 +            }
              if let autoDrop, let onSetAutoDrop {
                  HStack(spacing: 8) {
-@@ -3611,5 +3670,5 @@ private struct RotatePanel: View {
+@@ -3611,5 +3685,5 @@ private struct RotatePanel: View {
      let actions: ManipulationActions
 
 -    static let step = 15.0
 +    @State private var angleStep = 15.0
 
      @State private var relativeDegrees = ""
-@@ -3639,5 +3698,5 @@ private struct RotatePanel: View {
+@@ -3639,5 +3713,5 @@ private struct RotatePanel: View {
                          Text(candidate.label)
                              .font(.body.weight(.semibold))
 -                            .frame(maxWidth: .infinity, minHeight: 36)
 +                            .frame(maxWidth: .infinity, minHeight: 44)
                              .foregroundStyle(axis == candidate ? Color.white : candidate.color)
                              .background(
-@@ -3672,18 +3731,26 @@ private struct RotatePanel: View {
+@@ -3649,5 +3723,5 @@ private struct RotatePanel: View {
+                 }
+             }
+-            // Relative angle: entry + quick steps, one aligned row
++            // Keep the angle field usable beside the software keyboard.
+             HStack(spacing: 8) {
+                 Text("Angle")
+@@ -3659,6 +3733,8 @@ private struct RotatePanel: View {
+                     .font(.body.monospaced())
+                     .textFieldStyle(.roundedBorder)
+-                    .frame(maxWidth: .infinity, minHeight: 34)
++                    .frame(maxWidth: .infinity, minHeight: 44)
+                     .multilineTextAlignment(.center)
++                    .focused($relativeFocused)
++                    .accessibilityLabel("Relative rotation in degrees")
+                     .onSubmit(applyRelative)
+                 Text("°")
+@@ -3671,19 +3747,37 @@ private struct RotatePanel: View {
+                 }
                  .buttonStyle(.bordered)
-                 Spacer()
+-                Spacer()
 -                Button { actions.rotate(axis, -Self.step) } label: {
++                .accessibilityLabel("Apply rotation")
++                .disabled(enteredAngle == nil)
++            }
++            if !relativeDegrees.isEmpty && enteredAngle == nil {
++                Text("Enter a nonzero angle, for example −12.5 or 12,5.")
++                    .font(.caption)
++                    .foregroundStyle(.red)
++            }
++            HStack(spacing: 8) {
++                Text("Step").font(.caption).foregroundStyle(.secondary)
++                Spacer(minLength: 0)
 +                Button { actions.rotate(axis, -angleStep) } label: {
                      Image(systemName: "minus")
                          .frame(width: 34, height: 34)
@@ -323,7 +382,18 @@ index 0c54882..75eab98 100644
 +                .accessibilityLabel("Rotate forward")
              }
              Button(role: .destructive) {
-@@ -3804,4 +3871,22 @@ private struct ScalePanel: View {
+@@ -3698,7 +3792,8 @@ private struct RotatePanel: View {
+     }
+
++    private var enteredAngle: Double? { TransformEntry.degrees(relativeDegrees) }
++
+     private func applyRelative() {
+-        guard let degrees = Double(relativeDegrees.trimmingCharacters(in: .whitespaces)),
+-              degrees != 0 else { return }
++        guard let degrees = enteredAngle else { return }
+         actions.rotate(axis, degrees)
+         relativeDegrees = ""
+@@ -3804,4 +3899,22 @@ private struct ScalePanel: View {
                  .buttonStyle(.bordered)
              }
 +            if uniform {
@@ -346,14 +416,46 @@ index 0c54882..75eab98 100644
 +            }
              // Scale percentages: one aligned row
              HStack(alignment: .bottom, spacing: 14) {
-@@ -3981,4 +4066,6 @@ private struct ToolsPanel<Content: View>: View {
+@@ -3889,8 +4002,15 @@ private struct NumericField: View {
+                     .keyboardType(.numbersAndPunctuation)
+                     .font(.callout.monospaced())
+-                    .frame(maxWidth: .infinity, minHeight: 34)
++                    .frame(maxWidth: .infinity, minHeight: 44)
+                     .textFieldStyle(.roundedBorder)
++                    .accessibilityLabel("\(label) (\(unit))")
++                    .onChange(of: draft) { _, _ in invalid = false }
+                     .multilineTextAlignment(.center)
+                     .foregroundStyle(invalid ? Color.red : Color.primary)
++                if invalid {
++                    Image(systemName: "exclamationmark.circle.fill")
++                        .foregroundStyle(.red)
++                        .accessibilityLabel("Invalid value")
++                }
+                 Text(unit)
+                     .font(.caption2.monospaced())
+@@ -3911,11 +4031,11 @@ private struct NumericField: View {
+
+     private func submit() {
+-        guard let parsed = Double(draft.trimmingCharacters(in: .whitespaces)),
+-              parsed.isFinite, parsed >= minimum, parsed <= maximum else {
++        guard let parsed = TransformEntry.value(draft, within: minimum...maximum) else {
+             invalid = true
+             return
+         }
+         invalid = false
+-        if formatted(parsed) != formatted(value) { onCommit(parsed) }
++        // Leaving an untouched rounded display must preserve full model precision.
++        if draft != formatted(value) && parsed != value { onCommit(parsed) }
+     }
+ }
+@@ -3981,4 +4101,6 @@ private struct ToolsPanel<Content: View>: View {
                          .font(.title3)
                          .foregroundStyle(.secondary)
 +                        .frame(width: 44, height: 44)
 +                        .contentShape(Rectangle())
                  }
                  .buttonStyle(.plain)
-@@ -3987,7 +4074,10 @@ private struct ToolsPanel<Content: View>: View {
+@@ -3987,7 +4109,10 @@ private struct ToolsPanel<Content: View>: View {
              .frame(height: 44)
              if expanded {
 -                content()
@@ -367,7 +469,30 @@ index 0c54882..75eab98 100644
 +                .transition(.opacity.combined(with: .move(edge: .bottom)))
              }
          }
-@@ -4084,9 +4174,9 @@ struct ChromeToolLabel: View {
+@@ -4021,5 +4146,5 @@ private struct ToolsPanel<Content: View>: View {
+                         Text(candidate.label)
+                             .font(.callout.weight(.semibold))
+-                            .frame(width: 34, height: 30)
++                            .frame(width: 44, height: 44)
+                             .foregroundStyle(rotationAxis == candidate ? Color.white : candidate.color)
+                             .background(
+@@ -4029,9 +4154,12 @@ private struct ToolsPanel<Content: View>: View {
+                     }
+                     .buttonStyle(.plain)
++                    .accessibilityAddTraits(rotationAxis == candidate ? .isSelected : [])
+                 }
+                 Text(RotatePanel.degrees(transform.rotation[Int(rotationAxis.rawValue)])) + Text("°")
+-                Text("tap model to cycle")
+-                    .font(.caption)
+-                    .foregroundStyle(.secondary)
++                ViewThatFits(in: .horizontal) {
++                    Text("tap model to cycle").font(.caption).foregroundStyle(.secondary)
++                        .fixedSize()
++                    Color.clear.frame(width: 0, height: 0)
++                }
+             }
+         case .scale:
+@@ -4084,9 +4212,9 @@ struct ChromeToolLabel: View {
                  .frame(height: 21)
              Text(label)
 -                .font(.system(size: 9))
@@ -1232,7 +1357,7 @@ index e7d5600..190246e 100644
          topLayerProgress = topLayerSegmentCount
          installColorPrintData()
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index d801655..2c76c4e 100644
+index d801655..c60f35e 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
 @@ -2519,4 +2519,12 @@ final class DocumentStore {
@@ -1248,6 +1373,14 @@ index d801655..2c76c4e 100644
 +
      func beginManipulation() {
          guard !isBusy else { return }
+@@ -3476,6 +3484,5 @@ final class DocumentStore {
+
+     func rotateSelected(axis: EngineAxis, degrees: Double) async {
+-        guard let selection else { return }
+-        let radians = degrees * .pi / 180
++        guard let selection, let radians = TransformEntry.radians(degrees) else { return }
+         if selectedGroup.count > 1 {
+             let group = selectedGroup.map {
 diff --git a/Sources/OrcaPad/Viewer/GcodeCanvas.swift b/Sources/OrcaPad/Viewer/GcodeCanvas.swift
 index 874266b..69398c7 100644
 --- a/Sources/OrcaPad/Viewer/GcodeCanvas.swift

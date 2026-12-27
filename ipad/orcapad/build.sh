@@ -46,6 +46,7 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     git apply --no-index --whitespace=error "$here/touch.patch"
     git apply --no-index --whitespace=error "$here/profiles.patch"
     cp "$here/PresetFiles.swift" Sources/OrcaPad/Features/Prepare/
+    cp "$here/TransformEntry.swift" Sources/OrcaPad/Features/Plate/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins

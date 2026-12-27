@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Numeric model editing
+
+- Move, Scale and Rotate use the existing OrcaPad decimal parser. Numeric entry accepts decimal commas, points and a pasted minus sign. Invalid angles and overflowing conversions are blocked before individual or group rotation. The fields retain model precision when left untouched.
+- Switching transform tools keeps an expanded panel open. Angle entry and stepping use separate rows. Selection changes reset the editor and queued panel actions verify their target.
+- The new source check failed on the previous input path and passed after applying the three integration patches. Linux Swift 6 syntax checks passed for the touched iOS sources and the combined test script. Six deliberately removed safeguards were detected. The local Swift frontend lacks interpreter support, so [runtime tests](orcapad/tests/TransformEntryChecks.swift) with the original parser remain pending. No full build or device test ran in this session.
+- Next verify signed installation, launch and Metal viewing for 0.0.6. Run the [numeric entry and selection checks](orcapad/README.md#touch-and-pencil-checks) with touch, Pencil and a hardware keyboard, including narrow windows.
+
 ## 2026-12-27 · Offline preset files
 
 - [File and Prepare](https://github.com/michl4488/OrcaSlicer-iPad/commit/e931345245ea28fc5ef3fe07cc2ace28afd2c3ee) share the preset import and export controls. Standalone JSON imports use the existing sandbox copy helper. Vendor imports keep access to the selected parent folder while the original reader opens the index and its sibling files.

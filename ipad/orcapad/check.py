@@ -71,7 +71,24 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_transform_entry(client):
+    plate = client / "Features/Plate"
+    check_text(plate / "PlateTabView.swift",
+               ["TransformEntry.degrees(relativeDegrees)", "TransformEntry.value(draft, within: minimum...maximum)",
+                ".focused($relativeFocused)", ".id(selection.instanceID)", ".disabled(enteredAngle == nil)"],
+               ["Double(relativeDegrees", "Double(draft.trimmingCharacters"])
+    check_text(client / "Stores/DocumentStore.swift", ["let radians = TransformEntry.radians(degrees)"])
+    if shutil.which("swift"):
+        parts = [client / "Features/Calibration/CalibrationTest.swift", plate / "TransformEntry.swift",
+                 Path(__file__).resolve().parent / "tests/TransformEntryChecks.swift"]
+        subprocess.run(["swift", "-swift-version", "6", "-"], check=True, text=True, timeout=45,
+                       input="\n".join(path.read_text() for path in parts))
+    else:
+        print("Transform entry runtime checks skipped (Swift interpreter unavailable).")
+
+
 def check_touch(client):
+    check_transform_entry(client)
     for canvas in ("MetalCanvas", "GcodeCanvas"):
         check_text(client / f"Viewer/{canvas}.swift", ["cameraGestures.connect(pan, pinch)"])
     check_text(client / "Viewer/CameraGesturePair.swift",
