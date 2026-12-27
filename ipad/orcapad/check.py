@@ -238,6 +238,8 @@ def check_move_jump(preview):
                 "store.setTopLayerProgress(position)", "hiddenByFilter(segment)",
                 "moves.extreme(highest: highest)", "guard matches(segment)", "limits.includes(value)",
                 "CalibrationNumber.parse(input)", "PreviewMoves.length(from: segment.start",
+                "MoveIntervalView(store: store", "identity == store.loadedIdentity", "await Task.yield()",
+                "summary.append(", "store.setTopLayerProgress(target)", "preview.measureRange",
                 "measurement(.actualSpeed, segment)", "measurement(.actualVolumetricRate, segment)",
                 "measurement(.fanSpeed, segment)", "measurement(.acceleration, segment)"],
                ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])

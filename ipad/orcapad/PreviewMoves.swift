@@ -79,6 +79,108 @@ struct PreviewMoves {
     }
 }
 
+/// One streaming pass over a layer selection. Only per-tool and per-role totals survive.
+struct MoveInterval {
+    enum Kind { case extrusion, travel, retract, toolChange, other }
+
+    struct Sample {
+        let kind: Kind
+        let tool: UInt8
+        let role: UInt8
+        let start: SIMD3<Float>
+        let end: SIMD3<Float>
+        let point: Bool
+        let seconds: Float
+        let flow: Float
+    }
+
+    struct Peak {
+        let position: Int
+        let value: Double
+    }
+
+    struct Total {
+        var count = 0
+        var distance = 0.0
+        var first: Int?
+        var last: Int?
+
+        mutating func record(_ position: Int, _ length: Double) {
+            if first == nil { first = position }
+            last = position
+            count += 1
+            distance += length
+        }
+    }
+
+    let range: ClosedRange<Int>
+    private(set) var extrusions = Total()
+    private(set) var travel = Total()
+    private(set) var tools = [UInt8: Total]()
+    private(set) var roles = [UInt8: Total]()
+    private(set) var retractions = 0
+    private(set) var changes = 0
+    private(set) var longestTravel: Peak?
+    private(set) var longestTime: Peak?
+    private(set) var peakFlow: Peak?
+    private(set) var seconds = 0.0
+    private(set) var unknownTime = 0
+    private(set) var low: SIMD3<Float>?
+    private(set) var high: SIMD3<Float>?
+    private(set) var processed = 0
+
+    init?(_ first: Int, _ last: Int, in moves: PreviewMoves) {
+        guard first > 0, first <= last, last <= moves.count else { return nil }
+        range = first...last
+    }
+
+    mutating func append(_ sample: Sample) -> Bool {
+        guard processed < range.count else { return false }
+        let position = range.lowerBound + processed
+        let length: Double
+        if sample.point {
+            length = 0
+        } else {
+            guard let distance = PreviewMoves.length(from: sample.start, to: sample.end) else { return false }
+            length = distance
+        }
+        switch sample.kind {
+        case .travel:
+            travel.record(position, length)
+            if length > (longestTravel?.value ?? 0) {
+                longestTravel = Peak(position: position, value: length)
+            }
+        case .extrusion:
+            guard !sample.point else { return false }
+            extrusions.record(position, length)
+            tools[sample.tool, default: Total()].record(position, length)
+            roles[sample.role, default: Total()].record(position, length)
+            let flow = Double(sample.flow)
+            if flow.isFinite, flow > (peakFlow?.value ?? 0) {
+                peakFlow = Peak(position: position, value: flow)
+            }
+            var lower = low ?? sample.start
+            var upper = high ?? sample.start
+            for axis in 0..<3 {
+                lower[axis] = min(lower[axis], sample.start[axis], sample.end[axis])
+                upper[axis] = max(upper[axis], sample.start[axis], sample.end[axis])
+            }
+            low = lower
+            high = upper
+        case .retract: retractions += 1
+        case .toolChange: changes += 1
+        case .other: break
+        }
+        let time = Double(sample.seconds)
+        if time.isFinite, time >= 0 {
+            seconds += time
+            if time > (longestTime?.value ?? 0) { longestTime = Peak(position: position, value: time) }
+        } else { unknownTime += 1 }
+        processed += 1
+        return true
+    }
+}
+
 /// Playback navigates a prefix of one engine layer. No toolpath data is copied.
 struct PreviewPlayback {
     enum Rate: Int, CaseIterable {
@@ -126,6 +228,197 @@ struct PreviewPlayback {
 #if os(iOS)
 import SwiftUI
 import OrcaBridge
+
+private struct MoveIntervalView: View {
+    let store: GcodePreviewStore
+    let moves: PreviewMoves
+    let cursor: Int?
+    let jump: (Int) -> Void
+    private let identity: String?
+    private let layer: Int
+    @State private var first: String
+    @State private var last: String
+    @State private var report: MoveInterval?
+    @State private var request: UUID?
+    @State private var errorText: String?
+
+    init(store: GcodePreviewStore, moves: PreviewMoves, cursor: Int?, jump: @escaping (Int) -> Void) {
+        self.store = store
+        self.moves = moves
+        self.cursor = cursor
+        self.jump = jump
+        identity = store.loadedIdentity
+        layer = store.upperLayer
+        _first = State(initialValue: "1")
+        _last = State(initialValue: String(moves.count))
+    }
+
+    private var current: Bool {
+        guard let identity, identity == store.loadedIdentity, store.upperLayer == layer,
+              let info = store.layer(at: layer) else { return false }
+        return info.firstSegment == moves.first && info.segmentCount == moves.count
+    }
+
+    private var selection: MoveInterval? {
+        guard let a = moves.position(first), let b = moves.position(last) else { return nil }
+        return MoveInterval(a, b, in: moves)
+    }
+
+    var body: some View {
+        Form {
+            if current {
+                Section {
+                    LabeledContent("First move") { TextField("First", text: $first) }
+                    LabeledContent("Last move") { TextField("Last", text: $last) }
+                    HStack {
+                        Button("Whole layer") { first = "1"; last = String(moves.count) }
+                        if let cursor, cursor > 0 {
+                            Spacer()
+                            Button("Through \(cursor)") { first = "1"; last = String(cursor) }
+                            Spacer()
+                            Button("From \(cursor)") { first = String(cursor); last = String(moves.count) }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                } header: {
+                    Text("Layer \(layer + 1) · Moves 1–\(moves.count)")
+                } footer: {
+                    Text("Both endpoints are included. Measures the original paths, including moves hidden in Preview. Jumping keeps your filters.")
+                }
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .disabled(request != nil)
+                if request != nil {
+                    ProgressView("Measuring moves…")
+                    Button("Cancel measurement") { request = nil }
+                } else {
+                    Button("Measure range") { report = nil; errorText = nil; request = UUID() }
+                        .disabled(selection == nil)
+                        .accessibilityIdentifier("preview.measureRange")
+                    if selection == nil { Text("Enter two moves in ascending order, starting at 1.") }
+                    if let errorText { Text(errorText).foregroundStyle(.red) }
+                }
+                if let report { results(report) }
+            } else {
+                Text("The preview changed. Reopen this panel on the desired layer.")
+            }
+        }
+        .navigationTitle("Measure toolpaths")
+        .onChange(of: first) { report = nil; errorText = nil }
+        .onChange(of: last) { report = nil; errorText = nil }
+        .task(id: request) {
+            guard let request else { return }
+            await measure(request)
+        }
+    }
+
+    private func measure(_ token: UUID) async {
+        defer { if request == token { request = nil } }
+        guard var summary = selection, current, let path = store.toolpath else { return }
+        for position in summary.range {
+            if summary.processed % 1024 == 0 {
+                await Task.yield()
+                guard request == token, !Task.isCancelled, current else { return }
+            }
+            guard let index = moves.segment(at: position), index < path.segments.count else {
+                errorText = "The selected path is incomplete."
+                return
+            }
+            let segment = path.segments[index]
+            let kind: MoveInterval.Kind
+            switch segment.moveType {
+            case .extrude: kind = .extrusion
+            case .travel: kind = .travel
+            case .retract: kind = .retract
+            case .toolChange: kind = .toolChange
+            default: kind = .other
+            }
+            guard summary.append(.init(kind: kind, tool: segment.extruder, role: segment.role,
+                                       start: segment.start, end: segment.end, point: segment.isPoint,
+                                       seconds: segment.timeSeconds, flow: segment.actualVolumetricRate)) else {
+                errorText = "Invalid path geometry. No partial totals are shown."
+                return
+            }
+        }
+        if current && !Task.isCancelled && request == token { report = summary }
+    }
+
+    @ViewBuilder
+    private func results(_ result: MoveInterval) -> some View {
+        Section {
+            LabeledContent("Extruding path", value: distance(result.extrusions))
+            LabeledContent("Travel", value: distance(result.travel))
+            LabeledContent("Retractions", value: String(result.retractions))
+            LabeledContent("Tool changes", value: String(result.changes))
+            LabeledContent("Known move time", value: String(format: "%.3f s", result.seconds))
+            if result.unknownTime > 0 {
+                Text("\(result.unknownTime) moves have invalid time estimates.")
+            }
+            if let low = result.low, let high = result.high {
+                ForEach(0..<3, id: \.self) { axis in
+                    LabeledContent("Extrusion \(["X", "Y", "Z"][axis])", value:
+                        String(format: "%.3f … %.3f mm", low[axis], high[axis]))
+                }
+            }
+        } header: {
+            Text("Moves \(result.range.lowerBound)–\(result.range.upperBound)")
+        } footer: {
+            Text("Distances follow preview segment centerlines, without bead width. They are not filament consumption. Time and flow are engine estimates. Zero can mean unavailable.")
+        }
+        Section("Jump to move") {
+            jumpButton("First", result.range.lowerBound)
+            jumpButton("Last", result.range.upperBound)
+            peak("Longest travel", result.longestTravel, "mm")
+            peak("Longest move time", result.longestTime, "s")
+            peak("Peak actual flow", result.peakFlow, "mm³/s")
+        }
+        if !result.tools.isEmpty {
+            Section("Extrusion by tool") {
+                ForEach(result.tools.keys.sorted(), id: \.self) { tool in
+                    if let total = result.tools[tool] { breakdown("T\(tool)", total) }
+                }
+            }
+            Section("Extrusion by line type") {
+                ForEach(result.roles.keys.sorted(), id: \.self) { role in
+                    if let total = result.roles[role] { breakdown(ToolpathRole.name(role), total) }
+                }
+            }
+        }
+    }
+
+    private func distance(_ total: MoveInterval.Total) -> String {
+        String(format: "%.3f mm", total.distance) + " · \(total.count) moves"
+    }
+
+    private func breakdown(_ label: String, _ total: MoveInterval.Total) -> some View {
+        DisclosureGroup {
+            if let first = total.first { jumpButton("First", first) }
+            if let last = total.last, last != total.first { jumpButton("Last", last) }
+        } label: {
+            VStack(alignment: .leading) {
+                Text(label)
+                Text(distance(total)).font(.caption)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func peak(_ name: String, _ peak: MoveInterval.Peak?, _ unit: String) -> some View {
+        if let peak {
+            jumpButton(name + " · " + String(format: "%.3f", peak.value) + " " + unit, peak.position)
+        }
+    }
+
+    private func jumpButton(_ title: String, _ position: Int) -> some View {
+        Button {
+            guard current else { return }
+            jump(position)
+        } label: {
+            LabeledContent(title, value: "#\(position)").frame(minHeight: 44)
+        }
+    }
+}
 
 struct PreviewMovesView: View {
     private typealias Kind = ToolpathSegment.MoveType
@@ -293,6 +586,16 @@ struct PreviewMovesView: View {
                             Text("Enter a whole number in the range above.")
                         }
                     }
+                    NavigationLink {
+                        MoveIntervalView(store: store, moves: moves, cursor: cursor) { target in
+                            store.setTopLayerProgress(target)
+                            dismiss()
+                        }
+                    } label: {
+                        Label("Measure toolpaths…", systemImage: "ruler")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("preview.moveRange")
                     Section("Find on this layer") {
                         Picker("Move type", selection: $kind) {
                             ForEach(Self.kinds, id: \.self) { type in

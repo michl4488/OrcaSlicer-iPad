@@ -89,3 +89,32 @@ for highest in [false, true] {
     precondition(moves.extreme(highest: highest) { _ in .infinity } == nil)
 }
 precondition(late.extreme(highest: true) { index in Float(index) } == 3)
+
+func pathSample(_ kind: MoveInterval.Kind, _ tool: UInt8, _ role: UInt8,
+                _ x: Float, _ y: Float, _ seconds: Float, _ rate: Float = 0) -> MoveInterval.Sample {
+    .init(kind: kind, tool: tool, role: role, start: .zero, end: SIMD3(x, y, 0),
+          point: kind == .retract || kind == .toolChange, seconds: seconds, flow: rate)
+}
+precondition(MoveInterval(0, 4, in: moves) == nil)
+precondition(MoveInterval(3, 2, in: moves) == nil)
+precondition(MoveInterval(1, 7, in: moves) == nil)
+var interval = MoveInterval(2, 6, in: moves)!
+for sample in [pathSample(.travel, 0, 0, 6, 8, 2),
+               pathSample(.extrusion, 1, 2, -3, 4, 3, 12),
+               pathSample(.retract, 1, 2, 0, 0, .nan),
+               pathSample(.toolChange, 0, 0, 0, 0, 0),
+               pathSample(.extrusion, 0, 2, 1, 0, 3, 13)] {
+    precondition(interval.append(sample))
+}
+precondition(interval.processed == 5 && interval.retractions == 1 && interval.changes == 1)
+precondition(interval.travel.distance == 10 && interval.extrusions.distance == 6)
+precondition(interval.longestTravel?.position == 2 && interval.longestTime?.position == 3)
+precondition(interval.peakFlow?.position == 6 && interval.peakFlow?.value == 13)
+precondition(interval.tools[1]?.first == 3 && interval.tools[0]?.last == 6)
+precondition(interval.roles[2]?.count == 2 && interval.roles[2]?.distance == 6)
+precondition(interval.low == SIMD3(-3, 0, 0) && interval.high == SIMD3(1, 4, 0))
+precondition(interval.seconds == 8 && interval.unknownTime == 1)
+precondition(!interval.append(pathSample(.travel, 0, 0, 9, 0, 0)))
+var invalidPath = MoveInterval(1, 1, in: moves)!
+precondition(!invalidPath.append(pathSample(.extrusion, 0, 0, .nan, 1, 5)))
+precondition(invalidPath.processed == 0 && invalidPath.tools.isEmpty)
