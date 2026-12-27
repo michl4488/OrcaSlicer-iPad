@@ -90,8 +90,22 @@ struct ExportChecks {
         precondition(copy.url.lastPathComponent == "Plate 1.gcode" && copy.url != source)
         let identical = try GcodeCopy.identical(source, copy.url, bytes: bytes)
         precondition(identical)
+        let saved = source.appendingPathExtension("gcode")
+        defer { try? FileManager.default.removeItem(at: saved) }
+        let missing = try copy.checkSaved(saved)
+        let internalCopy = try copy.checkSaved(copy.url)
+        precondition(missing == .unreadable && internalCopy == .unreadable)
+        try payload.write(to: saved)
+        let verified = try copy.checkSaved(saved)
+        precondition(verified == .match)
         var changed = payload
         changed[changed.count - 1] = 66
+        try changed.write(to: saved)
+        let edited = try copy.checkSaved(saved)
+        precondition(edited == .differentContents)
+        try changed.prefix(100).write(to: saved)
+        let shorter = try copy.checkSaved(saved)
+        precondition(shorter == .differentSize(100))
         try changed.write(to: copy.url)
         let corrupted = try GcodeCopy.identical(source, copy.url, bytes: bytes)
         precondition(!corrupted)

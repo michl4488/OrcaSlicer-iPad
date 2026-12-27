@@ -270,7 +270,7 @@ def check_device_panel(app):
                 "MTLCreateSystemDefaultDevice()", "mesh.indices.count / 3", ".id(document.presentationRevision)",
                 "check.report(answers)", ".id(currentSlice)", ".id(environment.presets.configRevision)",
                 "environment.exportBlocker(for: outcome)", "check.progress(answers)", "process.thermalState",
-                "process.activeProcessorCount", ".localOnly: true", ".expirationDate:"],
+                "process.activeProcessorCount", "environment.verifiedExportJobID == outcome.jobID", ".localOnly: true", ".expirationDate:"],
                ["UIDevice.current.name", "identifierForVendor", "UserDefaults", "ShareLink(", "URLSession"])
 
 
@@ -325,6 +325,7 @@ def check(stage, pad):
                 "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
                 "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
                 "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
+                "SavedGcodeReview(snapshot: submitted", "copy.checkSaved(url)", "result == .match ? jobID : nil",
                 "DesktopGcodeReview(source: request.url", "GcodeComparison.compare(source: local",
                 "worker.cancel()", "url.stopAccessingSecurityScopedResource()",
                 "picker.delegate = context.coordinator", "owner.finish(!urls.isEmpty)",

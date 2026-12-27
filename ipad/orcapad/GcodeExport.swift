@@ -42,7 +42,10 @@ final class GcodeCopy: Identifiable, Sendable {
     let url: URL
     private let folder: URL
 
-    private init(url: URL, folder: URL) {
+    let bytes: Int64
+
+    private init(url: URL, folder: URL, bytes: Int64) {
+        self.bytes = bytes
         self.url = url
         self.folder = folder
     }
@@ -58,10 +61,28 @@ final class GcodeCopy: Identifiable, Sendable {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
         let url = folder.appendingPathComponent(filename, isDirectory: false)
-        let copy = GcodeCopy(url: url, folder: folder)
+        let copy = GcodeCopy(url: url, folder: folder, bytes: bytes)
         try files.copyItem(at: source, to: url)
         guard try identical(source, url, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
         return copy
+    }
+
+    enum Readback: Equatable, Sendable {
+        case match
+        case differentSize(Int64)
+        case differentContents
+        case unreadable
+    }
+
+    /// Compare against the exact copy handed to Files, even if the engine output path is reused.
+    func checkSaved(_ selected: URL) throws -> Readback {
+        guard selected.isFileURL, selected.standardizedFileURL != url.standardizedFileURL,
+              let info = try? FileManager.default.attributesOfItem(atPath: selected.path),
+              info[.type] as? FileAttributeType == .typeRegular,
+              let length = info[.size] as? NSNumber,
+              GcodeExport.matchesReport(url, bytes: bytes) else { return .unreadable }
+        guard length.int64Value == bytes else { return .differentSize(length.int64Value) }
+        return try Self.identical(url, selected, bytes: bytes) ? .match : .differentContents
     }
 
     /// Bound memory independently of the size of the sliced plate.
@@ -366,6 +387,82 @@ private struct DesktopGcodeReview: View {
     }
 }
 
+/// The export picker acknowledges a handoff, not a byte-for-byte readback.
+/// Require a separate, explicit selection before reporting a verified file.
+private struct SavedGcodeReview: View {
+    @Environment(AppEnvironment.self) private var environment
+    let snapshot: GcodeCopy
+    let jobID: UInt64
+    let back: () -> Void
+    @State private var choosing = false
+    @State private var selected: URL?
+    @State private var result: GcodeCopy.Readback?
+    @State private var checkedName: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Submitted name", value: snapshot.url.lastPathComponent)
+            LabeledContent("Expected size", value: "\(snapshot.bytes) bytes")
+            if let checkedName { LabeledContent("Checked file", value: checkedName) }
+            if let result {
+                switch result {
+                case .match:
+                    Label("All bytes match the exported snapshot.", systemImage: "checkmark.circle")
+                case .differentSize(let actual):
+                    Label("Size mismatch. The selected file has \(actual) bytes.", systemImage: "exclamationmark.triangle")
+                case .differentContents:
+                    Label("Same size, different data. Do not use this copy.", systemImage: "exclamationmark.triangle")
+                case .unreadable:
+                    Text("Could not read the file. Choose a complete, locally available copy.")
+                }
+            }
+            if selected != nil {
+                ProgressView("Comparing every byte…")
+                Button("Cancel verification") { selected = nil }
+            } else {
+                Button {
+                    choosing = true
+                } label: {
+                    Label("Verify saved file…", systemImage: "doc.viewfinder").frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("slice.verifySavedFile")
+                Button("Return to export review", action: back)
+            }
+        } header: {
+            Text("Files accepted the copy")
+        } footer: {
+            Text("For offline verification, reopen the saved file under On My iPad. A match confirms file contents only. It does not validate print settings or printer limits.")
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { selection in
+            result = nil
+            checkedName = nil
+            switch selection {
+            case .success(let url): selected = url
+            case .failure: result = .unreadable
+            }
+        }
+        .task(id: selected) {
+            guard let url = selected else { return }
+            let copy = snapshot
+            let worker = Task.detached(priority: .userInitiated) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                return try copy.checkSaved(url)
+            }
+            let readback = await withTaskCancellationHandler {
+                await worker.result
+            } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, selected == url else { return }
+            checkedName = url.lastPathComponent
+            selected = nil
+            result = (try? readback.get()) ?? .unreadable
+            if environment.slicing.lastOutcome?.jobID == jobID {
+                environment.verifiedExportJobID = result == .match ? jobID : nil
+            }
+        }
+    }
+}
+
 struct GcodeExportReview: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -374,7 +471,7 @@ struct GcodeExportReview: View {
     @State private var preparing = false
     @State private var copy: GcodeCopy?
     @State private var failure: String?
-    @State private var saved = false
+    @State private var submitted: GcodeCopy?
 
     init(request: GcodeExport) {
         self.request = request
@@ -390,7 +487,11 @@ struct GcodeExportReview: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let outcome = current {
+                if let submitted {
+                    SavedGcodeReview(snapshot: submitted, jobID: request.id) {
+                        self.submitted = nil
+                    }
+                } else if let outcome = current {
                     review(outcome)
                     if environment.exportBlocker(for: outcome) == nil {
                         DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes)
@@ -419,19 +520,17 @@ struct GcodeExportReview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(preparing)
+                    Button(submitted == nil ? "Cancel" : "Done") { dismiss() }.disabled(preparing)
                 }
             }
         }
         .interactiveDismissDisabled(preparing)
-        .sheet(item: $copy, onDismiss: {
-            if saved {
-                environment.status.report(.slice, "Files accepted the G-code copy.")
-                dismiss()
-            }
-        }) { item in
+        .sheet(item: $copy) { item in
             GcodeExportPicker(copy: item) { success in
-                saved = success
+                if success {
+                    environment.verifiedExportJobID = nil
+                    submitted = item
+                }
                 copy = nil
             }
         }

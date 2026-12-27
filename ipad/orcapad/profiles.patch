@@ -2,12 +2,13 @@ diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppE
 index 4e40a49..c44ad8b 100644
 --- a/Sources/OrcaPad/App/AppEnvironment.swift
 +++ b/Sources/OrcaPad/App/AppEnvironment.swift
-@@ -17,4 +17,7 @@ final class AppEnvironment {
+@@ -17,4 +17,8 @@ final class AppEnvironment {
      let slicing: SliceService
      var gcodeExport: GcodeExport?
 +    var presetFileKind = PresetFileKind.preset
 +    var showPresetPicker = false
 +    var showSavedPresetSets = false
++    var verifiedExportJobID: UInt64?
      let printHost: PrintHostService
      let printers: PrinterStore
 diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift

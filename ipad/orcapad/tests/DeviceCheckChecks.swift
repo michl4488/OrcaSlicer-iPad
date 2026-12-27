@@ -61,3 +61,13 @@ for blocked in [outcome(critical: 1), outcome(blocker: "Single plate required")]
 var noGPU = sampleCheck(.iPad, metal: nil)
 noGPU.slice = outcome()
 precondition(noGPU.canPass(.slice) && !noGPU.canPass(.layers))
+
+var readbackCheck = sampleCheck(.iPad)
+readbackCheck.slice = outcome()
+precondition(readbackCheck.summary.contains("No verified copy"))
+readbackCheck.slice?.verifiedCopy = true
+precondition(readbackCheck.summary.contains("Saved file readback · Byte match"))
+precondition(readbackCheck.report([:]).contains(DeviceCheck.Step.export.rawValue + " · Untested"))
+readbackCheck.slice = outcome(current: false)
+readbackCheck.slice?.verifiedCopy = true
+precondition(!readbackCheck.summary.contains("Byte match"))

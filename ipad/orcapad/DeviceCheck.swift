@@ -61,6 +61,7 @@ struct DeviceCheck {
         let warnings: Int
         let critical: Int
         let blocker: String?
+        var verifiedCopy = false
 
         var summary: String {
             guard current else { return "Slice · No longer current" }
@@ -70,6 +71,7 @@ struct DeviceCheck {
             Estimated print time · \(estimate) s
             Warnings · \(warnings) total, \(critical) critical
             Export · \(blocker ?? "Eligible for file checks")
+            Saved file readback · \(verifiedCopy ? "Byte match" : "No verified copy")
             """
         }
     }
@@ -179,7 +181,8 @@ struct DeviceCheckView: View {
             jobID: outcome.jobID, current: environment.canPrintPlate && environment.slicing.lastFailure == nil,
             bytes: result.gcodeBytes, printSeconds: result.timeEstimateSeconds,
             warnings: result.warnings.count, critical: result.warnings.filter { $0.level == .critical }.count,
-            blocker: environment.exportBlocker(for: outcome))
+            blocker: environment.exportBlocker(for: outcome),
+            verifiedCopy: environment.verifiedExportJobID == outcome.jobID)
     }
 
     var body: some View {
