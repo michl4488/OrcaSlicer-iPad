@@ -12,12 +12,14 @@ enum RelativeTransform: String, Identifiable {
         case percent = "Percent of current size"
         case longest = "Set longest side"
         case box = "Fit inside dimensions"
+        case exact = "Set local dimensions"
+        case feature = "Match a measured length"
         case inches = "Inches to millimetres (×25.4)"
         case millimetres = "Millimetres to inches (÷25.4)"
 
         func multiplier(_ percent: Double?) -> Double? {
             switch self {
-            case .longest, .box: return nil
+            case .longest, .box, .exact, .feature: return nil
             case .inches: return 25.4
             case .millimetres: return 1 / 25.4
             case .percent:
@@ -25,6 +27,72 @@ enum RelativeTransform: String, Identifiable {
                 return percent / 100
             }
         }
+    }
+
+    enum Placement: String, CaseIterable {
+        case axis = "By axis", polar = "Distance and angle", grid = "Snap to grid"
+        case register = "Move point to point"
+    }
+
+    enum Snap: String, CaseIterable {
+        case nearest = "Nearest", lower = "At or below", upper = "At or above"
+    }
+
+    /// The grid is expressed in the same display coordinates as the Move panel.
+    /// A blank pitch leaves that axis alone, even for an off-grid instance.
+    static func snap(_ origin: SIMD3<Double>, pitch: [Double?], anchor: SIMD3<Double>,
+                     direction: Snap, allowZ: Bool) -> SIMD3<Double>? {
+        guard pitch.count == 3, allowZ || pitch[2] == nil else { return nil }
+        var result = origin
+        for axis in 0..<3 {
+            guard let step = pitch[axis] else { continue }
+            guard step.isFinite, step > 0 else { return nil }
+            let coordinate = (origin[axis] - anchor[axis]) / step
+            guard coordinate.isFinite, abs(coordinate) < 1e12 else { return nil }
+            if abs(coordinate - coordinate.rounded()) <= max(1e-12, 4 * coordinate.ulp) { continue }
+            let index: Double
+            switch direction {
+            case .nearest: index = coordinate.rounded()
+            case .lower: index = floor(coordinate)
+            case .upper: index = ceil(coordinate)
+            }
+            result[axis] = anchor[axis] + step * index
+        }
+        return moved(origin, by: result - origin, allowZ: allowZ)
+    }
+
+    /// Only complete coordinate pairs contribute to the translation.
+    static func registration(from source: [Double?], to target: [Double?], allowZ: Bool) -> SIMD3<Double>? {
+        guard source.count == 3, target.count == 3 else { return nil }
+        var offset = SIMD3<Double>.zero
+        for axis in 0..<3 {
+            if source[axis] == nil && target[axis] == nil { continue }
+            guard axis != 2 || allowZ, let a = source[axis], let b = target[axis],
+                  (b - a).isFinite else { return nil }
+            offset[axis] = b - a
+        }
+        return offset == .zero ? nil : offset
+    }
+
+    /// Correct a measured feature without changing any printer or filament settings.
+    static func correction(measured: Double?, target: Double?) -> Double? {
+        guard let measured, let target, measured.isFinite, target.isFinite, measured > 0, target > 0,
+              (target / measured).isFinite, target / measured > 0 else { return nil }
+        return target / measured
+    }
+
+    /// Update several local dimensions in one transform. Never apply a partial edit.
+    static func resized(_ current: SIMD3<Double>, mesh: SIMD3<Double>,
+                        targets: [Double?]) -> SIMD3<Double>? {
+        guard targets.count == 3 else { return nil }
+        var next = current
+        for axis in 0..<3 {
+            guard let target = targets[axis] else { continue }
+            guard target.isFinite, target > 0, mesh[axis].isFinite, mesh[axis] > 0 else { return nil }
+            next[axis] = target / mesh[axis]
+        }
+        guard next != current, (0..<3).allSatisfy({ (0.01...100).contains(next[$0]) }) else { return nil }
+        return next
     }
 
     static func offsetMM(_ vector: SIMD3<Double>, inches: Bool, reverse: Bool) -> SIMD3<Double> {
@@ -89,7 +157,34 @@ struct RelativeTransformEditor: View {
     @State private var percent = ""
     @State private var factor = RelativeTransform.Factor.percent
 
-    @State private var polar = false
+    @State private var placement = RelativeTransform.Placement.axis
+    @State private var direction = RelativeTransform.Snap.nearest
+    @State private var pitches = ["", "", ""]
+    @State private var anchors = ["", "", ""]
+    @State private var fromPoint = ["", "", ""]
+    @State private var toPoint = ["", "", ""]
+    @State private var sizes = ["", "", ""]
+    @State private var measured = ""
+    @State private var desired = ""
+
+    private func lengths(_ values: [String]) -> [Double?] {
+        values.map { text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+            return (TransformEntry.value(text) ?? .nan) * mm
+        }
+    }
+
+    private var correction: Double? {
+        RelativeTransform.correction(measured: TransformEntry.value(measured),
+                                     target: TransformEntry.value(desired))
+    }
+
+    private var gridPosition: SIMD3<Double>? {
+        let base = lengths(anchors).map { $0 ?? 0 }
+        guard base.allSatisfy({ $0.isFinite }) else { return nil }
+        return RelativeTransform.snap(origin, pitch: lengths(pitches), anchor: SIMD3(base[0], base[1], base[2]),
+                                      direction: direction, allowZ: allowZ)
+    }
     @State private var reverse = false
     @State private var inches = false
     @State private var distance = ""
@@ -103,7 +198,12 @@ struct RelativeTransformEditor: View {
 
     private var offset: SIMD3<Double>? {
         let vector: SIMD3<Double>
-        if polar {
+        if placement == .register {
+            guard let translation = RelativeTransform.registration(from: lengths(fromPoint), to: lengths(toPoint),
+                                                                   allowZ: allowZ) else { return nil }
+            return reverse ? -translation : translation
+        }
+        if placement == .polar {
             guard let length = TransformEntry.value(distance), let degrees = delta(bearing),
                   let xy = RelativeTransform.polar(distance: length, degrees: degrees) else { return nil }
             vector = xy
@@ -139,9 +239,17 @@ struct RelativeTransformEditor: View {
     private var result: SIMD3<Double>? {
         switch kind {
         case .move:
+            if placement == .grid { return gridPosition }
             guard let offset else { return nil }
             return RelativeTransform.moved(origin, by: offset, allowZ: allowZ)
         case .scale:
+            if factor == .exact {
+                return RelativeTransform.resized(transform.scale, mesh: SIMD3<Double>(meshSize), targets: lengths(sizes))
+            }
+            if factor == .feature {
+                guard let correction else { return nil }
+                return RelativeTransform.scaled(transform.scale, by: correction)
+            }
             guard let ratio = fit?.ratio ?? factor.multiplier(TransformEntry.value(percent)) else { return nil }
             return RelativeTransform.scaled(transform.scale, by: ratio)
         }
@@ -174,6 +282,11 @@ struct RelativeTransformEditor: View {
                     if let result {
                         let after = kind == .move ? result : SIMD3<Double>(meshSize) * result
                         LabeledContent("New", value: summary(after))
+                        if kind == .move {
+                            LabeledContent("Translation", value: summary(after - before))
+                        } else if factor == .feature, let correction {
+                            LabeledContent("Size change", value: String(format: "%.3f%% of current", correction * 100))
+                        }
                         if let fit, kind == .scale {
                             LabeledContent("Limiting axis", value: ["X", "Y", "Z"][fit.axis])
                             LabeledContent("Size change", value: String(format: "%.3f%% of current", fit.ratio * 100))
@@ -211,29 +324,63 @@ struct RelativeTransformEditor: View {
             z = ""
             distance = ""
             longest = ""
+            pitches = ["", "", ""]
+            anchors = ["", "", ""]
+            fromPoint = ["", "", ""]
+            toPoint = ["", "", ""]
+            sizes = ["", "", ""]
+            measured = ""
+            desired = ""
+        }
+    }
+
+    private func axes(_ prefix: String, _ values: Binding<[String]>, includeZ: Bool) -> some View {
+        ForEach(0..<(includeZ ? 3 : 2), id: \.self) { axis in
+            number("\(prefix) \(["X", "Y", "Z"][axis]) (\(unit))", text: values[axis])
         }
     }
 
     private var moveFields: some View {
         Section {
-            Picker("Offset", selection: $polar) {
-                Text("By axis").tag(false)
-                Text("Distance and angle").tag(true)
+            Picker("Offset", selection: $placement) {
+                ForEach(RelativeTransform.Placement.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
             }
             units
-            if polar {
+            switch placement {
+            case .polar:
                 number("Distance (\(unit))", text: $distance)
                 number("Angle (°)", text: $bearing)
-            } else {
+            case .axis:
                 number("X (\(unit))", text: $x)
                 number("Y (\(unit))", text: $y)
                 if allowZ { number("Z (\(unit))", text: $z) }
+            case .grid:
+                Picker("Snap", selection: $direction) {
+                    ForEach(RelativeTransform.Snap.allCases, id: \.self) { rule in
+                        Text(rule.rawValue).tag(rule)
+                    }
+                }
+                axes("Spacing", $pitches, includeZ: allowZ)
+                axes("Grid origin", $anchors, includeZ: allowZ)
+            case .register:
+                axes("From", $fromPoint, includeZ: allowZ)
+                axes("To", $toPoint, includeZ: allowZ)
             }
-            Toggle("Reverse direction", isOn: $reverse)
+            if placement != .grid { Toggle("Reverse direction", isOn: $reverse) }
         } footer: {
-            Text(polar ? "In the XY plane, 0° points along +X and 90° along +Y." :
-                 allowZ ? "Blank axes stay unchanged." :
-                 "Blank axes stay unchanged. Choose Keep floating to move along Z.")
+            switch placement {
+            case .grid:
+                Text("Snap the instance position in Move coordinates. Use positive spacing for each active axis. Blank spacing skips an axis. The grid origin defaults to zero.")
+            case .register:
+                Text("Enter a known point on the model and its destination in the same coordinate system. Leave both fields blank for unchanged axes. This translates without rotating.")
+            case .polar:
+                Text("In the XY plane, 0° points along +X and 90° along +Y.")
+            case .axis:
+                Text(allowZ ? "Blank axes stay unchanged." :
+                     "Blank axes stay unchanged. Choose Keep floating to move along Z.")
+            }
         }
     }
 
@@ -245,6 +392,15 @@ struct RelativeTransformEditor: View {
                 }
             }
             if factor == .percent { number("Size (%)", text: $percent) }
+            if factor == .exact {
+                units
+                axes("Target", $sizes, includeZ: true)
+            }
+            if factor == .feature {
+                units
+                number("Measured length (\(unit))", text: $measured)
+                number("Target length (\(unit))", text: $desired)
+            }
             if factor == .longest || factor == .box {
                 units
                 if factor == .longest {
@@ -257,15 +413,22 @@ struct RelativeTransformEditor: View {
                 Toggle("Shrink only", isOn: $shrinkOnly)
             }
         } footer: {
-            Text(factor == .box || factor == .longest ?
-                "Uses local size before rotation. Blank limits are ignored. Check the rotated model on the plate." :
-                "All three axes change by the same factor. Existing proportions are preserved.")
+            switch factor {
+            case .exact:
+                Text("Set each local axis independently before rotation. Blank axes stay unchanged. This may change proportions.")
+            case .feature:
+                Text("Enter the current and desired length of the same feature. The whole instance scales uniformly. Printer and filament profiles stay unchanged.")
+            case .longest, .box:
+                Text("Uses local size before rotation. Blank limits are ignored. Check the rotated model on the plate.")
+            default:
+                Text("All three axes change by the same factor. Existing proportions are preserved.")
+            }
         }
     }
 
     private func number(_ label: String, text: Binding<String>) -> some View {
         LabeledContent(label) {
-            TextField(kind == .move ? "0" : factor == .percent ? "100" : "—", text: text)
+            TextField(kind == .move ? "—" : factor == .percent ? "100" : "—", text: text)
                 .keyboardType(.numbersAndPunctuation)
                 .multilineTextAlignment(.trailing)
                 .accessibilityLabel(label)

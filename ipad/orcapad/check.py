@@ -79,7 +79,8 @@ def check_transform_entry(client):
                ["Double(relativeDegrees", "Double(draft.trimmingCharacters"])
     check_text(plate / "RelativeTransform.swift",
                ["RelativeTransform.moved(", "RelativeTransform.scaled(", "RelativeTransform.offsetMM(",
-                "RelativeTransform.polar(", "RelativeTransform.fit(localSize", "Limiting axis", "apply(updated,", "TransformEntry.value("])
+                "RelativeTransform.snap(origin", "RelativeTransform.registration(from:", "RelativeTransform.resized(",
+                "RelativeTransform.correction(", "axes(\"Target\", $sizes", "RelativeTransform.polar(", "RelativeTransform.fit(localSize", "Limiting axis", "apply(updated,", "TransformEntry.value("])
     check_text(plate / "PlateTabView.swift",
                ["plate.moveBy", "plate.scaleBy", "RelativeTransform.scaled(transform.scale, by: ratio)",
                 "outsideScaleLimits = true", "allowZ: autoDrop == false",

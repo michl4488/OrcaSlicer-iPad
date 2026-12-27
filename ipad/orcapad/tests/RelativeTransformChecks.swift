@@ -52,3 +52,32 @@ for bad in [Double.nan, .infinity, -1, 0] {
     precondition(RelativeTransform.fit(local, limits: [30, bad, nil], shrinkOnly: false) == nil)
 }
 precondition(RelativeTransform.scaled(SIMD3(1, 99, 1), by: 1.1) == nil)
+
+// Snap the displayed origin, including negative positions, phase and locked Z.
+let gridStart = SIMD3<Double>(-3, 5, 11)
+let anchor = SIMD3<Double>(0, 1, 0)
+func snapped(_ rule: RelativeTransform.Snap, _ spacing: [Double?]) -> SIMD3<Double>? {
+    RelativeTransform.snap(gridStart, pitch: spacing, anchor: anchor, direction: rule, allowZ: false)
+}
+precondition(snapped(.nearest, [2, 3, nil]) == SIMD3(-4, 4, 11))
+precondition(snapped(.upper, [2, 3, nil]) == SIMD3(-2, 7, 11))
+precondition(snapped(.lower, [nil, 3, nil]) == SIMD3(-3, 4, 11))
+precondition(snapped(.upper, [3, 4, nil]) == nil)
+precondition(snapped(.nearest, [2, 3, 1]) == nil)
+precondition(snapped(.lower, [2, .nan, nil]) == nil)
+precondition(RelativeTransform.snap(SIMD3(0.3, 0, 0), pitch: [0.1, nil, nil],
+                                    anchor: .zero, direction: .lower, allowZ: false) == nil)
+let translation = RelativeTransform.registration(from: [0, nil, 12], to: [-2, nil, 14], allowZ: true)
+precondition(translation == SIMD3(-2, 0, 2))
+precondition(RelativeTransform.registration(from: [0, nil, 12], to: [-2, nil, 14], allowZ: false) == nil)
+precondition(RelativeTransform.registration(from: [0, nil, nil], to: [2, 1, nil], allowZ: true) == nil)
+let rawSize = SIMD3<Double>(20, 10, 0)
+precondition(RelativeTransform.resized(axes, mesh: rawSize, targets: [40, 5, nil]) == SIMD3(2, 0.5, 0.5))
+precondition(RelativeTransform.resized(axes, mesh: rawSize, targets: [40, nil, 5]) == nil)
+precondition(RelativeTransform.resized(axes, mesh: rawSize, targets: [40, 1100, nil]) == nil)
+precondition(RelativeTransform.correction(measured: 20, target: 25) == 1.25)
+for bad in [Double.nan, .infinity, -2, 0] {
+    precondition(RelativeTransform.correction(measured: bad, target: 25) == nil)
+    precondition(RelativeTransform.correction(measured: 25, target: bad) == nil)
+    precondition(RelativeTransform.resized(axes, mesh: rawSize, targets: [40, bad, nil]) == nil)
+}
