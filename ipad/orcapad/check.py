@@ -103,10 +103,11 @@ def check_pencil(client):
                 "target.layer == .mmu", "filamentColors[slot]", "target.selected * target.first.inverse"],
                ["&paintOverlay,"])
     check_text(client / "Stores/DocumentStore.swift",
-               ["target.matches(paintTarget)", "generation == paintGeneration", "plater.paintStroke("])
+               ["target.matches(paintTarget)", "generation == paintGeneration", ".paintStroke(objectID: target.selection.objectID"])
     check_text(client.parent / "OrcaBridge/EnginePlater.swift",
-               ["func paintStroke(", "for dab in dabs", "orca_plater_volume_paint_sphere(",
-                "return (try snapshotLocked(), failure)"])
+               ["case .paintStroke(", "samples.withUnsafeBufferPointer", "ipad_orca_paint_stroke(",
+                "Int(IPAD_ORCA_MAX_PAINT_DABS)"], ["for dab in dabs", "the stroke painted nothing"])
+    check_text(client / "Viewer/PencilBrush.swift", ["static let maxDabs = 128 "])
 
 
 def check_touch(client):
@@ -144,8 +145,10 @@ def check_touch(client):
 
 
 def check(stage, pad):
-    bridge = pad / "Bridge"
-    check_text(bridge / "engine-cxx/orca_bridge.h", ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)"])
+    bridge = stage / "Bridge"
+    check_text(bridge / "engine-cxx/orca_bridge.h",
+               ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)", "#define IPAD_ORCA_MAX_PAINT_DABS 128",
+                "orca_result ipad_orca_paint_stroke("])
     check_text(bridge / "build-xcframework.sh", ["arm64-apple-ios17.0"])
     check_text(bridge / "engine-sources.sh", ["f1862f38f83568d96e814e469ab61f88336cc595",
                                               "task_dispatcher task_group_context thread_dispatcher"])

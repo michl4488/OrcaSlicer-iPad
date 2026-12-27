@@ -1,8 +1,16 @@
 diff --git a/Sources/OrcaBridge/EnginePlater.swift b/Sources/OrcaBridge/EnginePlater.swift
-index 88087bc..c68b044 100644
+index 88087bc..e4d0899 100644
 --- a/Sources/OrcaBridge/EnginePlater.swift
 +++ b/Sources/OrcaBridge/EnginePlater.swift
-@@ -453,4 +453,41 @@ public final class EnginePlater: @unchecked Sendable {
+@@ -115,4 +115,7 @@ public final class EnginePlater: @unchecked Sendable {
+         case cut(objectID: ObjectID, instanceID: InstanceID,
+                  planePoint: SIMD3<Double>, normal: SIMD3<Double>, keep: CutKeep)
++        /// iPad Orca: all pressure samples share one native mutation.
++        case paintStroke(objectID: ObjectID, volumeID: VolumeID, layer: PaintLayer,
++                         state: Int32, dabs: [PaintDab])
+         /// Desktop painter gizmo (ABI v36): one sphere-brush stroke.
+         case paintSphere(objectID: ObjectID, volumeID: VolumeID, layer: PaintLayer,
+@@ -453,4 +456,15 @@ public final class EnginePlater: @unchecked Sendable {
      }
 
 +    public struct PaintDab: Sendable {
@@ -16,34 +24,30 @@ index 88087bc..c68b044 100644
 +        }
 +    }
 +
-+    /// The pinned ABI records each sphere in history. Hold the lock for
-+    /// the stroke and copy the mesh only once, including after a partial edit.
-+    public func paintStroke(objectID: ObjectID, volumeID: VolumeID, layer: PaintLayer,
-+                            state: Int32, dabs: [PaintDab]) throws -> (SceneSnapshot, BridgeError?) {
-+        try lock.withLock {
-+            var failure: BridgeError?
-+            for dab in dabs {
-+                var revision: UInt64 = 0
-+                let p = dab.point, d = dab.direction
-+                do {
-+                    try BridgeResult.consume(orca_plater_volume_paint_sphere(
-+                        handle, objectID.rawValue, volumeID.rawValue, layer.rawValue,
-+                        p.x, p.y, p.z, d.x, d.y, d.z, dab.radius, state, &revision
-+                    ), operation: "paint stroke")
-+                } catch let error as BridgeError {
-+                    // Repeated samples on an already painted facet are a no-op.
-+                    if error.status == .notFound &&
-+                        error.diagnostic.hasSuffix(": the stroke painted nothing at that position") { continue }
-+                    failure = error
-+                    break
-+                }
-+            }
-+            return (try snapshotLocked(), failure)
-+        }
-+    }
-+
      /// Painted triangles of one layer (world coordinates), by state — the
      /// renderer overlay source. Read-only.
+@@ -1156,4 +1170,21 @@ public final class EnginePlater: @unchecked Sendable {
+                 )
+
++            case .paintStroke(let objectID, let volumeID, let layer, let state, let dabs):
++                guard !dabs.isEmpty, dabs.count <= Int(IPAD_ORCA_MAX_PAINT_DABS) else {
++                    throw BridgeError.local(.invalidArgument, operation: "paint stroke",
++                                            diagnostic: "invalid paint stroke size")
++                }
++                let samples = dabs.map { dab in
++                    ipad_orca_paint_dab(hit_x: dab.point.x, hit_y: dab.point.y, hit_z: dab.point.z,
++                                        view_dx: dab.direction.x, view_dy: dab.direction.y,
++                                        view_dz: dab.direction.z, radius_mm: dab.radius)
++                }
++                try samples.withUnsafeBufferPointer { buffer in
++                    try BridgeResult.consume(ipad_orca_paint_stroke(
++                        handle, objectID.rawValue, volumeID.rawValue, layer.rawValue, state,
++                        buffer.baseAddress, UInt32(buffer.count), &mutationRevision
++                    ), operation: "paint stroke")
++                }
++
+             case .paintSphere(let objectID, let volumeID, let layer, let hit,
+                               let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 index 60164b3..5b9d067 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
@@ -340,10 +344,10 @@ index 60164b3..5b9d067 100644
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..fcd5c6a 100644
+index c60f35e..29a7080 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,88 @@ final class DocumentStore {
+@@ -1674,78 +1674,80 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -438,31 +442,21 @@ index c60f35e..fcd5c6a 100644
 -        let layer = paintLayer
 -        let radius = paintRadiusMM
 -        let state = paintState
--        _ = await applyMutation(
++    func paint(_ target: PaintTarget, dabs: [EnginePlater.PaintDab]) async {
++        guard target.matches(paintTarget), !dabs.isEmpty else {
++            status.report(.document, "Painting stopped. Check the selection and try again.")
++            return
++        }
+         _ = await applyMutation(
 -            .paintSphere(
 -                objectID: objectID, volumeID: volumeID, layer: layer,
 -                hit: hit, viewDir: viewDir, radiusMM: radius, state: state),
 -            operation: "paint"
--        )
++            .paintStroke(objectID: target.selection.objectID, volumeID: target.volume,
++                         layer: target.layer, state: target.state, dabs: dabs),
++            operation: "paint stroke"
+         )
 -        await reloadPaint()
-+    func paint(_ target: PaintTarget, dabs: [EnginePlater.PaintDab]) async {
-+        guard let plater, !isBusy, target.matches(paintTarget), !dabs.isEmpty else {
-+            status.report(.document, "Painting stopped. Check the selection and try again.")
-+            return
-+        }
-+        isMutating = true
-+        defer { isMutating = false }
-+        let result = await BackgroundWork.run(operation: "paint stroke") {
-+            try plater.paintStroke(objectID: target.selection.objectID, volumeID: target.volume,
-+                                   layer: target.layer, state: target.state, dabs: dabs)
-+        }
-+        switch result {
-+        case .success(let (snapshot, failure)):
-+            install(snapshot)
-+            if let failure { status.report(.document, failure: .bridge(failure)) }
-+        case .failure(let failure):
-+            status.report(.document, failure: failure)
-+        }
      }
 
      func clearPaint() async {

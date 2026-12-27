@@ -21,6 +21,30 @@ while IFS= read -r lib; do
 done < <(sed -n '/^"\$CXX".*"\$HOST_ARCHIVE"/,/^file "\$OUT"/p' "$bridge/build-host-tests.sh" |
          grep -oE -- '-l[A-Za-z0-9_]+')
 [[ " ${libs[*]} " == *" -lTKXDESTEP "* && " ${libs[*]} " == *" -latomic "* ]]
+if [[ "${2:-}" == --stroke ]]; then
+    # Compile just the staged bridge before the static archive. The linker
+    # then reuses the cached engine without pulling its old bridge member.
+    stage="$(mktemp -d "${TMPDIR:-/tmp}/ipad-paint.XXXXXXXX")"
+    trap 'rm -rf "$stage"' EXIT
+    pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
+    git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
+    (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
+    commands=("$bridge"/build-host/obj/*_Bridge_engine-cxx_orca_bridge.cpp.o.cmd)
+    [[ ${#commands[@]} == 1 && -s "${commands[0]}" ]] || {
+        echo "Expected the cached host bridge compiler flags" >&2
+        exit 1
+    }
+    # The upstream cache stores whitespace-separated flags. Never execute it.
+    read -ra cached <<< "$(cat "${commands[0]}")"
+    flags=()
+    for flag in "${cached[@]}"; do
+        case "$flag" in -D*|-I*) flags+=("$flag") ;; esac
+    done
+    src="$stage/Bridge/engine-cxx"
+    "${CXX:-clang++}" -std=c++17 -O0 -Wno-deprecated-declarations -I"$src" "${flags[@]}" \
+        "$src/orca_bridge.cpp" "$here/tests/PaintStrokeChecks.cpp" "$archive" "${libs[@]}" -o "$output"
+    exit 0
+fi
 "${CXX:-clang++}" -std=c++17 -O2 -DNDEBUG -D__TBB_RESUMABLE_TASKS=0 \
     -I"$bridge/engine-cxx" -I"$bridge/cache/oneTBB/include" \
     "$here/measure.cpp" "$archive" "${libs[@]}" -o "$output"

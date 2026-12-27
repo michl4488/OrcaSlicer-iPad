@@ -37,7 +37,7 @@ mkdir -p "$out"
 stage="$(mktemp -d "$out/client.XXXXXXXX")"
 if [ "$mode" = check ]; then trap 'rm -rf "$stage"' EXIT; fi
 # Use tracked client sources only. Never copy a checked-in engine archive.
-git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist LICENSE THIRD_PARTY.md |
+git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.plist LICENSE THIRD_PARTY.md |
     tar -xf - -C "$stage"
 (
     cd "$stage"
@@ -46,6 +46,7 @@ git -C "$pad" archive "$pin" Sources Distribution Package.swift App-Info.plist L
     git apply --no-index --whitespace=error "$here/touch.patch"
     git apply --no-index --whitespace=error "$here/profiles.patch"
     git apply --no-index --whitespace=error "$here/pencil.patch"
+    git apply --no-index --whitespace=error "$here/stroke.patch"
     cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/PresetFiles.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/TransformEntry.swift" Sources/OrcaPad/Features/Plate/
@@ -74,11 +75,15 @@ git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration cha
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
 brew_bash="$(brew --prefix)/bin/bash"
+# Build the staged bridge with the pinned engine and the normal dependency cache.
+mkdir -p "$stage/upstream" "$pad/Bridge/cache"
+ln -s "$engine" "$stage/upstream/orcaslicer"
+ln -s "$pad/Bridge/cache" "$stage/Bridge/cache"
 # Populate the same cache build-core checks, before the lengthy OCCT build.
-"$brew_bash" "$here/prefetch.sh" "$pad/Bridge/engine-sources.sh"
-"$brew_bash" "$pad/Bridge/build-xcframework.sh" "$stage/Prebuilt"
+"$brew_bash" "$here/prefetch.sh" "$stage/Bridge/engine-sources.sh"
+"$brew_bash" "$stage/Bridge/build-xcframework.sh" "$stage/Prebuilt"
 slice="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64"
-cmp "$pad/Bridge/engine-cxx/orca_bridge.h" "$slice/Headers/orca_bridge.h" ||
+cmp "$stage/Bridge/engine-cxx/orca_bridge.h" "$slice/Headers/orca_bridge.h" ||
     fail "packaged bridge header does not match the pinned source"
 archive="$slice/libOrcaBridgeCore.a"
 xcrun lipo "$archive" -verify_arch arm64

@@ -9,7 +9,8 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [offline.patch](offline.patch) records the changes of 2026-12-26. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar and warnings in Preview. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
-- [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The original C++ bridge and ABI remain pinned.
+- [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The upstream checkout remains pinned.
+- [stroke.patch](stroke.patch) adds an iPad Orca batch entry point to the staged ABI 45 bridge (2026-12-27). Its shared sphere painter uses the original TriangleSelector and native undo history. The device build packages the matching header and library. Both dependency checkouts keep their original tracked sources.
 
 ## Prepare a clean checkout
 
@@ -33,6 +34,18 @@ ORCAPAD_HOST_SANITIZE=thread bash ipad/orcapad/build.sh host
 ```
 
 Keep sanitizer logs separate from release timings. These are upstream engine contracts, independent of Apple linking and UI tests.
+
+### Pencil stroke regression
+
+With the existing Linux host archive and dependencies available, run the focused check below. Use the same compiler and library paths as the host contracts. The helper links a temporary copy of the patched bridge against the cached engine. It does not rebuild the engine or change the upstream archive.
+
+```sh
+work=$(mktemp -d)
+bash ipad/orcapad/link-host.sh "$work/paint-test" --stroke
+"$work/paint-test"
+```
+
+[PaintStrokeChecks.cpp](tests/PaintStrokeChecks.cpp) uses an in-memory cube to check history counts, rejected and empty edits, layer isolation, erasing, the 128-point limit and triangle coordinates against the single-point API. These checks cover Linux bridge behavior only.
 
 ## Generate the signing project
 
@@ -131,9 +144,9 @@ The radius slider sets the maximum in millimetres. With pressure enabled, a ligh
 
 On a supported Pencil with double-tap enabled, double-tap the barrel to alternate between the brush and eraser. In Variable layer height it alternates Increase and Decrease. From a different tool it opens the painter. The on-screen controls also work without double-tap.
 
-The pinned bridge records individual sphere edits in its 64-entry undo history. Undo may take several taps. A stroke exceeding 48 dabs or 96 hit tests is rejected before submission. Use shorter strokes. An engine error during submission can leave a partial stroke. Inspect the result before continuing. Volume annotations are shared by instances of the same model.
+Each completed stroke that changes the model uses one entry in the 64-step undo history. Tap Undo once to remove the entire stroke or Redo to restore it. An invalid sample rejects the entire stroke. Erasing an already empty area preserves Redo. If a gesture exceeds 128 brush samples or 256 hit tests, use a larger brush or split the stroke. Volume annotations are shared by instances of the same model.
 
-Run `python3 -B ipad/orcapad/test_benchmark.py -k pencil_brush -v` with Swift 6 for the input rules. On iPad, test each tool with an off-center model and a rotated second instance. Confirm that finger orbit and canceled strokes leave annotations untouched. Check brush pressure, toolbar and barrel switching, erasing, Undo, and a slot beyond T4. Change layers without moving the model, save and reopen the project, then inspect a fresh offline slice. Record the device, Pencil model and observed results.
+Run `python3 -B ipad/orcapad/test_benchmark.py -k pencil_brush -v` with Swift 6 for the input rules. On iPad, test each tool with an off-center model and a rotated second instance. Confirm that finger orbit and canceled strokes leave annotations untouched. Check brush pressure, toolbar and barrel switching, erasing and a slot beyond T4. Paint two distinct lines, undo just the last one and restore it with Redo. Repeat with the eraser and confirm that a cancelled stroke preserves Redo. Change layers without moving the model, save and reopen the project, then inspect a fresh offline slice. Record the device, Pencil model and observed results.
 
 ## Touch and Pencil checks
 

@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-27 · Undo and redo complete Pencil strokes
+
+- The [staged bridge extension](orcapad/stroke.patch) applies all brush samples to one native TriangleSelector and commits a changed stroke once. A failed hit discards the pending selection. The original C API for individual spheres remains available. The app allows 128 brush samples or 256 hit tests per stroke.
+- [Linux stroke checks](orcapad/README.md#pencil-stroke-regression) passed against the cached host engine with only the bridge and test compiled. A three-point stroke and a 128-point stroke each advanced the revision and history once. Undo restored the previous geometry. Redo restored the complete short stroke. Misses, invalid samples and empty erasing preserved redo. Support, seam and color layers matched the single-point geometry on the test cube. Eraser undo restored the color layer.
+- Five staged patches, Swift 6 syntax for the changed sources, the arm64 iOS 17 C header and the staged dependency paths passed targeted checks. No full build or physical test ran. Version stays at 0.0.5 (5) pending the signed installation, launch and Metal model check for 0.0.6.
+- Next check the packaged extension in Xcode and verify [Pencil Undo and Redo](orcapad/README.md#pencil-tools) on the iPad. Dense-mesh interaction latency and memory use remain unmeasured.
+
 ## 2026-12-27 · Pencil painting and layer heights
 
 - [Pencil tools](https://github.com/michl4488/OrcaSlicer-iPad/commit/a361b5016a3a1719882613d6984b5cf72c077052) route pressure-sensitive strokes to the original support, blocker, seam and multi-filament painters. The existing variable layer height strip is available from Brushes. Barrel double-tap switches between paint and erase or between increasing and decreasing height. The Metal overlay uses a vertex buffer, selected instance coordinates and configured filament colors.

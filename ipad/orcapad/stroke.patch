@@ -1,0 +1,166 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+index d02f2b1..7c84834 100644
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -6247,14 +6247,11 @@ orca_result orca_plater_volume_paint(orca_plater *plater,
+ }
+
+-orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+-                                            orca_object_id object_id,
+-                                            orca_volume_id volume_id,
+-                                            uint8_t layer,
+-                                            double hit_x, double hit_y, double hit_z,
+-                                            double view_dx, double view_dy, double view_dz,
+-                                            double radius_mm,
+-                                            int32_t state,
+-                                            orca_revision *out_revision) {
+-    constexpr const char *operation = "orca_plater_volume_paint_sphere";
++// iPad Orca: share the original sphere painter between single taps and
++// complete strokes. Only the local selector changes until every hit succeeds.
++static orca_result paint_spheres(orca_plater *plater, orca_object_id object_id,
++                                 orca_volume_id volume_id, uint8_t layer, int32_t state,
++                                 const ipad_orca_paint_dab *dabs, uint32_t count,
++                                 orca_revision *out_revision, bool batch) {
++    const char *operation = batch ? "ipad_orca_paint_stroke" : "orca_plater_volume_paint_sphere";
+     if (out_revision) *out_revision = 0;
+     if (!plater)
+@@ -6264,9 +6261,15 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+         return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation,
+                             "output pointer is null");
+-    if (!std::isfinite(hit_x) || !std::isfinite(hit_y) || !std::isfinite(hit_z) ||
+-        !std::isfinite(view_dx) || !std::isfinite(view_dy) || !std::isfinite(view_dz) ||
+-        !std::isfinite(radius_mm) || radius_mm <= 0.0)
+-        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation,
+-                            "hit, view direction or radius is invalid");
++    if (!dabs || count == 0 || count > IPAD_ORCA_MAX_PAINT_DABS)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "invalid paint stroke size");
++    for (uint32_t i = 0; i < count; ++i) {
++        const auto &d = dabs[i];
++        if (!std::isfinite(d.hit_x) || !std::isfinite(d.hit_y) || !std::isfinite(d.hit_z) ||
++            !std::isfinite(d.view_dx) || !std::isfinite(d.view_dy) || !std::isfinite(d.view_dz) ||
++            (d.view_dx == 0 && d.view_dy == 0 && d.view_dz == 0) ||
++            !std::isfinite(d.radius_mm) || d.radius_mm <= 0.0)
++            return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation,
++                                "hit, view direction or radius is invalid");
++    }
+     if (state < int32_t(Slic3r::EnforcerBlockerType::NONE) ||
+         state > int32_t(Slic3r::EnforcerBlockerType::ExtruderMax))
+@@ -6300,35 +6303,44 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+         const Slic3r::Transform3d trafo = instance->get_matrix() * volume->get_matrix();
+         const Slic3r::Transform3d inverse = trafo.inverse();
+-        const Slic3r::Vec3d hit_local =
+-            (inverse * Slic3r::Vec3d(hit_x, hit_y, hit_z));
+-        const Slic3r::Vec3d view_local =
+-            (inverse.linear() * Slic3r::Vec3d(view_dx, view_dy, view_dz));
+-
+-        orca_result facet_failure = orcapad_ok();
+-        const int facet = orcapad_volume_facet_under(
+-            volume, hit_local, view_local, operation, &facet_failure);
+-        if (facet < 0) return facet_failure;
+-
+-        OrcapadMutation mutation(*plater, "Paint");
+         Slic3r::TriangleSelector selector(volume->mesh());
+         selector.deserialize(annotation->get_data(), false);
+-        // Camera sits behind the hit along the view ray (mesh coords).
+-        const Slic3r::Vec3f camera_local =
+-            (hit_local - view_local.normalized() * 10.0).cast<float>();
+-        const Slic3r::Vec3f center_local = hit_local.cast<float>();
+-        auto cursor = Slic3r::TriangleSelector::SinglePointCursor::cursor_factory(
+-            center_local, camera_local, float(radius_mm),
+-            Slic3r::TriangleSelector::CursorType::SPHERE, trafo,
+-            Slic3r::TriangleSelector::ClippingPlane{});
+         Slic3r::Transform3d trafo_no_translate = Slic3r::Transform3d::Identity();
+         trafo_no_translate.linear() = trafo.linear();
+-        selector.select_patch(
+-            facet, std::move(cursor),
+-            static_cast<Slic3r::EnforcerBlockerType>(state),
+-            trafo_no_translate, true, 0.0f);
+-        if (!annotation->set(selector))
++        for (uint32_t i = 0; i < count; ++i) {
++            const auto &[hit_x, hit_y, hit_z, view_dx, view_dy, view_dz, radius_mm] = dabs[i];
++            const Slic3r::Vec3d hit_local =
++                (inverse * Slic3r::Vec3d(hit_x, hit_y, hit_z));
++            const Slic3r::Vec3d view_local =
++                (inverse.linear() * Slic3r::Vec3d(view_dx, view_dy, view_dz));
++
++            orca_result facet_failure = orcapad_ok();
++            const int facet = orcapad_volume_facet_under(
++                volume, hit_local, view_local, operation, &facet_failure);
++            if (facet < 0) return facet_failure;
++
++            // Camera sits behind the hit along the view ray (mesh coords).
++            const Slic3r::Vec3f camera_local =
++                (hit_local - view_local.normalized() * 10.0).cast<float>();
++            const Slic3r::Vec3f center_local = hit_local.cast<float>();
++            auto cursor = Slic3r::TriangleSelector::SinglePointCursor::cursor_factory(
++                center_local, camera_local, float(radius_mm),
++                Slic3r::TriangleSelector::CursorType::SPHERE, trafo,
++                Slic3r::TriangleSelector::ClippingPlane{});
++            selector.select_patch(
++                facet, std::move(cursor),
++                static_cast<Slic3r::EnforcerBlockerType>(state),
++                trafo_no_translate, true, 0.0f);
++        }
++
++        OrcapadMutation mutation(*plater, "Paint");
++        if (!annotation->set(selector)) {
++            if (batch) {
++                *out_revision = plater->revision;
++                return orcapad_ok();
++            }
+             // set() reports "unchanged": the brush sphere touched no facet.
+             return orcapad_fail(ORCA_STATUS_NOT_FOUND, operation,
+                                 "the stroke painted nothing at that position");
++        }
+         orcapad_touch_object(*plater, object_id);
+         *out_revision = mutation.commit();
+@@ -6337,4 +6349,25 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+ }
+
++orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
++                                            orca_object_id object_id,
++                                            orca_volume_id volume_id,
++                                            uint8_t layer,
++                                            double hit_x, double hit_y, double hit_z,
++                                            double view_dx, double view_dy, double view_dz,
++                                            double radius_mm,
++                                            int32_t state,
++                                            orca_revision *out_revision) {
++    const ipad_orca_paint_dab dab{hit_x, hit_y, hit_z, view_dx, view_dy, view_dz, radius_mm};
++    return paint_spheres(plater, object_id, volume_id, layer, state, &dab, 1, out_revision, false);
++}
++
++orca_result ipad_orca_paint_stroke(orca_plater *plater,
++                                   orca_object_id object_id, orca_volume_id volume_id,
++                                   uint8_t layer, int32_t state,
++                                   const ipad_orca_paint_dab *dabs, uint32_t count,
++                                   orca_revision *out_revision) {
++    return paint_spheres(plater, object_id, volume_id, layer, state, dabs, count, out_revision, true);
++}
++
+ orca_result orca_plater_volume_paint_reset(orca_plater *plater,
+                                            orca_object_id object_id,
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+index 0c3d59e..60e1a33 100644
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -848,4 +848,19 @@ orca_result orca_plater_volume_paint_sphere(orca_plater *plater,
+                                             orca_revision *out_revision);
+
++/// iPad Orca extension to ABI 45. A committed stroke has one undo step.
++/// An unchanged stroke returns the current revision without touching history.
++#define IPAD_ORCA_MAX_PAINT_DABS 128
++typedef struct {
++    double hit_x, hit_y, hit_z;
++    double view_dx, view_dy, view_dz;
++    double radius_mm;
++} ipad_orca_paint_dab;
++
++orca_result ipad_orca_paint_stroke(orca_plater *plater,
++                                   orca_object_id object_id, orca_volume_id volume_id,
++                                   uint8_t layer, int32_t state,
++                                   const ipad_orca_paint_dab *dabs, uint32_t count,
++                                   orca_revision *out_revision);
++
+ /// Removes every stroke from one layer (one undo step).
+ orca_result orca_plater_volume_paint_reset(orca_plater *plater,

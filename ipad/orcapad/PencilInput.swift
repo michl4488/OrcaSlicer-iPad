@@ -124,9 +124,9 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
             state = .cancelled
             return
         }
-        // Bound both hit testing on empty space and the engine's undo history.
+        // Bound surface hit testing and the work submitted on lift.
         guard samples < 2 * PencilBrush.maxDabs, dabs.count < PencilBrush.maxDabs else {
-            report?("Stroke too long. Zoom in or use shorter strokes.")
+            report?("Stroke too long. Use a larger brush or a shorter stroke.")
             state = .cancelled
             return
         }

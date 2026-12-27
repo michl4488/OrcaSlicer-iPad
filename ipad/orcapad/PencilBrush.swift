@@ -4,7 +4,7 @@ import Foundation
 
 /// Millimetres in the engine, points only for spacing the screen samples.
 enum PencilBrush {
-    static let maxDabs = 48  // Leave room in the pinned 64-entry undo history.
+    static let maxDabs = 128  // Matches IPAD_ORCA_MAX_PAINT_DABS in the staged bridge.
     static let maxSlots = 32  // TriangleSelector.hpp, ExtruderMax
 
     static func radius(_ base: Double, force: Double, maximum: Double) -> Double {
