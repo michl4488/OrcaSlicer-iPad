@@ -160,7 +160,19 @@ def check_pencil(client):
     check_text(client / "Viewer/PencilBrush.swift", ["static let maxDabs = 128 "])
 
 
+def check_objects(client):
+    plate = client / "Features/Plate"
+    check_text(plate / "ObjectBrowser.swift",
+               ["scene.currentPlate", "instances.filter", "volume", "document.vlhObjectIDs.contains",
+                "selected.contains($0.id)", "localizedStandardCompare", "select(matches.flatMap"])
+    check_text(plate / "PlateTabView.swift",
+               ["objectQuery.matches(document)", "document.setMultiSelection(members)", "objectRow(match)",
+                "matches[$0].complete", "offsets.map { matches[$0].id }", "match.instances.first?.id",
+                "document.isBusy || objectQuery.filtering", "ForEach(match.instances)"])
+
+
 def check_touch(client):
+    check_objects(client)
     check_pencil(client)
     check_height_edits(client)
     check_transform_entry(client)

@@ -285,6 +285,12 @@ In **Variable layer height**, choose the action, strength and band width. Tap **
 
 Test **Increase** at 50% on a 20 mm cube with a 2 mm band. Compare the result with a strip edit at 10 mm. Undo, redo, reset and undo the reset. Change printer, instance and object while editing. Verify that an earlier draft or unfinished strip gesture cannot affect the new selection.
 
+## Finding objects
+
+Open **Objects** and search for words in an object name, part name or volume role. Combine plate, visibility, instance status and object features. Sorting by triangle count compares object meshes before instance duplication. Hidden objects can still print. Check the printable flag separately.
+
+Test a model with printable and excluded instances on different plates. **Select matches** and **Choose instance** should target only matching instances. Swipe deletion and the trash button are unavailable for partial instance matches. Reset filters before using Select all or Delete all. Other object settings apply to the entire object.
+
 ## Touch and Pencil checks
 
 When a Swift 6 interpreter is available, the staged source check runs [numeric input tests](tests/TransformEntryChecks.swift) with the original CalibrationNumber parser. Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.

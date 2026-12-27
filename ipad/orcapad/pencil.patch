@@ -49,23 +49,25 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..c4bf172 100644
+index 60164b3..ac70273 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-@@ -24,4 +24,5 @@ struct PlateTabView: View {
+@@ -23,5 +23,7 @@ struct PlateTabView: View {
+     @State private var projectName = ""
      @State private var objectsPresented = false
++    @State private var objectQuery = ObjectQuery()
      @State private var gizmoMode: GizmoMode = .move
 +    @AppStorage("ipadOrca.pencilDoubleTap") private var doubleTapAction = PencilBrush.DoubleTap.eraser
      @AppStorage("ipadOrca.pencilEditsOnly") private var pencilEditsOnly = false
      /// The tools half-modal: collapsed = touch manipulation, expanded =
-@@ -37,6 +38,4 @@ struct PlateTabView: View {
+@@ -37,6 +39,4 @@ struct PlateTabView: View {
      @State private var deleteAllConfirmation = false
      @State private var cutPresented = false
 -    @State private var paintRadius: Double = 2.0
 -    @State private var paintState: Int32 = 1
      @State private var textPresented = false
      @State private var textContent = "OrcaPad"
-@@ -88,4 +87,11 @@ struct PlateTabView: View {
+@@ -88,4 +88,11 @@ struct PlateTabView: View {
      @AppStorage("units.inches") private var measureInches = false
 
 +    private struct PendingStroke {
@@ -77,7 +79,7 @@ index 60164b3..c4bf172 100644
 +
      private var document: DocumentStore { environment.document }
 
-@@ -160,13 +166,8 @@ struct PlateTabView: View {
+@@ -160,13 +167,8 @@ struct PlateTabView: View {
          }
          if gizmoMode == .paint, document.selection != nil {
 -            PaintPanel(
@@ -95,14 +97,14 @@ index 60164b3..c4bf172 100644
 +                .disabled(document.isBusy || environment.presets.isSelecting)
              .padding(.bottom, 8)
          }
-@@ -222,5 +223,5 @@ struct PlateTabView: View {
+@@ -222,5 +224,5 @@ struct PlateTabView: View {
              .padding(.bottom, 8)
          }
 -        if gizmoMode == .vlh, document.selection != nil {
 +        if let key = heightContext, document.vlhKey == key {
              VLHPanel(
                  stats: document.vlhStats,
-@@ -232,41 +233,22 @@ struct PlateTabView: View {
+@@ -232,41 +234,22 @@ struct PlateTabView: View {
                  bandWidth: document.vlhBandWidth,
                  action: document.vlhAction,
 +                maximumZ: document.vlhObjectMaxZ,
@@ -152,7 +154,7 @@ index 60164b3..c4bf172 100644
 +           let selection = document.selection,
             let object = document.scene?.object(id: selection.objectID),
             let transform = document.selectedDisplayTransform {
-@@ -328,5 +310,6 @@ struct PlateTabView: View {
+@@ -328,5 +311,6 @@ struct PlateTabView: View {
                      setTransform: { newTransform, label in
                          Task {
 -                            guard document.selection == selection else { return }
@@ -160,7 +162,7 @@ index 60164b3..c4bf172 100644
 +                                  !document.isBusy else { return }
                              await document.setSelectedTransform(newTransform, label: label)
                          }
-@@ -399,18 +382,4 @@ struct PlateTabView: View {
+@@ -399,18 +383,4 @@ struct PlateTabView: View {
                          document.clearFlattenPlanes()
                      }
 -                    // Painter gizmo: (re)load the active layer's overlay.
@@ -179,7 +181,7 @@ index 60164b3..c4bf172 100644
 -                    }
                      // Brim-ears gizmo (desktop GLGizmoBrimEars): reload the
                      // ears on activation and after every revision change.
-@@ -430,4 +399,18 @@ struct PlateTabView: View {
+@@ -430,4 +400,18 @@ struct PlateTabView: View {
                      }
                  }
 +                .task(id: heightContext) {
@@ -198,34 +200,34 @@ index 60164b3..c4bf172 100644
 +                }
                  // Cut flow (sheet + placement): the placed connectors reload
                  // on every revision change while the flow is active.
-@@ -682,4 +665,5 @@ struct PlateTabView: View {
+@@ -682,4 +666,5 @@ struct PlateTabView: View {
      private var canvas: some View {
          if let scene = document.scene {
 +            let loadedHeight = heightContext == document.vlhKey ? heightContext : nil
              MetalCanvas(
                  onStatus: { environment.status.report(.renderer, $0) },
-@@ -700,5 +684,5 @@ struct PlateTabView: View {
+@@ -700,5 +685,5 @@ struct PlateTabView: View {
                      flattenHighlight: document.flattenHighlight,
                      filamentColors: environment.presets.filamentSlots
 -                        .compactMap { slot in Color(hex: slot.colour).map { UIColor($0) } }
 +                        .map { slot in UIColor(Color(hex: slot.colour) ?? .gray) }
                          .map { ui in
                              var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-@@ -707,4 +691,6 @@ struct PlateTabView: View {
+@@ -707,4 +692,6 @@ struct PlateTabView: View {
                          },
                      paintTriangles: gizmoMode == .paint ? document.paintTriangles : [],
 +                    paintGeneration: document.paintGeneration,
 +                    paintTarget: gizmoMode == .paint ? document.paintTarget : nil,
                      overhangEnabled: showOverhang,
                      overhangThresholdDegrees: overhangThresholdDegrees,
-@@ -716,5 +702,5 @@ struct PlateTabView: View {
+@@ -716,5 +703,5 @@ struct PlateTabView: View {
                      measureOverlay: gizmoMode == .measure
                          ? document.measureOverlay(labelText: measureLabelText) : nil,
 -                    vlhOverlay: gizmoMode == .vlh
 +                    vlhOverlay: loadedHeight != nil
                          ? document.vlhRendererOverlay() : nil,
                      brimEars: gizmoMode == .brimEars
-@@ -776,25 +762,22 @@ struct PlateTabView: View {
+@@ -776,25 +763,22 @@ struct PlateTabView: View {
                  onEnd: { Task { await document.commitSelectedTransform() } },
                  onCancel: { document.cancelCanvasDrag() },
 -                onPaint: { hit, viewDir in
@@ -261,7 +263,7 @@ index 60164b3..c4bf172 100644
 +                    adjustHeight(min(z, document.vlhObjectMaxZ), key: loadedHeight)
                  },
                  onBrimEarSelect: { index in
-@@ -818,4 +801,14 @@ struct PlateTabView: View {
+@@ -818,4 +802,14 @@ struct PlateTabView: View {
              // the live MTKView (which would invalidate every pipeline).
              .id("\(viewerMSAA) \(colorScheme)")
 +            .alert("Stroke limit reached", isPresented: Binding(
@@ -276,7 +278,7 @@ index 60164b3..c4bf172 100644
 +            .onChange(of: paintKey) { pendingStroke = nil }
          } else {
              Color(red: 0.075, green: 0.078, blue: 0.093)
-@@ -847,4 +840,100 @@ struct PlateTabView: View {
+@@ -847,4 +841,100 @@ struct PlateTabView: View {
      }
 
 +    private var heightContext: DocumentStore.HeightContext? {
@@ -377,13 +379,13 @@ index 60164b3..c4bf172 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1046,5 @@ struct PlateTabView: View {
+@@ -957,4 +1047,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1530,4 +1620,44 @@ struct PlateTabView: View {
+@@ -1530,4 +1621,44 @@ struct PlateTabView: View {
      }
 
 +    private var paintKeysEnabled: Bool {
@@ -428,14 +430,14 @@ index 60164b3..c4bf172 100644
 +
      /// Hardware-keyboard parity (desktop KBShortcutsDialog plater table —
      /// see the plate.keyboard parity feature). Every shortcut drives the
-@@ -1625,5 +1755,5 @@ struct PlateTabView: View {
+@@ -1625,5 +1756,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -1645,33 +1775,37 @@ struct PlateTabView: View {
+@@ -1645,33 +1776,37 @@ struct PlateTabView: View {
          }
          .keyboardShortcut("h", modifiers: [])
 -        // Bed-plane moves (desktop arrows 10 mm, Shift = 1 mm step).
@@ -500,7 +502,121 @@ index 60164b3..c4bf172 100644
 -            .keyboardShortcut(KeyEquivalent(key), modifiers: [])
          }
          // Rename the selection (desktop Space on a selected object).
-@@ -2904,80 +3038,310 @@ private struct CutPlacementBar: View {
+@@ -1907,4 +2042,5 @@ struct PlateTabView: View {
+     private var objectsList: some View {
+         let objects = document.scene?.objects ?? []
++        let matches = objectQuery.matches(document)
+         return NavigationStack {
+             Group {
+@@ -1914,10 +2050,18 @@ struct PlateTabView: View {
+                 } else {
+                     List {
+-                        ForEach(objects) { object in
+-                            objectRow(object)
++                        ObjectBrowserFilters(query: $objectQuery, matches: matches, total: objects.count) { members in
++                            guard !document.isBusy else { return }
++                            document.setMultiSelection(members)
++                        }
++                        if matches.isEmpty { Text("No matching objects").foregroundStyle(.secondary) }
++                        ForEach(matches) { match in
++                            objectRow(match)
++                                .deleteDisabled(!match.complete || document.isBusy)
+                         }
+-                        .onDelete { indexSet in
+-                            let objectIDs = indexSet.map { objects[$0].id }
+-                            Task { await document.deleteObjects(objectIDs) }
++                        .onDelete { offsets in
++                            guard !document.isBusy, offsets.allSatisfy({ matches.indices.contains($0) && matches[$0].complete })
++                            else { return }
++                            let ids = offsets.map { matches[$0].id }
++                            Task { await document.deleteObjects(ids) }
+                         }
+                     }
+@@ -1931,4 +2075,6 @@ struct PlateTabView: View {
+             }
+             .navigationTitle("Objects")
++            .searchable(text: $objectQuery.text, prompt: "Object, part or role")
++            .onDisappear { objectQuery = ObjectQuery() }
+             .toolbar {
+                 ToolbarItem(placement: .confirmationAction) {
+@@ -1941,5 +2087,5 @@ struct PlateTabView: View {
+                         Label("Delete all", systemImage: "trash.slash")
+                     }
+-                    .disabled(objects.isEmpty || document.isBusy)
++                    .disabled(objects.isEmpty || document.isBusy || objectQuery.filtering)
+                 }
+                 ToolbarItem(placement: .topBarLeading) {
+@@ -1954,5 +2100,5 @@ struct PlateTabView: View {
+                     } else {
+                         Button("Select all") { document.selectAll() }
+-                            .disabled(objects.isEmpty)
++                            .disabled(objects.isEmpty || objectQuery.filtering || document.isBusy)
+                     }
+                 }
+@@ -1979,5 +2125,6 @@ extension PlateTabView {
+     /// the volume rows.
+     @ViewBuilder
+-    private func objectRow(_ object: SceneObject) -> some View {
++    private func objectRow(_ match: ObjectMatch) -> some View {
++        let object = match.object
+         VStack(alignment: .leading, spacing: 4) {
+             HStack {
+@@ -1989,4 +2136,6 @@ extension PlateTabView {
+                 VStack(alignment: .leading, spacing: 2) {
+                     Text(object.name).lineLimit(1)
++                    Text("\(match.triangles) triangles")
++                        .font(.caption2).foregroundStyle(.secondary)
+                     Text(object.volumes.count > 1
+                          ? "\(object.volumes.count) volumes · \(object.instances.count) instance(s)"
+@@ -2039,6 +2188,27 @@ extension PlateTabView {
+                 }
+                 .buttonStyle(.borderless)
++                .disabled(!match.complete || document.isBusy)
+                 objectMenu(object)
+             }
++            if !match.instances.isEmpty {
++                Menu {
++                    ForEach(match.instances) { instance in
++                        Button {
++                            document.setMultiSelection([InstanceSelection(objectID: object.id, instanceID: instance.id)])
++                            objectsPresented = false
++                        } label: {
++                            let number = (object.instances.firstIndex { $0.id == instance.id } ?? 0) + 1
++                            let plate = instance.plate < 0 ? "Outside plates" : "Plate \(instance.plate + 1)"
++                            Label("Instance \(number) · \(plate) · " + (instance.printable ? "Printable" : "Not printable"),
++                                  systemImage: document.selection?.instanceID == instance.id ? "checkmark" : "cube")
++                        }
++                    }
++                } label: {
++                    Label("Choose instance (\(match.instances.count))", systemImage: "square.stack.3d.up")
++                        .frame(minHeight: 44)
++                }
++                .buttonStyle(.borderless)
++                .disabled(document.isBusy)
++            }
+             if object.volumes.count > 1 || object.nonPartVolumes.isEmpty == false {
+                 ForEach(object.volumes) { volume in
+@@ -2053,5 +2223,5 @@ extension PlateTabView {
+         .contentShape(Rectangle())
+         .onTapGesture {
+-            if document.hasMultiSelection, let instanceID = object.instances.first?.id {
++            if document.hasMultiSelection, let instanceID = match.instances.first?.id {
+                 document.toggleSelect(objectID: object.id, instanceID: instanceID)
+                 return
+@@ -2059,10 +2229,10 @@ extension PlateTabView {
+             document.select(
+                 objectID: object.id,
+-                instanceID: object.instances.first?.id
++                instanceID: match.instances.first?.id
+             )
+             objectsPresented = false
+         }
+         .onLongPressGesture {
+-            if let instanceID = object.instances.first?.id {
++            if let instanceID = match.instances.first?.id {
+                 document.toggleSelect(objectID: object.id, instanceID: instanceID)
+             }
+@@ -2904,80 +3074,310 @@ private struct CutPlacementBar: View {
  }
 
 +private struct PressureResponsePicker: View {
@@ -647,7 +763,7 @@ index 60164b3..c4bf172 100644
 +                    Image(systemName: "eraser").frame(width: 44, height: 44)
 +                        .background(document.paintState == 0 ? Color.accentColor.opacity(0.22) : .clear,
 +                                    in: RoundedRectangle(cornerRadius: 10))
-+                }
+                 }
 +                .accessibilityLabel("Eraser")
 +                .accessibilityAddTraits(document.paintState == 0 ? .isSelected : [])
 +                Button(role: .destructive) { pendingClear = document.paintTarget } label: {
@@ -723,7 +839,7 @@ index 60164b3..c4bf172 100644
 +                        .background(selected ? Color.accentColor : Color.clear,
 +                                    in: RoundedRectangle(cornerRadius: 10))
 +                        .contentShape(Rectangle())
-                 }
++                }
 +                .buttonStyle(.plain)
 +                .accessibilityAddTraits(selected ? .isSelected : [])
 +            }
@@ -856,7 +972,7 @@ index 60164b3..c4bf172 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
-@@ -3426,4 +3790,20 @@ private struct ManipulationPanel: View {
+@@ -3426,4 +3826,20 @@ private struct ManipulationPanel: View {
      var volumeActions: VolumeActions?
 
 +    @State private var relativeEdit: RelativeTransform?
@@ -877,13 +993,13 @@ index 60164b3..c4bf172 100644
 +
      private var showsExtruderMenu: Bool {
          filamentSlots.count > 1 && onSetExtruder != nil
-@@ -3445,4 +3825,5 @@ private struct ManipulationPanel: View {
+@@ -3445,4 +3861,5 @@ private struct ManipulationPanel: View {
                      .truncationMode(.middle)
                  Spacer(minLength: 8)
 +                relativeButton
                  if showsExtruderMenu { extruderChip }
              }
-@@ -3511,4 +3892,13 @@ private struct ManipulationPanel: View {
+@@ -3511,4 +3928,13 @@ private struct ManipulationPanel: View {
          .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 16))
          .disabled(isBusy)
 +        .sheet(item: $relativeEdit) { kind in
@@ -897,13 +1013,13 @@ index 60164b3..c4bf172 100644
 +        .onChange(of: header.selectionCount) { relativeEdit = nil }
      }
 
-@@ -3881,4 +4271,5 @@ private struct ScalePanel: View {
+@@ -3881,4 +4307,5 @@ private struct ScalePanel: View {
 
      @State private var uniform = true
 +    @State private var outsideScaleLimits = false
 
      var body: some View {
-@@ -3952,4 +4343,9 @@ private struct ScalePanel: View {
+@@ -3952,4 +4379,9 @@ private struct ScalePanel: View {
              }
          }
 +        .alert("Scale out of range", isPresented: $outsideScaleLimits) {
@@ -913,7 +1029,7 @@ index 60164b3..c4bf172 100644
 +        }
      }
 
-@@ -3959,11 +4355,19 @@ private struct ScalePanel: View {
+@@ -3959,11 +4391,19 @@ private struct ScalePanel: View {
 
      private func apply(axis: EngineAxis, newScale: Double) {
 -        guard newScale.isFinite, newScale > 0 else { return }
@@ -1047,9 +1163,16 @@ index aa5bc87..4e1a431 100644
 +    }
 +}
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..5211bd7 100644
+index c60f35e..2f9b9f7 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -1473,5 +1473,5 @@ final class DocumentStore {
+         }
+         selection = InstanceSelection(objectID: objectID, instanceID: instanceID)
+-        if multiSelection.count > 1 { multiSelection = [selection!] }
++        multiSelection = []
+         clearPreview()
+     }
 @@ -1674,78 +1674,154 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
