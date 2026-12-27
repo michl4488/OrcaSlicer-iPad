@@ -77,6 +77,11 @@ def check_transform_entry(client):
                ["TransformEntry.degrees(relativeDegrees)", "TransformEntry.value(draft, within: minimum...maximum)",
                 ".focused($relativeFocused)", ".id(selection.instanceID)", ".disabled(enteredAngle == nil)"],
                ["Double(relativeDegrees", "Double(draft.trimmingCharacters"])
+    check_text(plate / "RelativeTransform.swift",
+               ["RelativeTransform.moved(", "RelativeTransform.scaled(", "apply(updated,", "TransformEntry.value("])
+    check_text(plate / "PlateTabView.swift",
+               ["plate.moveBy", "plate.scaleBy", "allowZ: autoDrop == false",
+                "document.selectedDisplayTransform == transform", "apply: actions.setTransform"])
     check_text(client / "Stores/DocumentStore.swift", ["let radians = TransformEntry.radians(degrees)"])
     if shutil.which("swift"):
         parts = [client / "Features/Calibration/CalibrationTest.swift", plate / "TransformEntry.swift",

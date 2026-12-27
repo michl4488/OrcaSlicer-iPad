@@ -81,6 +81,9 @@ class OfflineTests(unittest.TestCase):
     def test_preset_files(self):
         self.run_swift_checks("PresetFiles.swift", "PresetFilesChecks.swift")
 
+    def test_relative_transform(self):
+        self.run_swift_checks("RelativeTransform.swift", "RelativeTransformChecks.swift")
+
     def test_pencil_brush(self):
         self.run_swift_checks("PencilBrush.swift", "PencilBrushChecks.swift")
 

@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..a6063a5 100644
+index 60164b3..7d10887 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -140,7 +140,15 @@ index 60164b3..a6063a5 100644
 +           let selection = document.selection,
             let object = document.scene?.object(id: selection.objectID),
             let transform = document.selectedDisplayTransform {
-@@ -399,18 +374,4 @@ struct PlateTabView: View {
+@@ -328,5 +303,6 @@ struct PlateTabView: View {
+                     setTransform: { newTransform, label in
+                         Task {
+-                            guard document.selection == selection else { return }
++                            guard document.selection == selection, document.selectedDisplayTransform == transform,
++                                  !document.isBusy else { return }
+                             await document.setSelectedTransform(newTransform, label: label)
+                         }
+@@ -399,18 +375,4 @@ struct PlateTabView: View {
                          document.clearFlattenPlanes()
                      }
 -                    // Painter gizmo: (re)load the active layer's overlay.
@@ -159,7 +167,7 @@ index 60164b3..a6063a5 100644
 -                    }
                      // Brim-ears gizmo (desktop GLGizmoBrimEars): reload the
                      // ears on activation and after every revision change.
-@@ -430,4 +391,18 @@ struct PlateTabView: View {
+@@ -430,4 +392,18 @@ struct PlateTabView: View {
                      }
                  }
 +                .task(id: heightContext) {
@@ -178,34 +186,34 @@ index 60164b3..a6063a5 100644
 +                }
                  // Cut flow (sheet + placement): the placed connectors reload
                  // on every revision change while the flow is active.
-@@ -682,4 +657,5 @@ struct PlateTabView: View {
+@@ -682,4 +658,5 @@ struct PlateTabView: View {
      private var canvas: some View {
          if let scene = document.scene {
 +            let loadedHeight = heightContext == document.vlhKey ? heightContext : nil
              MetalCanvas(
                  onStatus: { environment.status.report(.renderer, $0) },
-@@ -700,5 +676,5 @@ struct PlateTabView: View {
+@@ -700,5 +677,5 @@ struct PlateTabView: View {
                      flattenHighlight: document.flattenHighlight,
                      filamentColors: environment.presets.filamentSlots
 -                        .compactMap { slot in Color(hex: slot.colour).map { UIColor($0) } }
 +                        .map { slot in UIColor(Color(hex: slot.colour) ?? .gray) }
                          .map { ui in
                              var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-@@ -707,4 +683,6 @@ struct PlateTabView: View {
+@@ -707,4 +684,6 @@ struct PlateTabView: View {
                          },
                      paintTriangles: gizmoMode == .paint ? document.paintTriangles : [],
 +                    paintGeneration: document.paintGeneration,
 +                    paintTarget: gizmoMode == .paint ? document.paintTarget : nil,
                      overhangEnabled: showOverhang,
                      overhangThresholdDegrees: overhangThresholdDegrees,
-@@ -716,5 +694,5 @@ struct PlateTabView: View {
+@@ -716,5 +695,5 @@ struct PlateTabView: View {
                      measureOverlay: gizmoMode == .measure
                          ? document.measureOverlay(labelText: measureLabelText) : nil,
 -                    vlhOverlay: gizmoMode == .vlh
 +                    vlhOverlay: loadedHeight != nil
                          ? document.vlhRendererOverlay() : nil,
                      brimEars: gizmoMode == .brimEars
-@@ -776,25 +754,26 @@ struct PlateTabView: View {
+@@ -776,25 +755,26 @@ struct PlateTabView: View {
                  onEnd: { Task { await document.commitSelectedTransform() } },
                  onCancel: { document.cancelCanvasDrag() },
 -                onPaint: { hit, viewDir in
@@ -245,7 +253,7 @@ index 60164b3..a6063a5 100644
 +                    adjustHeight(min(z, document.vlhObjectMaxZ), key: loadedHeight)
                  },
                  onBrimEarSelect: { index in
-@@ -847,4 +826,75 @@ struct PlateTabView: View {
+@@ -847,4 +827,75 @@ struct PlateTabView: View {
      }
 
 +    private var heightContext: DocumentStore.HeightContext? {
@@ -321,20 +329,20 @@ index 60164b3..a6063a5 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1007,5 @@ struct PlateTabView: View {
+@@ -957,4 +1008,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1625,5 +1676,5 @@ struct PlateTabView: View {
+@@ -1625,5 +1677,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -2907,77 +2958,272 @@ private struct CutPlacementBar: View {
+@@ -2907,77 +2959,272 @@ private struct CutPlacementBar: View {
  /// brush radius, clear layer.
  private struct PaintPanel: View {
 -    let layer: EnginePlater.PaintLayer
@@ -652,6 +660,47 @@ index 60164b3..a6063a5 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
+@@ -3426,4 +3673,20 @@ private struct ManipulationPanel: View {
+     var volumeActions: VolumeActions?
+
++    @State private var relativeEdit: RelativeTransform?
++
++    @ViewBuilder
++    private var relativeButton: some View {
++        if (mode == .move || mode == .scale) && header.selectionCount == 1 && header.volumeRole == nil {
++            let kind: RelativeTransform = mode == .move ? .move : .scale
++            Button { relativeEdit = kind } label: {
++                Label(kind.rawValue + "…", systemImage: kind == .move ? "move.3d" : "scale.3d")
++                    .font(.callout)
++                    .frame(minHeight: 44)
++            }
++            .buttonStyle(.bordered)
++            .accessibilityIdentifier(kind == .move ? "plate.moveBy" : "plate.scaleBy")
++        }
++    }
++
+     private var showsExtruderMenu: Bool {
+         filamentSlots.count > 1 && onSetExtruder != nil
+@@ -3445,4 +3708,5 @@ private struct ManipulationPanel: View {
+                     .truncationMode(.middle)
+                 Spacer(minLength: 8)
++                relativeButton
+                 if showsExtruderMenu { extruderChip }
+             }
+@@ -3511,4 +3775,13 @@ private struct ManipulationPanel: View {
+         .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 16))
+         .disabled(isBusy)
++        .sheet(item: $relativeEdit) { kind in
++            RelativeTransformEditor(kind: kind, transform: transform, meshSize: meshSize,
++                                    allowZ: autoDrop == false, apply: actions.setTransform)
++                .disabled(isBusy)
++        }
++        .onChange(of: transform) { relativeEdit = nil }
++        .onChange(of: mode) { relativeEdit = nil }
++        .onChange(of: autoDrop) { relativeEdit = nil }
++        .onChange(of: header.selectionCount) { relativeEdit = nil }
+     }
+
 diff --git a/Sources/OrcaPad/Features/Plate/VLHPanel.swift b/Sources/OrcaPad/Features/Plate/VLHPanel.swift
 index aa5bc87..4e1a431 100644
 --- a/Sources/OrcaPad/Features/Plate/VLHPanel.swift
