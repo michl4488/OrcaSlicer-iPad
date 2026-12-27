@@ -206,8 +206,27 @@ def check_touch(client):
     store = (client / "Services/GcodePreviewStore.swift").read_text()
     require(store.count("await loads.submit {") == 2, "both preview readers must use the same queue")
     check_text(client / "Features/Preview/PreviewTabView.swift",
-               ["guard !Task.isCancelled, environment.slicing.lastOutcome?.jobID == outcome.jobID",
-                "consumedSliceJob = environment.slicing.lastOutcome?.jobID"])
+               ["guard !Task.isCancelled, previewKey == key", "key.shouldLoad(after: consumedSlice)",
+                "consumedSlice = previewKey", "restore: environment.restoreSlicedPreview"])
+
+
+def check_plate_workflow(client):
+    app = client / "App"
+    check_text(app / "FileMenu.swift", ["file.plateWorkflow", "Button(action: onWorkflow)"])
+    check_text(app / "RootView.swift",
+               ["onWorkflow: openPlateWorkflow", "onDismiss: runWorkflowAction",
+                "await environment.commitPendingEdits()", "request(.importModel)", "request(.objects)",
+                "environment.workflowBlocker(environment.plateInventory)", "environment.slice(allPlates: false)",
+                "environment.restoreSlicedPreview = SlicePreviewKey(job: job", "outcome.jobID == job",
+                "await environment.exportGcode(outcome)"])
+    check_text(app / "PlateWorkflow.swift",
+               ["record(plate: instance.plate, included: instance.printable)", "presets.hasListedMachine",
+                "PlateTypeRow(state: bed)", "await document.selectPlate(plate.id)",
+                "SliceWarningsList(warnings: outcome.result.warnings)", "environment.exportBlocker(for: outcome)",
+                ".disabled(blocker != nil)", "environment.verifiedExportJobID == outcome.jobID"],
+               ["ShareLink(", "printHost", "GcodeCopy.prepare("])
+    check_text(client / "Features/Prepare/PrepareTabView.swift", ["struct PlateTypeRow: View"],
+               ["private struct PlateTypeRow: View"])
 
 
 def check_layer_jump(preview):
@@ -301,6 +320,7 @@ def check(stage, pad):
     require({"stl", "3mf"} <= types, "missing Files document type")
     client = stage / "Sources/OrcaPad"
     check_touch(client)
+    check_plate_workflow(client)
     check_layer_jump(client / "Features/Preview")
     check_move_jump(client / "Features/Preview")
     check_preview_inspection(client / "Features/Preview")

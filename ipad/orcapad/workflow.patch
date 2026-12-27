@@ -1,0 +1,156 @@
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -21,4 +21,5 @@
+     var showSavedPresetSets = false
+     var verifiedExportJobID: UInt64?
++    var restoreSlicedPreview: SlicePreviewKey?
+     let printHost: PrintHostService
+     let printers: PrinterStore
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -18,4 +18,5 @@
+ /// request needs it.
+ struct FileMenu: View {
++    let onWorkflow: () -> Void
+     let onNewProject: () -> Void
+     let onOpenProject: (URL) -> Void
+@@ -35,4 +36,8 @@
+         Menu {
+             projectSection
++            Button(action: onWorkflow) {
++                Label("Plate workflow…", systemImage: "list.bullet.clipboard")
++            }
++            .accessibilityIdentifier("file.plateWorkflow")
+             Divider()
+             Menu {
+diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -52,4 +52,6 @@
+     @State private var selectedTab: AppTab = RootView.initialTab
+     @State private var newProjectConfirmation = false
++    @State private var workflowPresented = false
++    @State private var workflowAction: PlateWorkflowAction?
+     @State private var preferencesPresented = false
+     @State private var aboutPresented = false
+@@ -85,4 +87,5 @@
+             ) {
+                 FileMenu(
++                    onWorkflow: openPlateWorkflow,
+                     onNewProject: { requestNewProject() },
+                     onOpenProject: { requestOpenProject($0) },
+@@ -246,4 +249,7 @@
+             }
+         }
++        .sheet(isPresented: $workflowPresented, onDismiss: runWorkflowAction) {
++            PlateWorkflowView { workflowAction = $0 }
++        }
+         .sheet(isPresented: $tipsPresented) {
+             TipsSheet()
+@@ -339,4 +345,6 @@
+             .keyboardShortcut("s", modifiers: .command)
+             .disabled(environment.document.scene?.objects.isEmpty != false)
++        Button("Plate workflow", action: openPlateWorkflow)
++            .keyboardShortcut("r", modifiers: [.command, .shift])
+         Button("Import model") { request(.importModel) }
+             .keyboardShortcut("i", modifiers: .command)
+@@ -349,4 +357,44 @@
+         Button("Previous tab") { stepTab(-1) }
+             .keyboardShortcut(.tab, modifiers: [.control, .shift])
++    }
++
++    private func openPlateWorkflow() {
++        Task {
++            await environment.commitPendingEdits()
++            guard !Task.isCancelled, !workflowPresented else { return }
++            workflowAction = nil
++            workflowPresented = true
++        }
++    }
++
++    private func runWorkflowAction() {
++        guard let action = workflowAction else { return }
++        workflowAction = nil
++        switch action {
++        case .importModel: request(.importModel)
++        case .objects: request(.objects)
++        case .prepare: selectedTab = .prepare
++        case .sets: environment.showSavedPresetSets = true
++        case .slice:
++            if let reason = environment.workflowBlocker(environment.plateInventory) {
++                environment.status.report(.slice, reason)
++                return
++            }
++            Task { await environment.slice(allPlates: false) }
++        case .preview(let job):
++            guard environment.slicing.lastOutcome?.jobID == job, environment.canPrintPlate,
++                  environment.slicing.lastFailure == nil else {
++                environment.status.report(.preview, "The slice changed. Review the current plate.")
++                return
++            }
++            environment.restoreSlicedPreview = SlicePreviewKey(job: job, explicitly: true)
++            selectedTab = .preview
++        case .export(let job):
++            guard let outcome = environment.slicing.lastOutcome, outcome.jobID == job else {
++                environment.status.report(.slice, "The slice changed. Review the current plate.")
++                return
++            }
++            Task { await environment.exportGcode(outcome) }
++        }
+     }
+
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -1180,5 +1180,5 @@
+ /// are chosen by it. Machines without selectable plates show the engine's
+ /// fixed default read-only. Labels come from the engine schema.
+-private struct PlateTypeRow: View {
++struct PlateTypeRow: View {
+     let state: BedTypeState
+     let onSelect: (Int32) -> Void
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -22,5 +22,9 @@
+     /// Last slice job consumed: tab re-appearance must not override an
+     /// externally opened file, while every new slice replaces it.
+-    @State private var consumedSliceJob: UInt64?
++    @State private var consumedSlice: SlicePreviewKey?
++    private var previewKey: SlicePreviewKey {
++        SlicePreviewKey(job: environment.slicing.lastOutcome?.jobID,
++                        restore: environment.restoreSlicedPreview)
++    }
+     @State private var layerJumpPresented = false
+     @State private var moveJumpPresented = false
+@@ -99,7 +103,8 @@
+         .frame(maxWidth: .infinity, maxHeight: .infinity)
+         .background(DesktopTheme.canvasClear.ignoresSafeArea())
+-        .task(id: environment.slicing.lastOutcome?.jobID) {
++        .task(id: previewKey) {
++            let key = previewKey
+             guard let outcome = environment.slicing.lastOutcome,
+-                  consumedSliceJob != outcome.jobID else { return }
++                  key.shouldLoad(after: consumedSlice) else { return }
+             // ColorPrint scheme inputs: the slot colours + colour-change
+             // ticks captured at load (ticks are document state; a re-slice
+@@ -108,7 +113,7 @@
+             let colourChanges = (await environment.document.customGcodes()) ?? []
+             // A newer slice or an explicit file open can win during the await.
+-            guard !Task.isCancelled, environment.slicing.lastOutcome?.jobID == outcome.jobID,
+-                  consumedSliceJob != outcome.jobID else { return }
+-            consumedSliceJob = outcome.jobID
++            guard !Task.isCancelled, previewKey == key,
++                  key.shouldLoad(after: consumedSlice) else { return }
++            consumedSlice = key
+             if outcome.plateSections.isEmpty {
+                 await store.load(
+@@ -258,5 +263,5 @@
+                     return
+                 }
+-                consumedSliceJob = environment.slicing.lastOutcome?.jobID
++                consumedSlice = previewKey
+                 await store.load(url: copy, identity: "external:\(UUID().uuidString)")
+             }
