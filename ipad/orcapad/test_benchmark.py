@@ -56,6 +56,10 @@ class OfflineTests(unittest.TestCase):
         subprocess.run(["swift", "-swift-version", "6", "-"], input=code + "\n" + tests,
                        text=True, check=True, timeout=45)
 
+    def test_mac_doctor(self):
+        from tests.DoctorChecks import exercise_doctor
+        exercise_doctor(self, self.root)
+
     def test_preview_load_queue(self):
         self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
 

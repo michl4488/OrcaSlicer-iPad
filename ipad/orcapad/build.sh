@@ -10,7 +10,7 @@ pin=7e5e564a063a2d63226db25960a82c1b5247d181
 core=74449c731fb5ebcbb13dd950aa2016feef83a76c
 mode="${1:-check}"
 fail() { echo "iPad Orca: $*" >&2; exit 1; }
-case "$mode" in check|host|project|device) ;; *) fail "usage: bash $0 [check|host|project|device]" ;; esac
+case "$mode" in check|host|doctor|project|device) ;; *) fail "usage: bash $0 [check|host|doctor|project|device]" ;; esac
 
 verify_checkout() {
     local parent="$1" path="$2" expected="$3"
@@ -30,6 +30,44 @@ if [ "$mode" = host ]; then
     export CXX="${CXX:-$(command -v clang++ || true)}"
     [ -x "$CXX" ] || fail "set CXX to the full path of clang++"
     exec bash "$pad/Bridge/build-host-tests.sh"
+fi
+
+# Check the same inputs before creating a staging directory or fetching dependencies.
+if [ "$mode" != check ]; then
+    [ "$(uname -s)" = Darwin ] || fail "$mode requires macOS and Xcode"
+    for tool in brew xcodegen xcrun xcodebuild cmake ninja python3; do
+        command -v "$tool" >/dev/null || fail "missing $tool"
+    done
+    case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
+    export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
+    [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
+    export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
+    ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
+    export ORCAPAD_SOURCE_REF
+    git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before project generation"
+    brew_bash="$(brew --prefix)/bin/bash"
+fi
+
+if [ "$mode" = doctor ]; then
+    if [ ! -x "$brew_bash" ] || ! "$brew_bash" -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) ))'; then
+        fail "install Homebrew Bash 4.3 or later (brew install bash)"
+    fi
+    gmp_header="${ORCAPAD_GMP_H:-$(brew --prefix gmp)/include/gmp.h}"
+    mpfr_header="${ORCAPAD_MPFR_H:-$(brew --prefix mpfr)/include/mpfr.h}"
+    { [ -f "$gmp_header" ] && [ -r "$gmp_header" ]; } || fail "missing gmp.h (brew install gmp)"
+    { [ -f "$mpfr_header" ] && [ -r "$mpfr_header" ]; } || fail "missing mpfr.h (brew install mpfr)"
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || fail "select Python 3.10 or later"
+    xcodebuild -version || fail "select full Xcode and complete first launch"
+    sdk="$(xcrun --sdk iphoneos --show-sdk-path)" || fail "install the iOS SDK in Xcode"
+    [ -d "$sdk" ] || fail "invalid iOS SDK path"
+    for tool in clang++ swiftc; do
+        xcrun --sdk iphoneos --find "$tool" >/dev/null || fail "missing $tool in the selected toolchain"
+    done
+    xcodegen --version || fail "check the XcodeGen installation"
+    echo "iOS SDK $sdk"
+    echo "iPad Orca $MARKETING_VERSION ($BUILD_NUMBER) · $BUNDLE_ID · $ORCAPAD_SOURCE_REF"
+    echo "Local prerequisites found. Dependencies, compilation and signing remain untested."
+    exit 0
 fi
 
 out="$root/ipad/.build/orcapad"
@@ -62,20 +100,8 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     fi
 )
 if [ "$mode" = check ]; then exit 0; fi
-[ "$(uname -s)" = Darwin ] || fail "$mode requires macOS and Xcode"
-for tool in brew xcodegen xcrun xcodebuild cmake ninja; do
-    command -v "$tool" >/dev/null || fail "missing $tool"
-done
-case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
-export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
-[[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
-export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
-ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
-export ORCAPAD_SOURCE_REF
-git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before archiving"
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
-brew_bash="$(brew --prefix)/bin/bash"
 # Build the staged bridge with the pinned engine and the normal dependency cache.
 mkdir -p "$stage/upstream" "$pad/Bridge/cache"
 ln -s "$engine" "$stage/upstream/orcaslicer"

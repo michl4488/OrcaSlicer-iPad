@@ -51,7 +51,19 @@ bash ipad/orcapad/link-host.sh "$work/paint-test" --stroke
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.
 
-After [preparing the checkout](#prepare-a-clean-checkout), run the following from the fork root.
+After initializing both submodules in [Prepare a clean checkout](#prepare-a-clean-checkout), run this preflight from the fork root. Replace the example identifier with your own unique reverse DNS name. Keep it in the same terminal for project generation.
+
+```sh
+export BUNDLE_ID=org.example.myipad.iPadOrca
+bash ipad/orcapad/build.sh doctor
+```
+
+The preflight reads the pins, engine version, licenses, tracked changes, bundle ID, Homebrew Bash, GMP and MPFR headers, Python, Xcode selection, iOS SDK, compiler paths and build tool availability. It prints the planned app version, build and source reference. It stops before staging, dependency downloads, compilation or signing. A pass leaves provisioning, dependency compatibility and the device untested.
+
+- If the SDK is missing, open full Xcode, finish first launch, install iOS platform support and select that Xcode under **Settings → Locations → Command Line Tools**.
+- Install missing tools with Homebrew as needed, for example `brew install bash gmp mpfr cmake ninja xcodegen`. If using custom header paths, export `ORCAPAD_GMP_H` and `ORCAPAD_MPFR_H` as absolute paths to the respective files.
+
+When ready for the full engine build, run the following in the same terminal.
 
 ```sh
 bash ipad/orcapad/build.sh project
