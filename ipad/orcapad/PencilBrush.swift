@@ -37,9 +37,37 @@ enum PencilBrush {
         hypot(end.x - start.x, end.y - start.y) <= 8
     }
 
-    static func radius(_ base: Double, force: Double, maximum: Double) -> Double {
+    enum Response: String, CaseIterable, Sendable {
+        case light = "Light"
+        case standard = "Standard"
+        case firm = "Firm"
+
+        func adjusted(_ fraction: Double) -> Double {
+            switch self {
+            case .light: fraction * (2 - fraction)
+            case .standard: fraction
+            case .firm: fraction * fraction
+            }
+        }
+    }
+
+    static func radius(_ base: Double, force: Double, maximum: Double,
+                       response: Response = .standard) -> Double {
         guard maximum.isFinite, maximum > 0, force.isFinite, force > 0 else { return base }
-        return max(0.5, base * (0.25 + 0.75 * min(force / maximum, 1)))
+        let fraction = response.adjusted(min(force / maximum, 1))
+        return max(0.5, base * (0.25 + 0.75 * fraction))
+    }
+
+    /// UIKit supplies the current event as the last copy. Use the actual
+    /// touch once, including its lift phase, and stop on cancellation.
+    static func visitSamples<Sample>(_ current: Sample, coalesced: [Sample]?,
+                                     visit: (Sample) -> Bool) {
+        if let coalesced {
+            for earlier in coalesced.dropLast() {
+                guard visit(earlier) else { return }
+            }
+        }
+        _ = visit(current)
     }
 
     static func toggleEraser(_ state: Int32, previous: Int32, limit: Int) -> Int32 {
@@ -76,6 +104,7 @@ extension PencilBrush {
         }
         private(set) var previousTool: Tool?
         var radius = 2.0
+        var response = Response.standard
         var angle = 30.0
         var state: Int32 = 1 {
             didSet { if state > 0 { ink = state } }

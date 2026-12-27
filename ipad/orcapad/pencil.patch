@@ -49,7 +49,7 @@ index 88087bc..e4d0899 100644
              case .paintSphere(let objectID, let volumeID, let layer, let hit,
                                let viewDir, let radiusMM, let state):
 diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
-index 60164b3..7d10887 100644
+index 60164b3..19b3b37 100644
 --- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 +++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
 @@ -24,4 +24,5 @@ struct PlateTabView: View {
@@ -253,7 +253,7 @@ index 60164b3..7d10887 100644
 +                    adjustHeight(min(z, document.vlhObjectMaxZ), key: loadedHeight)
                  },
                  onBrimEarSelect: { index in
-@@ -847,4 +827,75 @@ struct PlateTabView: View {
+@@ -847,4 +827,76 @@ struct PlateTabView: View {
      }
 
 +    private var heightContext: DocumentStore.HeightContext? {
@@ -320,6 +320,7 @@ index 60164b3..7d10887 100644
 +            .pickerStyle(.menu)
 +            Toggle("Pressure-sensitive radius", isOn: Binding(
 +                get: { document.paintPressure }, set: { document.paintPressure = $0 }))
++            if document.paintPressure { PressureResponsePicker(document: document) }
 +        } label: {
 +            ChromeToolLabel(symbol: "paintbrush.pointed", label: "Brushes")
 +        }
@@ -329,20 +330,39 @@ index 60164b3..7d10887 100644
 +
      // MARK: File / object actions (top-right)
 
-@@ -957,4 +1008,5 @@ struct PlateTabView: View {
+@@ -957,4 +1009,5 @@ struct PlateTabView: View {
                  .accessibilityIdentifier("plate.pencilEditsOnly")
                  .help("Pencil and pointer edit the model. Drag a finger to orbit.")
 +                if pencilEditsOnly { pencilTools }
                  Divider().frame(height: 28)
                  PlateActionButton(
-@@ -1625,5 +1677,5 @@ struct PlateTabView: View {
+@@ -1625,5 +1678,5 @@ struct PlateTabView: View {
          Button("Paint supports") {
              gizmoMode = .paint
 -            document.selectPaintLayer(.support)
 +            document.selectPaintLayer(.support, state: 1)
          }
          .keyboardShortcut("l", modifiers: [])
-@@ -2907,77 +2959,272 @@ private struct CutPlacementBar: View {
+@@ -2904,80 +2957,295 @@ private struct CutPlacementBar: View {
+ }
+
++private struct PressureResponsePicker: View {
++    @Bindable var document: DocumentStore
++
++    var body: some View {
++        Picker("Pressure response", selection: $document.paintResponse) {
++            ForEach(PencilBrush.Response.allCases, id: \.self) { response in
++                let radius = PencilBrush.radius(document.paintRadiusMM, force: 0.5, maximum: 1,
++                                                response: response)
++                Text("\(response.rawValue) · \(radius, specifier: "%.2f") mm at 50% pressure")
++                    .tag(response)
++            }
++        }
++        .pickerStyle(.menu)
++    }
++}
++
+ /// Desktop painter-gizmo controls: layer, paint state (per-layer meaning),
  /// brush radius, clear layer.
  private struct PaintPanel: View {
 -    let layer: EnginePlater.PaintLayer
@@ -577,6 +597,10 @@ index 60164b3..7d10887 100644
 +                Slider(value: $document.paintRadiusMM, in: 0.5...20, step: 0.5)
 +                    .accessibilityLabel("Brush radius")
 +                Menu {
++                    if pencil && document.paintPressure {
++                        PressureResponsePicker(document: document)
++                        Divider()
++                    }
 +                    ForEach([0.5, 1, 2, 3, 5, 10, 15, 20], id: \.self) { radius in
 +                        Button("\(radius.formatted()) mm") { document.paintRadiusMM = radius }
 +                    }
@@ -660,7 +684,7 @@ index 60164b3..7d10887 100644
 +        }
          let rgba = Renderer.paintColor(UInt8(value))
          return Color(red: Double(rgba.x), green: Double(rgba.y), blue: Double(rgba.z))
-@@ -3426,4 +3673,20 @@ private struct ManipulationPanel: View {
+@@ -3426,4 +3694,20 @@ private struct ManipulationPanel: View {
      var volumeActions: VolumeActions?
 
 +    @State private var relativeEdit: RelativeTransform?
@@ -681,13 +705,13 @@ index 60164b3..7d10887 100644
 +
      private var showsExtruderMenu: Bool {
          filamentSlots.count > 1 && onSetExtruder != nil
-@@ -3445,4 +3708,5 @@ private struct ManipulationPanel: View {
+@@ -3445,4 +3729,5 @@ private struct ManipulationPanel: View {
                      .truncationMode(.middle)
                  Spacer(minLength: 8)
 +                relativeButton
                  if showsExtruderMenu { extruderChip }
              }
-@@ -3511,4 +3775,13 @@ private struct ManipulationPanel: View {
+@@ -3511,4 +3796,13 @@ private struct ManipulationPanel: View {
          .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 16))
          .disabled(isBusy)
 +        .sheet(item: $relativeEdit) { kind in
@@ -811,10 +835,10 @@ index aa5bc87..4e1a431 100644
 +    }
 +}
 diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
-index c60f35e..75e594f 100644
+index c60f35e..1ca8576 100644
 --- a/Sources/OrcaPad/Stores/DocumentStore.swift
 +++ b/Sources/OrcaPad/Stores/DocumentStore.swift
-@@ -1674,78 +1674,123 @@ final class DocumentStore {
+@@ -1674,78 +1674,127 @@ final class DocumentStore {
      // MARK: Painting (desktop painter gizmos, ABI v36)
 
 -    /// Painted triangles of the selected object (all layers merged with
@@ -827,6 +851,10 @@ index c60f35e..75e594f 100644
 +    private var brush: PencilBrush.Settings {
 +        get { brushes[paintLayer] ?? PencilBrush.Settings() }
 +        set { brushes[paintLayer] = newValue }
++    }
++    var paintResponse: PencilBrush.Response {
++        get { brush.response }
++        set { brush.response = newValue }
 +    }
 +    var paintRadiusMM: Double {
 +        get { brush.radius }
@@ -897,7 +925,7 @@ index c60f35e..75e594f 100644
 +        return PaintTarget(documentID: scene.documentID, revision: scene.revision,
 +                           selection: selection, volume: volume.id, layer: paintLayer,
 +                           state: paintState, tool: paintTool, angle: smartFillAngle,
-+                           radius: paintRadiusMM, pressure: paintPressure,
++                           radius: paintRadiusMM, pressure: paintPressure, response: paintResponse,
 +                           first: first.matrix, selected: selected.matrix)
 +    }
 +
@@ -992,7 +1020,7 @@ index c60f35e..75e594f 100644
 +        )
      }
 
-@@ -1922,26 +1967,18 @@ final class DocumentStore {
+@@ -1922,26 +1971,18 @@ final class DocumentStore {
      private(set) var vlhObjectIDs: Set<ObjectID> = []
 
 -    private var vlhKey: (revision: DocumentRevision, objectID: ObjectID)?
@@ -1032,7 +1060,7 @@ index c60f35e..75e594f 100644
 +        let objectID = key.objectID
          // Engine ModelObject::max_z() semantics (Model.cpp:1466 — the
          // Bridge validates profile tops against it to 1e-6): the max z
-@@ -1954,61 +1991,38 @@ final class DocumentStore {
+@@ -1954,61 +1995,38 @@ final class DocumentStore {
          let positions = snapshotObject?.mesh.positions ?? []
          let matrices = (snapshotObject?.instances ?? []).map(\.matrix)
 -        let context: (profile: [Double], layerHeight: Double, minLayer: Double, maxLayer: Double, maxZ: Double)?
@@ -1124,7 +1152,7 @@ index c60f35e..75e594f 100644
 +            vlhKey = key
              vlhProfile = context.profile
              vlhLayerHeight = context.layerHeight
-@@ -2017,8 +2031,6 @@ final class DocumentStore {
+@@ -2017,8 +2035,6 @@ final class DocumentStore {
              vlhDisplayMax = max(1.12 * context.maxLayer, 0.6)
              vlhObjectMaxZ = context.maxZ
 -        } else {
@@ -1135,13 +1163,13 @@ index c60f35e..75e594f 100644
 +            status.report(.document, failure: failure)
          }
      }
-@@ -2026,4 +2038,5 @@ final class DocumentStore {
+@@ -2026,4 +2042,5 @@ final class DocumentStore {
      /// Clears the VLH session (gizmo off / selection gone).
      func clearVLH() {
 +        vlhObjectMaxZ = 0
          vlhProfile = []
          vlhPreview = nil
-@@ -2065,4 +2078,10 @@ final class DocumentStore {
+@@ -2065,4 +2082,10 @@ final class DocumentStore {
              return
          }
 +        guard let vlhKey, vlhKey.objectID == selection.objectID,
@@ -1152,28 +1180,28 @@ index c60f35e..75e594f 100644
 +        }
          let objectID = selection.objectID
          let delta = vlhThicknessDelta
-@@ -2096,5 +2115,5 @@ final class DocumentStore {
+@@ -2096,5 +2119,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.mutation.snapshot.revision, objectID: objectID)
 +            self.vlhKey?.revision = outcome.mutation.snapshot.revision
          case .failure(let failure):
              status.report(.document, failure: failure)
-@@ -2130,5 +2149,5 @@ final class DocumentStore {
+@@ -2130,5 +2153,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "adaptive layers applied")
          case .failure(let failure):
-@@ -2165,5 +2184,5 @@ final class DocumentStore {
+@@ -2165,5 +2188,5 @@ final class DocumentStore {
              vlhPreview = nil
              vlhDragZ = nil
 -            vlhKey = (revision: outcome.0.revision, objectID: objectID)
 +            vlhKey?.revision = outcome.0.revision
              status.report(.document, "layers smoothed")
          case .failure(let failure):
-@@ -2189,5 +2208,5 @@ final class DocumentStore {
+@@ -2189,5 +2212,5 @@ final class DocumentStore {
      /// curve while a drag runs, else the engine profile.
      func vlhRendererOverlay() -> Renderer.VLHOverlay? {
 -        guard let selection else { return nil }

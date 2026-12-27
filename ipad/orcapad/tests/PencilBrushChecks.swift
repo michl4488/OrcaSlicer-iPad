@@ -70,3 +70,54 @@ precondition(colorBrush.radius == 2 && colorBrush.angle == 30 && colorBrush.tool
 supportBrush.eraseOrRestore(limit: 2)
 supportBrush.eraseOrRestore(limit: 2)
 precondition(supportBrush.state == 2)
+
+// Response settings are independent of the layer's radius and ink.
+precondition(supportBrush.response == .standard)
+supportBrush.response = .light
+precondition(colorBrush.response == .standard)
+precondition(PencilBrush.radius(8, force: 1, maximum: 2, response: .light) == 6.5)
+precondition(PencilBrush.radius(8, force: 1, maximum: 2, response: .firm) == 3.5)
+for response in PencilBrush.Response.allCases {
+    let curve = pressures.map { PencilBrush.radius(8, force: $0, maximum: 1, response: response) }
+    precondition(curve == curve.sorted() && curve.first! >= 2 && curve.last! == 8)
+    precondition(PencilBrush.radius(8, force: 0, maximum: 1, response: response) == 8)
+    precondition(PencilBrush.radius(8, force: 1, maximum: .nan, response: response) == 8)
+    precondition(PencilBrush.radius(0.5, force: 0.1, maximum: 1, response: response) == 0.5)
+}
+
+// The final coalesced copy is replaced by the real event. Never replay it.
+func samples(_ group: [Int]?, cancelAt: Int? = nil) -> [Int] {
+    var values: [Int] = []
+    PencilBrush.visitSamples(3, coalesced: group) { value in
+        values.append(value)
+        return value != cancelAt
+    }
+    return values
+}
+precondition(samples(nil) == [3])
+precondition(samples([]) == [3])
+precondition(samples([3]) == [3])
+precondition(samples([1, 2, 3]) == [1, 2, 3])
+precondition(samples([1, 2, 3], cancelAt: 1) == [1])
+
+// A movement outside the tap tolerance cancels fill even on a return to the start.
+var stayedWithinTap = true
+PencilBrush.visitSamples(CGPoint.zero, coalesced: [CGPoint(x: 9, y: 0), .zero]) { point in
+    stayedWithinTap = PencilBrush.isTap(from: .zero, to: point)
+    return stayedWithinTap
+}
+precondition(!stayedWithinTap)
+
+// A fast turn must visit the corner instead of crossing the diagonal.
+var cursor = CGPoint.zero
+var trace: [CGPoint] = []
+let corner = CGPoint(x: 12, y: 0)
+let tip = CGPoint(x: 12, y: 12)
+PencilBrush.visitSamples(tip, coalesced: [corner, tip]) { point in
+    while let next = PencilBrush.next(from: cursor, toward: point, spacing: 6) {
+        trace.append(next)
+        cursor = next
+    }
+    return true
+}
+precondition(trace == [CGPoint(x: 6, y: 0), corner, CGPoint(x: 12, y: 6), tip])

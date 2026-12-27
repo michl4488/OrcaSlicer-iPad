@@ -19,6 +19,7 @@ struct PaintTarget: Sendable {
     let angle: Double
     let radius: Double
     let pressure: Bool
+    let response: PencilBrush.Response
     let first: simd_double4x4
     let selected: simd_double4x4
 
@@ -27,7 +28,7 @@ struct PaintTarget: Sendable {
         return documentID == other.documentID && revision == other.revision &&
             selection == other.selection && volume == other.volume && layer == other.layer &&
             state == other.state && tool == other.tool && angle == other.angle &&
-            radius == other.radius && pressure == other.pressure
+            radius == other.radius && pressure == other.pressure && response == other.response
     }
 
     @MainActor
@@ -85,12 +86,12 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first else { return }
-        advance(touch)
+        advance(touch, event: event)
         if state == .began || state == .changed { state = .changed }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let touch = touches.first { advance(touch) }
+        if let touch = touches.first { advance(touch, event: event) }
         guard state == .began || state == .changed else { return }
         if let active, active.matches(brush), !dabs.isEmpty {
             finish?(active, dabs)
@@ -114,6 +115,14 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         samples = 0
         spacing = 4
         dabs.removeAll()
+    }
+
+    private func advance(_ touch: UITouch, event: UIEvent) {
+        PencilBrush.visitSamples(touch, coalesced: event.coalescedTouches(for: touch)) { sample in
+            guard state == .began || state == .changed else { return false }
+            advance(sample)
+            return state == .began || state == .changed
+        }
     }
 
     private func advance(_ touch: UITouch) {
@@ -148,7 +157,7 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
         previous = point
         let radius = active.tool == .brush && active.pressure && touch.phase != .ended
             ? PencilBrush.radius(active.radius, force: Double(touch.force),
-                                 maximum: Double(touch.maximumPossibleForce))
+                                 maximum: Double(touch.maximumPossibleForce), response: active.response)
             : dabs.last?.radius ?? active.radius
         guard let (dab, size) = active.sample(point, in: canvas, renderer: renderer,
                                               radiusMM: radius) else {
