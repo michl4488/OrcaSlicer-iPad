@@ -148,6 +148,16 @@ def check_touch(client):
                 "consumedSliceJob = environment.slicing.lastOutcome?.jobID"])
 
 
+def check_layer_jump(preview):
+    check_text(preview / "PreviewTabView.swift",
+               ["PreviewLayerJumpView(store: store)", "layerJumpPresented = false",
+                "stopPlayback()\n                layerJumpPresented = true", "preview.jumpLayer"],
+               ["jumpLayerText"])
+    check_text(preview / "PreviewLayerJump.swift",
+               ["layerRange.contains(store.upperLayer)", "CalibrationNumber.parse(input)",
+                "store.layer(at: $0)?.z", "store.setLayerRange(lower: min(store.lowerLayer, index), upper: index)"])
+
+
 def check_device_panel(app):
     check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
     check_text(app / "DeviceCheck.swift",
@@ -184,6 +194,7 @@ def check(stage, pad):
     require({"stl", "3mf"} <= types, "missing Files document type")
     client = stage / "Sources/OrcaPad"
     check_touch(client)
+    check_layer_jump(client / "Features/Preview")
     app = client / "App"
     check_device_panel(app)
     check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",

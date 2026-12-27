@@ -63,6 +63,9 @@ class OfflineTests(unittest.TestCase):
     def test_device_check(self):
         self.run_swift_checks("DeviceCheck.swift", "DeviceCheckChecks.swift")
 
+    def test_preview_layer_jump(self):
+        self.run_swift_checks("PreviewLayerJump.swift", "PreviewLayerJumpChecks.swift")
+
     def test_preview_load_queue(self):
         self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
 

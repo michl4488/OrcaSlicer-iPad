@@ -867,24 +867,27 @@ index 6810ab4..2a43828 100644
                  .font(.caption2.monospaced())
                  .padding(.horizontal, 6)
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-index 23aa5b5..c3f2dbb 100644
+index 23aa5b5..a05a806 100644
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
-@@ -25,4 +25,7 @@ struct PreviewTabView: View {
-     /// Desktop "Jump to layer": typed layer number.
-     @State private var jumpLayerText = ""
+@@ -23,6 +23,8 @@ struct PreviewTabView: View {
+     /// externally opened file, while every new slice replaces it.
+     @State private var consumedSliceJob: UInt64?
+-    /// Desktop "Jump to layer": typed layer number.
+-    @State private var jumpLayerText = ""
++    @State private var layerJumpPresented = false
 +    @State private var savedRange: (identity: String?, lower: Int)?
 +    @Environment(\.scenePhase) private var scenePhase
 +    @State private var playback: Task<Void, Never>?
      /// Desktop layer ticks: custom G-code (pause / colour change / custom).
      @State private var ticksPresented = false
-@@ -92,5 +95,4 @@ struct PreviewTabView: View {
+@@ -92,5 +94,4 @@ struct PreviewTabView: View {
              guard let outcome = environment.slicing.lastOutcome,
                    consumedSliceJob != outcome.jobID else { return }
 -            consumedSliceJob = outcome.jobID
              // ColorPrint scheme inputs: the slot colours + colour-change
              // ticks captured at load (ticks are document state; a re-slice
-@@ -98,4 +100,8 @@ struct PreviewTabView: View {
+@@ -98,4 +99,8 @@ struct PreviewTabView: View {
              let filamentColours = environment.presets.filamentSlots.map(\.colour)
              let colourChanges = (await environment.document.customGcodes()) ?? []
 +            // A newer slice or an explicit file open can win during the await.
@@ -893,12 +896,13 @@ index 23aa5b5..c3f2dbb 100644
 +            consumedSliceJob = outcome.jobID
              if outcome.plateSections.isEmpty {
                  await store.load(
-@@ -122,5 +128,7 @@ struct PreviewTabView: View {
+@@ -122,5 +127,8 @@ struct PreviewTabView: View {
                  )
              }
 -            frameRequest += 1
 +        }
 +        .onChange(of: store.loadedIdentity) { _, identity in
++            layerJumpPresented = false
 +            if identity != nil { frameRequest += 1 }
          }
          .fileImporter(
@@ -910,7 +914,7 @@ index 23aa5b5..c3f2dbb 100644
 -                frameRequest += 1
              }
          case .failure(let error):
-@@ -316,42 +324,29 @@ struct PreviewTabView: View {
+@@ -316,42 +324,32 @@ struct PreviewTabView: View {
              .ignoresSafeArea()
 
 -            // One wide top pill bar (Plate-style chrome): Scheme | View |
@@ -964,23 +968,26 @@ index 23aa5b5..c3f2dbb 100644
                  bottomPanel
              }
 +            .padding(.top, 8)
-         }
++        }
++        .sheet(isPresented: $layerJumpPresented) {
++            PreviewLayerJumpView(store: store)
++        }
 +        .onDisappear { stopPlayback() }
 +        .onChange(of: scenePhase) { _, phase in
 +            if phase != .active { stopPlayback() }
-+        }
+         }
 +        .onChange(of: store.loadedIdentity) { _, _ in stopPlayback() }
 +        .onChange(of: store.upperLayer) { _, _ in stopPlayback() }
          // Hardware-keyboard parity for the preview sliders (desktop arrow
          // keys): hidden zero-size buttons — the same mechanism the Plate
-@@ -388,5 +383,5 @@ struct PreviewTabView: View {
+@@ -388,5 +386,5 @@ struct PreviewTabView: View {
          Button("Move forward ×5", action: { scrubMoves(5) })
              .keyboardShortcut(.rightArrow, modifiers: .shift)
 -        Button("One layer mode", action: { store.oneLayerMode.toggle() })
 +        Button("One layer mode", action: { toggleSingleLayer() })
              .keyboardShortcut("l", modifiers: [])
          Button("G-code window", action: { lineWindowPresented.toggle() })
-@@ -394,14 +389,124 @@ struct PreviewTabView: View {
+@@ -394,14 +392,124 @@ struct PreviewTabView: View {
      }
 
 -    /// Translates the visible layer band (top handle first, span kept);
@@ -1108,28 +1115,31 @@ index 23aa5b5..c3f2dbb 100644
 +        stopPlayback()
          store.setTopLayerProgress(store.topLayerProgress + delta)
      }
-@@ -409,5 +514,5 @@ struct PreviewTabView: View {
+@@ -409,15 +517,5 @@ struct PreviewTabView: View {
      private func layerLabel(_ index: Int) -> String {
          guard let layer = store.layer(at: index) else { return "\(index + 1)" }
 -        return String(format: "%d · %.2f", index + 1, layer.z)
+-    }
+-
+-    /// Applies the typed layer jump (1-based input, clamped to the stack).
+-    private func jumpToLayer() {
+-        let trimmed = jumpLayerText.trimmingCharacters(in: .whitespaces)
+-        guard let layer = Int(trimmed) else { return }
+-        let last = max(store.layerCount - 1, 0)
+-        let target = min(max(layer - 1, 0), last)
+-        store.setLayerRange(lower: min(store.lowerLayer, target), upper: target)
+-        jumpLayerText = ""
 +        return String(format: "%d · %.2f mm", index + 1, layer.z)
      }
 
-@@ -417,5 +522,5 @@ struct PreviewTabView: View {
-         guard let layer = Int(trimmed) else { return }
-         let last = max(store.layerCount - 1, 0)
--        let target = min(max(layer - 1, 0), last)
-+        let target = min(max(layer, 1) - 1, last)
-         store.setLayerRange(lower: min(store.lowerLayer, target), upper: target)
-         jumpLayerText = ""
-@@ -475,5 +580,5 @@ struct PreviewTabView: View {
+@@ -475,5 +573,5 @@ struct PreviewTabView: View {
                  }
                  barToggle("1.circle", "1 layer", store.oneLayerMode) {
 -                    store.oneLayerMode.toggle()
 +                    toggleSingleLayer()
                  }
                  barToggle("list.bullet.rectangle", "Legend", showLegend) {
-@@ -560,10 +665,15 @@ struct PreviewTabView: View {
+@@ -560,10 +658,15 @@ struct PreviewTabView: View {
      /// screen the slider gets a row of its own.
      private var bottomPanel: some View {
 -        let layout = isRegular
@@ -1151,7 +1161,7 @@ index 23aa5b5..c3f2dbb 100644
 +            }
          }
          .padding(.horizontal, 16)
-@@ -576,14 +686,37 @@ struct PreviewTabView: View {
+@@ -576,14 +679,37 @@ struct PreviewTabView: View {
      @ViewBuilder
      private var moveSlider: some View {
 -            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -1193,19 +1203,37 @@ index 23aa5b5..c3f2dbb 100644
 +            }
      }
 
-@@ -656,6 +789,9 @@ struct PreviewTabView: View {
-                     .keyboardType(.numberPad)
-                     .onSubmit(jumpToLayer)
+@@ -649,14 +775,20 @@ struct PreviewTabView: View {
+                 .buttonStyle(.plain)
+             }
+-            // Desktop "Jump to layer": type a layer number, land on it.
+-            HStack(spacing: 4) {
+-                TextField("Layer", text: $jumpLayerText)
+-                    .frame(width: 52)
+-                    .multilineTextAlignment(.trailing)
+-                    .keyboardType(.numberPad)
+-                    .onSubmit(jumpToLayer)
 -                Button("Go", action: jumpToLayer)
 -                    .buttonStyle(.borderless)
-+                Button(action: jumpToLayer) {
-+                    Text("Go").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-+                }
-+                .buttonStyle(.borderless)
-+                .accessibilityLabel("Jump to layer")
++            Button {
++                stopPlayback()
++                layerJumpPresented = true
++            } label: {
++                Label("Layer \(store.upperLayer + 1)", systemImage: "square.3.layers.3d")
++                    .font(.callout.monospacedDigit())
++                    .lineLimit(1)
++                    .minimumScaleFactor(0.7)
++                    .frame(minWidth: 44, minHeight: 44)
++                    .contentShape(Rectangle())
              }
++            .disabled(store.layerCount == 0)
++            .accessibilityLabel("Jump to layer")
++            .accessibilityValue(layerLabel(store.upperLayer))
++            .accessibilityIdentifier("preview.jumpLayer")
++            .keyboardShortcut("l", modifiers: .command)
      }
-@@ -681,13 +817,16 @@ struct PreviewTabView: View {
+
+@@ -681,13 +813,16 @@ struct PreviewTabView: View {
                                  .opacity(hidden ? 0.25 : 1)
                              Text(ToolpathRole.name(summary.role))
 -                                .font(.caption2)

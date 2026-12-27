@@ -146,6 +146,14 @@ Use **File → Import** or **Presets and configs** in Prepare. Save edited setti
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 to check folder discovery. On iPad, test with the sidebar collapsed, cancel a replacement and verify that edits survive. Import a trusted bundle outside the app container, then save, reopen and check the inherited settings. After slicing, change the plate type or a filament slot. Confirm that G-code export stays disabled until a fresh successful slice passes all warning checks.
 
+## Navigate the preview
+
+In Preview, tap **Layer** or press **Command-L**. Choose **First**, **Middle** or **Last** on the current plate, or enter a one-based layer number in the displayed range. For a combined slice, use **Plates** to switch plates. Layer numbers follow the combined slider.
+
+Select **Height (mm)** to find the nearest actual print Z. Enter a dot or comma decimal and check the suggested layer before tapping **Go**. The search compares heights to 0.001 mm and chooses the first occurrence on a tie, including sequential prints where Z restarts. It rejects heights outside the displayed precision of the plate’s range. Opening the panel stops playback. A jump uses the existing layer controls and respects one-layer mode.
+
+On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
+
 ## Rapid preview changes
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.
