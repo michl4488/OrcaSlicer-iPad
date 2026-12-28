@@ -207,6 +207,21 @@ struct PresetExportCommands: View {
         }
         .disabled(!environment.presets.isReady || environment.presets.isSelecting ||
                   environment.document.isBusy)
+        Button {
+            Task {
+                await environment.commitPendingEdits()
+                await environment.presets.exportPrinterPackage()
+            }
+        } label: {
+            Label("Export printer with bed files…", systemImage: "shippingbox")
+        }
+        .disabled(!environment.presets.isReady || environment.presets.isSelecting ||
+                  environment.presets.isEngineBusy || environment.document.isBusy)
+        if let package = environment.presets.lastPrinterPackage {
+            ShareLink(item: package) {
+                Label("Share printer package", systemImage: "square.and.arrow.up")
+            }
+        }
         if let exported = environment.presets.lastExportDirectory {
             ShareLink(item: exported) {
                 Label("Share \(exported.lastPathComponent)", systemImage: "square.and.arrow.up.circle")

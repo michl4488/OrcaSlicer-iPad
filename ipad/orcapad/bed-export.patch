@@ -1,0 +1,64 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1362,4 +1362,5 @@
+ /// the file — keep it permanently by saving it as a user preset. The
+ /// imported name comes back through `out_name`.
++orca_result ipad_orca_export_printer(orca_presets *live, orca_owned_string *out);
+ typedef struct ipad_orca_bed_files ipad_orca_bed_files;
+ ipad_orca_bed_files *ipad_orca_bed_files_new(void);
+diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
+--- a/Sources/OrcaBridge/EnginePresets.swift
++++ b/Sources/OrcaBridge/EnginePresets.swift
+@@ -873,4 +873,14 @@
+     }
+
++    public func printerWithBedFiles() throws -> Data {
++        try withLockedHandle { handle in
++            var buffer = orca_owned_string()
++            defer { orca_owned_string_dispose(&buffer) }
++            try BridgeResult.consume(ipad_orca_export_printer(handle, &buffer), operation: "export printer package")
++            guard let data = buffer.data, buffer.length > 0 else { throw CocoaError(.fileWriteUnknown) }
++            return Data(bytes: data, count: Int(buffer.length))
++        }
++    }
++
+     public func importDesktopProfiles(_ plan: String, beds: DesktopBedFiles) throws {
+         try withLockedHandle { handle in
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -1281,4 +1281,33 @@
+     /// The last preset export directory (Share menu target).
+     private(set) var lastExportDirectory: URL?
++    private(set) var lastPrinterPackage: URL?
++
++    func exportPrinterPackage() async {
++        lastPrinterPackage = nil
++        guard let engine, isReady, !isSelecting, !isEngineBusy, modifiedKeys(in: .machine).isEmpty else {
++            status.report(.presets, "Finish pending operations and save the printer first.")
++            return
++        }
++        await withExclusiveSession {
++            let result = await BackgroundWork.run(operation: "export printer with bed files") { () -> URL in
++                let bytes = try engine.printerWithBedFiles()
++                let base = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
++                                                       appropriateFor: nil, create: true)
++                    .appendingPathComponent("Exports", isDirectory: true)
++                let folder = base.appendingPathComponent(UUID().uuidString, isDirectory: true)
++                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++                let file = folder.appendingPathComponent("Printer.orca_printer")
++                try bytes.write(to: file, options: .atomic)
++                return file
++            }
++            switch result {
++            case .success(let url):
++                lastPrinterPackage = url
++                status.report(.presets, "Printer and bed files exported. Use Share printer package in File → Export.")
++            case .failure(let failure):
++                status.report(.presets, failure: failure)
++            }
++        }
++    }
+
+     /// Desktop "Export preset bundle": the current selection as json files

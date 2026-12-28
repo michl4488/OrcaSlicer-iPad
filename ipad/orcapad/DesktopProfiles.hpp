@@ -320,6 +320,8 @@ inline void apply(orca_presets *live, const ipad_orca_bed_files *review, const J
 }
 } // namespace ipad_profiles
 
+#include "PrinterPackage.hpp"
+
 orca_result ipad_orca_read_profiles(ipad_orca_bed_files *review, const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out)
 {
     return orcapad_guard("read desktop profiles", [&]() -> orca_result {

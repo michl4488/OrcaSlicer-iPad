@@ -245,6 +245,8 @@ Select the printer to see its bed in Prepare and Preview. **Bed Shape** can repl
 
 Review the profile type, source file, parent and declared printer restrictions. Name conflicts start at **Skip**. Use **Rename** to keep both or explicitly **Replace** an inactive local user profile. Active, system and dependent parent profiles cannot be replaced. Save edits first. **Review** checks duplicate targets and dependencies. **Import** runs OrcaSlicer's `PresetBundle::import_json_presets` on staged copies before publishing user presets to the default offline folder. The app keeps the current selection. Reselect the imported profiles and use [Compare installed profiles](#compare-installed-profiles) to check inherited values before slicing.
 
+To share one saved local user printer, use **File → Export → Export printer with bed files…** and then **Share printer package**. This creates a separate `Printer.orca_printer` in a unique folder under Files → Exports. It includes the saved machine JSON and its effective artwork, including inherited artwork. Bed paths are cleared in the JSON and assigned through the desktop manifest. The receiving installation needs the parent profile. The package excludes filament and process presets. Missing or unsupported artwork prevents export. Check any custom machine G-code before sharing.
+
 For a focused Linux check, reuse the cached engine and the resource path from [Check printer changes](#check-printer-changes-without-slicing). Use a fresh test directory without real user profiles.
 
 ```bash

@@ -111,6 +111,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/desktop-import.patch"
     git apply --no-index --whitespace=error "$here/bed-bridge.patch"
     git apply --no-index --whitespace=error "$here/bed-viewer.patch"
+    git apply --no-index --whitespace=error "$here/bed-export.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -136,7 +137,7 @@ for suffix in ("printer", "filament"):
     })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
 PYTHON
-    cp "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
+    cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/

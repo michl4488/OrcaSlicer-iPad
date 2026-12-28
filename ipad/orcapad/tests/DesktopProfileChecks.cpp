@@ -2,6 +2,8 @@
 // Run only in a fresh, disposable host profile tree.
 #include "orca_bridge.h"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/AppConfig.hpp"
+#include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrinterBedAssets.hpp"
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -96,6 +98,7 @@ int main(int argc, char **argv)
             const char *process = a1 ? "0.20mm Standard @BBL A1" : "0.20mm Standard @MK4";
             const auto source = "Source " + vendor, target = "Imported " + vendor;
             check(orca_presets_select(handle, machine, filament, process));
+            check(ipad_orca_export_printer(handle, &bad), false);
             check(orca_presets_set_value(handle, 2, "sparse_infill_density", "19%"));
             check(orca_presets_save_user(handle, 2, source.c_str(), 0));
             const auto original = resolved();
@@ -222,10 +225,46 @@ int main(int argc, char **argv)
             for (const auto *key : {"layer_height", "nozzle_diameter", "printable_area", "sparse_infill_pattern",
                                     "nozzle_temperature", "filament_type", "textured_plate_temp", "outer_wall_speed"})
                 require(original.at(key) == current.at(key), std::string("Wrong inherited ") + key);
+            // Import the actual portable output into a separate desktop preset folder.
+            orca_owned_string archive{}, inspection{};
+            check(ipad_orca_export_printer(handle, &archive));
+            check(ipad_orca_read_profiles(files.get(), reinterpret_cast<const uint8_t *>(archive.data),
+                                          archive.length, 1, &inspection));
+            const auto imported = Json::parse(inspection.data).at(0);
+            require(imported.at("assets").size() == 2 &&
+                    imported.at("document").get<std::string>().find(root.string()) == std::string::npos,
+                    "Missing assets or leaked sandbox path");
+            orca_owned_string_dispose(&inspection);
+            const auto exported = root / (vendor + ".orca_printer");
+            std::ofstream(exported, std::ios::binary).write(archive.data, archive.length);
+            orca_owned_string_dispose(&archive);
+            Slic3r::AppConfig app;
+            app.set("preset_folder", std::string("desktop") + vendor);
+            Slic3r::PresetBundle desktop;
+            const auto rule = Slic3r::ForwardCompatibilitySubstitutionRule::EnableSilent;
+            desktop.load_presets(app, rule);
+            std::vector<std::string> input{exported.string()};
+            desktop.import_presets(input, [](const std::string &) { return 1; }, rule, app);
+            // Bundle profiles carry an internal origin prefix. Match the user's name
+            // and require a new bundle identity, never the source user profile.
+            const Slic3r::Preset *installed = nullptr;
+            for (const auto &candidate : desktop.printers)
+                if (!candidate.bundle_id.empty() && Slic3r::get_preset_bare_name(candidate.name) == printer_name)
+                    installed = &candidate;
+            require(installed && input.size() == 1, "Original desktop importer rejected the package");
+            for (const auto *key : {"bed_custom_model", "bed_custom_texture"}) {
+                const auto local = config.at(key).get<std::string>();
+                const auto copy = installed->config.opt_string(key);
+                require(local != copy && !copy.empty() && read(copy) == read(local), "Desktop bed mismatch");
+            }
+            const auto away = root / "unavailable.stl";
+            fs::rename(path, away);
+            check(ipad_orca_export_printer(handle, &bad), false);
+            fs::rename(away, path);
             require(current.at("filament_flow_ratio") == "0.97", "Lost filament override");
             require(current.at("sparse_infill_density") == "24%", "Wrong density after restart");
             check(ipad_orca_import_profiles(handle, nullptr, replace.dump().c_str()), false);
-            std::cout << vendor << " package, bed art, rollback, replacement and restart passed.\n";
+            std::cout << vendor << " bed import, rollback, restart and desktop reimport passed.\n";
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
