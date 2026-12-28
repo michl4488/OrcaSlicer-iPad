@@ -125,6 +125,13 @@ info.setdefault("UTImportedTypeDeclarations", []).append({
     "UTTypeConformsTo": ["public.data"],
     "UTTypeTagSpecification": {"public.filename-extension": ["gcode", "gco", "ngc", "g"]},
 })
+for suffix in ("printer", "filament"):
+    info["UTImportedTypeDeclarations"].append({
+        "UTTypeIdentifier": f"io.github.michl4488.orca-{suffix}",
+        "UTTypeDescription": f"OrcaSlicer {suffix} presets",
+        "UTTypeConformsTo": ["public.zip-archive"],
+        "UTTypeTagSpecification": {"public.filename-extension": ["orca_" + suffix]},
+    })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
 PYTHON
     cp "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
@@ -132,7 +139,7 @@ PYTHON
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PaintChange.swift" "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
-    cp "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
+    cp "$here/DesktopProfiles.swift" "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/GridCopies.swift" "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/

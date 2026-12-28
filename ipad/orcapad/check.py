@@ -571,6 +571,12 @@ def check_preset_files(client):
     for path in ("App/FileMenu.swift", "Features/Prepare/PrepareTabView.swift"):
         check_text(client / path, ["PresetImportCommands()", "PresetExportCommands()"])
     check_text(client / "App/RootView.swift", [".modifier(PresetFilePicker())"])
+    check_text(client / "Features/Prepare/DesktopProfiles.swift",
+               ["NSFileCoordinator()", "startAccessingSecurityScopedResource()", "stopAccessingSecurityScopedResource()",
+                "DesktopProfile.plan(reviewed", "engine.importDesktopProfiles(", "store.withExclusiveSession",
+                "await store.reloadFromEngine()", "entry.origin == .user"])
+    check_text(client / "Features/Prepare/PresetFiles.swift",
+               ["allowsMultipleSelection: app.presetFileKind == .desktop", "DesktopBatch.read(urls)", "DesktopImportView("])
     check_text(client / "Features/Prepare/PresetFiles.swift",
                ["case .bundle: [.folder]", "bundle.id.startAccessingSecurityScopedResource()",
                 "bundle.id.stopAccessingSecurityScopedResource()", "presets.importBundle(at: index)",

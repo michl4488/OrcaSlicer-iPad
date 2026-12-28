@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// iPad Orca. Review immutable snapshots before publishing through the desktop importer.
+import Foundation
+
+struct DesktopProfile: Decodable, Sendable, Identifiable {
+    struct Key: Hashable, Sendable {
+        let kind: Int
+        let name: String
+    }
+    struct Issue: LocalizedError {
+        let message: String
+        init(_ message: String) { self.message = message }
+        var errorDescription: String? { message }
+    }
+    enum Action: String, Sendable { case add = "Add", skip = "Skip", rename = "Rename", replace = "Replace" }
+    struct Write: Codable, Sendable {
+        let document: String
+        let replace: Bool
+    }
+
+    enum CodingKeys: String, CodingKey { case kind, name, parent, document }
+    let id = UUID()
+    let kind: Int
+    let name: String
+    let parent: String
+    let document: String
+    var source = ""
+    var action: Action = .skip
+    var newName = ""
+
+    var key: Key { Key(kind: kind, name: name) }
+    var destination: String { action == .rename ? newName.trimmingCharacters(in: .whitespacesAndNewlines) : name }
+    var typeLabel: String { ["Printer", "Filament", "Process"][kind] }
+
+    private var fields: [String: Any]? {
+        try? JSONSerialization.jsonObject(with: Data(document.utf8)) as? [String: Any]
+    }
+
+    var machines: [String] { fields?["compatible_printers"] as? [String] ?? [] }
+    var customCode: Bool { fields?.keys.contains { $0.contains("gcode") && $0 != "gcode_flavor" } == true }
+
+    /// The catalog maps every installed name to whether it may be replaced.
+    static func plan(_ rows: [Self], catalog: [Key: Bool]) throws -> [Write] {
+        let selected = rows.filter { $0.action != .skip }
+        guard !selected.isEmpty else { throw Issue("Choose at least one profile.") }
+        var targets = Set<Key>()
+        var renamed = [Key: String]()
+        var ambiguous = Set<Key>()
+        for row in selected {
+            let target = Key(kind: row.kind, name: row.destination)
+            guard (0...2).contains(row.kind), !target.name.isEmpty, target.name.utf8.count <= 220,
+                  !target.name.hasPrefix("."), !target.name.lowercased().hasSuffix(".json"),
+                  target.name.rangeOfCharacter(from: CharacterSet(charactersIn: "<>[]:/\\|?*\"").union(.controlCharacters)) == nil
+            else { throw Issue("Choose a valid name for \(row.name).") }
+            guard targets.insert(target).inserted else { throw Issue("Duplicate destination: \(target.name)") }
+            if row.action == .replace {
+                guard catalog[target] == true else { throw Issue("Cannot replace \(target.name).") }
+            } else if catalog[target] != nil {
+                throw Issue("Already installed: \(target.name). Rename or skip this profile.")
+            }
+            if renamed.updateValue(target.name, forKey: row.key) != nil { ambiguous.insert(row.key) }
+        }
+        func reference(_ name: String, _ kind: Int) throws -> String {
+            let key = Key(kind: kind, name: name)
+            guard !ambiguous.contains(key) else { throw Issue("Ambiguous dependency: \(name)") }
+            return renamed[key] ?? name
+        }
+
+        var pending = selected
+        var available = Set(catalog.keys).subtracting(targets)
+        var writes = [Write]()
+        while !pending.isEmpty {
+            let before = pending.count
+            var waiting = [Self]()
+            for row in pending {
+                let inheritsExisting = row.parent == row.name && catalog[row.key] != nil
+                let parent = inheritsExisting ? row.parent : try reference(row.parent, row.kind)
+                if !parent.isEmpty && !available.contains(Key(kind: row.kind, name: parent)) {
+                    waiting.append(row)
+                    continue
+                }
+                guard var values = row.fields else { throw Issue("Invalid JSON for \(row.name).") }
+                if row.destination != row.name {
+                    values["name"] = row.destination
+                    let key = ["printer_settings_id", "filament_settings_id", "print_settings_id"][row.kind]
+                    if values[key] is [String] { values[key] = [row.destination] }
+                    else { values[key] = row.destination }
+                }
+                if parent != row.parent { values["inherits"] = parent }
+                for (field, kind) in [("compatible_printers", 0), ("compatible_prints", 2),
+                                      ("default_filament_profile", 1), ("default_print_profile", 2)] {
+                    if let list = values[field] as? [String] {
+                        values[field] = try list.map { try reference($0, kind) }
+                    } else if let value = values[field] as? String {
+                        values[field] = try reference(value, kind)
+                    }
+                }
+                let data = try JSONSerialization.data(withJSONObject: values, options: [.sortedKeys])
+                writes.append(Write(document: String(decoding: data, as: UTF8.self), replace: row.action == .replace))
+                available.insert(Key(kind: row.kind, name: row.destination))
+            }
+            guard waiting.count < before else {
+                throw Issue("Missing or cyclic parent: \(waiting[0].parent) for \(waiting[0].name).")
+            }
+            pending = waiting
+        }
+        return writes
+    }
+}
+
+#if os(iOS)
+import SwiftUI
+import OrcaBridge
+
+struct DesktopBatch: Identifiable, Sendable {
+    let id = UUID()
+    var rows: [DesktopProfile]
+
+    static func read(_ urls: [URL]) throws -> Self {
+        guard (1...32).contains(urls.count) else { throw DesktopProfile.Issue("Choose up to 32 files.") }
+        var result = [DesktopProfile]()
+        var remaining = 32 * 1024 * 1024
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var error: NSError?
+            var snapshot: Result<Data, Error>?
+            let limit = min(remaining, 16 * 1024 * 1024)
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &error) { file in
+                snapshot = Result {
+                    let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                    guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
+                          size > 0, size <= limit else { throw DesktopProfile.Issue("Invalid or oversized file.") }
+                    let input = try FileHandle(forReadingFrom: file)
+                    defer { try? input.close() }
+                    guard let bytes = try input.read(upToCount: size + 1), bytes.count == size else {
+                        throw DesktopProfile.Issue("The file changed during download. Choose it again.")
+                    }
+                    return bytes
+                }
+            }
+            if let error { throw error }
+            guard let snapshot else { throw DesktopProfile.Issue("File unavailable in Files.") }
+            let bytes = try snapshot.get()
+            let text = try EnginePresets.desktopProfiles(bytes, archive: url.pathExtension.lowercased() != "json")
+            remaining -= max(bytes.count, text.utf8.count)
+            guard remaining >= 0 else { throw DesktopProfile.Issue("Select fewer profiles at once.") }
+            var entries = try JSONDecoder().decode([DesktopProfile].self, from: Data(text.utf8))
+            guard result.count + entries.count <= 128 else { throw DesktopProfile.Issue("Select up to 128 profiles.") }
+            for i in entries.indices { entries[i].source = url.lastPathComponent }
+            result += entries
+        }
+        return Self(rows: result)
+    }
+}
+
+struct DesktopImportView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var rows: [DesktopProfile]
+    @State private var confirming = false
+    @State private var busy = false
+    @State private var feedback: String?
+    private let catalog: [DesktopProfile.Key: Bool]
+
+    init(batch: DesktopBatch, presets: PresetStore) {
+        var installed = [DesktopProfile.Key: Bool]()
+        for kind in PresetKind.allCases {
+            for entry in presets.names(for: kind) {
+                let key = DesktopProfile.Key(kind: Int(kind.rawValue), name: entry.name)
+                installed[key] = installed[key] == nil && entry.origin == .user &&
+                    entry.name != presets.selectedName(for: kind)
+            }
+        }
+        catalog = installed
+        let counts = Dictionary(grouping: batch.rows, by: \.key)
+        var initial = batch.rows
+        for index in initial.indices {
+            let key = initial[index].key
+            if installed[key] == nil && counts[key]?.count == 1 { initial[index].action = .add }
+        }
+        _rows = State(initialValue: initial)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Only import profiles from trusted sources. Custom machine commands can affect exported G-code. Review the active profile before slicing.")
+                    if let feedback { Text(feedback).foregroundStyle(.orange) }
+                    if busy { ProgressView("Validating profiles…") }
+                }
+                ForEach($rows) { $row in
+                    Section {
+                        Text(row.name).font(.headline)
+                        Text(row.source).font(.caption)
+                        if !row.parent.isEmpty { LabeledContent("Inherits", value: row.parent) }
+                        if row.customCode { Label("Contains G-code settings", systemImage: "exclamationmark.triangle") }
+                        if !row.machines.isEmpty {
+                            Text("Compatible printers: " + row.machines.joined(separator: ", "))
+                            if !row.machines.contains(environment.presets.selection.machine) {
+                                Text("Current printer is not listed.").foregroundStyle(.orange)
+                            }
+                        }
+                        if let replaceable = catalog[row.key] {
+                            Text(replaceable ? "Local name conflict" : "Protected or selected profile")
+                        }
+                        Picker("Action", selection: $row.action) {
+                            Text("Skip").tag(DesktopProfile.Action.skip)
+                            if catalog[row.key] == nil { Text("Add").tag(DesktopProfile.Action.add) }
+                            Text("Rename").tag(DesktopProfile.Action.rename)
+                            if catalog[row.key] == true { Text("Replace").tag(DesktopProfile.Action.replace) }
+                        }
+                        if row.action == .rename {
+                            TextField("New profile name", text: $row.newName).autocorrectionDisabled()
+                        }
+                    } header: { Text(row.typeLabel) }
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Review desktop presets")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Review…") { Task { await validate() } }
+                        .disabled(busy || rows.allSatisfy { $0.action == .skip })
+                }
+            }
+            .confirmationDialog("Import reviewed profiles?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Import \(rows.filter { $0.action != .skip }.count) profiles") {
+                    Task { await apply() }
+                }
+            } message: {
+                Text("Local profiles to replace: \(rows.filter { $0.action == .replace }.count). The active selection stays unchanged.")
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func validate() async {
+        guard !busy else { return }
+        busy = true
+        feedback = nil
+        let reviewed = rows
+        let installed = catalog
+        let result = await BackgroundWork.run(operation: "review profile dependencies") {
+            try DesktopProfile.plan(reviewed, catalog: installed).count
+        }
+        busy = false
+        switch result {
+        case .success: confirming = true
+        case .failure(let error): feedback = error.plainText
+        }
+    }
+
+    private func apply() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        await environment.commitPendingEdits()
+        let store = environment.presets
+        guard store.isReady, !store.isSelecting, !store.isEngineBusy, !environment.document.isBusy,
+              let engine = store.engineForSlicing,
+              PresetKind.allCases.allSatisfy({ store.modifiedKeys(in: $0).isEmpty }) else {
+            feedback = "Save preset edits and finish pending operations first."
+            return
+        }
+        let reviewed = rows
+        let installed = catalog
+        await store.withExclusiveSession {
+            let result = await BackgroundWork.run(operation: "import desktop profiles") {
+                let writes = try DesktopProfile.plan(reviewed, catalog: installed)
+                let data = try JSONEncoder().encode(writes)
+                try engine.importDesktopProfiles(String(decoding: data, as: UTF8.self))
+                return writes.count
+            }
+            switch result {
+            case .success(let count):
+                await store.reloadFromEngine()
+                environment.status.report(.presets, "Imported \(count) desktop profiles.")
+                dismiss()
+            case .failure(let error): feedback = error.plainText
+            }
+        }
+    }
+}
+#endif

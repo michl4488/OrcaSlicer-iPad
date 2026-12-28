@@ -144,10 +144,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum PresetFileKind: CaseIterable, Hashable {
-    case preset, bundle, ini
+    case desktop, preset, bundle, ini
 
     var label: String {
         switch self {
+        case .desktop: "Import desktop presets…"
         case .preset: "Import preset…"
         case .bundle: "Import config bundle folder…"
         case .ini: "Import INI…"
@@ -156,6 +157,8 @@ enum PresetFileKind: CaseIterable, Hashable {
 
     var types: [UTType] {
         switch self {
+        case .desktop: [.json, .zip, UTType(importedAs: "io.github.michl4488.orca-printer", conformingTo: .zip),
+                        UTType(importedAs: "io.github.michl4488.orca-filament", conformingTo: .zip)]
         case .preset: [.json]
         case .bundle: [.folder]
         case .ini: [UTType(filenameExtension: "ini", conformingTo: .data) ?? .plainText]
@@ -345,6 +348,9 @@ private struct VendorChooser: View {
 struct PresetFilePicker: ViewModifier {
     @Environment(AppEnvironment.self) private var environment
     @State private var folder: PresetBundleFolder?
+    @State private var desktop: DesktopBatch?
+    @State private var reading = false
+    @State private var importError: String?
     @State private var pending: PendingImport?
 
     private struct PendingImport {
@@ -357,7 +363,18 @@ struct PresetFilePicker: ViewModifier {
         content
             .fileImporter(isPresented: $app.showPresetPicker,
                           allowedContentTypes: app.presetFileKind.types,
+                          allowsMultipleSelection: app.presetFileKind == .desktop,
                           onCompletion: picked)
+            .sheet(item: $desktop) { batch in DesktopImportView(batch: batch, presets: app.presets) }
+            .overlay {
+                if reading {
+                    ProgressView("Reading profiles…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .disabled(reading)
+            .alert("Cannot read desktop profiles", isPresented: Binding(
+                get: { importError != nil }, set: { if !$0 { importError = nil } }
+            )) { Button("OK") {} } message: { Text(importError ?? "") }
             .sheet(isPresented: $app.showSavedPresetSets) { SavedPresetSetsView() }
             .sheet(item: $folder) { bundle in
                 VendorChooser(bundle: bundle) { index, reviewed in
@@ -375,11 +392,26 @@ struct PresetFilePicker: ViewModifier {
             }
     }
 
-    private func picked(_ result: Result<URL, any Error>) {
+    private func picked(_ result: Result<[URL], any Error>) {
         switch result {
         case .failure(let error):
             environment.status.report(.presets, failure: AppFailure.wrap(error, operation: "choose preset file"))
-        case .success(let url):
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            if environment.presetFileKind == .desktop {
+                guard !reading else { return }
+                reading = true
+                Task {
+                    defer { reading = false }
+                    switch await BackgroundWork.run(operation: "read desktop profiles", {
+                        try DesktopBatch.read(urls)
+                    }) {
+                    case .success(let batch): desktop = batch
+                    case .failure(let error): importError = error.plainText
+                    }
+                }
+                return
+            }
             let request = PendingImport(kind: environment.presetFileKind, url: url)
             Task {
                 await environment.commitPendingEdits()
@@ -396,6 +428,7 @@ struct PresetFilePicker: ViewModifier {
 
     private func apply(_ request: PendingImport) async {
         switch request.kind {
+        case .desktop: return // Routed through the multi-file review above.
         case .preset: await environment.presets.importPreset(at: request.url)
         case .ini: await environment.presets.importLegacyIni(at: request.url)
         case .bundle:
