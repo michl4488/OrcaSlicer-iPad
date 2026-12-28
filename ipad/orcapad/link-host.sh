@@ -26,7 +26,7 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles ]]; then
     test_source="$here/tests/PaintStrokeChecks.cpp"
     if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
     # Compile just the staged bridge before the static archive. The linker
@@ -43,6 +43,13 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
         test_source="$here/tests/RecipeChecks.cpp"
         (cd "$stage" && git apply --no-index --whitespace=error "$here/recipe-bridge.patch")
         (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/restore-profiles.patch")
+    fi
+    if [[ "$2" == --desktop-profiles ]]; then
+        test_source="$here/tests/DesktopProfileChecks.cpp"
+        cp "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
+        for patch in recipe-bridge restore-profiles desktop-import; do
+            (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
+        done
     fi
     if [[ "$2" == --grid ]]; then
         test_source="$here/tests/GridChecks.cpp"

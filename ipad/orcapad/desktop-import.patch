@@ -1,0 +1,46 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -1804,4 +1804,6 @@
+     });
+ }
++
++#include "DesktopProfiles.hpp"
+
+ /// Preset json → collection kind. Preset files carry NO `type` header (the
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1362,4 +1362,7 @@
+ /// the file — keep it permanently by saving it as a user preset. The
+ /// imported name comes back through `out_name`.
++orca_result ipad_orca_read_profiles(const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out);
++orca_result ipad_orca_import_profiles(orca_presets *live, const char *plan);
++
+ orca_result orca_presets_import_preset(orca_presets *presets, const char *path,
+                                        orca_owned_string *out_name);
+diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
+--- a/Sources/OrcaBridge/EnginePresets.swift
++++ b/Sources/OrcaBridge/EnginePresets.swift
+@@ -831,4 +831,21 @@
+     /// Imports one preset json (kind inferred from its option keys).
+     /// Returns the imported (session) preset name.
++    public static func desktopProfiles(_ data: Data, archive: Bool) throws -> String {
++        let operation = "inspect desktop profiles"
++        var result = orca_owned_string()
++        try data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
++            try BridgeResult.consume(ipad_orca_read_profiles(buffer.bindMemory(to: UInt8.self).baseAddress,
++                                                            UInt32(clamping: buffer.count), archive ? 1 : 0, &result),
++                                     operation: operation)
++        }
++        return try consumeBridgeString(&result, operation: operation).get()
++    }
++
++    public func importDesktopProfiles(_ plan: String) throws {
++        try withLockedHandle { handle in
++            try BridgeResult.consume(ipad_orca_import_profiles(handle, plan), operation: "import desktop profiles")
++        }
++    }
++
+     public func importPreset(
+         from path: String

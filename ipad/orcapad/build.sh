@@ -108,6 +108,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/layer-playback.patch"
     git apply --no-index --whitespace=error "$here/restore-profiles.patch"
     git apply --no-index --whitespace=error "$here/profile-comparison.patch"
+    git apply --no-index --whitespace=error "$here/desktop-import.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -126,7 +127,7 @@ info.setdefault("UTImportedTypeDeclarations", []).append({
 })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
 PYTHON
-    cp "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
+    cp "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
