@@ -12,7 +12,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The tool panel also uses the existing OrcaPad fill and triangle selection modes. The upstream checkout remains pinned.
 - [stroke.patch](stroke.patch) adds an iPad Orca batch entry point to the staged ABI 45 bridge (2026-12-27). Its shared sphere painter uses the original TriangleSelector and native undo history. The device build packages the matching header and library. Both dependency checkouts keep their original tracked sources.
 - [workflow.patch](workflow.patch) and [session.patch](session.patch) adapt the original client on 2026-12-27. They connect plate actions, preview requests, document identity and session recovery. Apply them last in the order used by [build.sh](build.sh).
-- [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command and add read-only inspection of bed commands from the current local slice.
+- [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command, add read-only inspection of bed commands and forward desktop plate checks for local export.
 
 ## Prepare a clean checkout
 
@@ -348,7 +348,8 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 The generated G-code stays in temporary app storage for Preview. Save a copy to **On My iPad** explicitly before leaving the session. Older files already in Documents are untouched.
 
-- A critical warning such as 1000C001 must block export in Prepare, Preview and File → Export. Verify that the layers remain visible and no new G-code appears in Files. Keep the reference profile unchanged.
+- With 1000C001 as the only critical warning, check Prepare, Preview, the plate workflow and File → Export. The warning and its ID must stay visible during review. Save the current single plate and verify the copy. Do not change the reference settings.
+- Repeat with another critical warning, alone and alongside 1000C001. Export must stay blocked. Check that the layers remain visible and no new file appears in Files.
 - On a separate warning-free single plate, open **Export G-code**. Check the plate number, byte count, estimated time and slice presets. Review any warnings on other eligible slices. Enter a file name without path separators. Confirm the displayed name ends in a single .gcode extension.
 - Choose **Save to Files…**. The app checks a private copy against the source in blocks of up to 64 KiB and rechecks the job before opening Files. Cancel once and retry. A successful picker callback means Files accepted the copy. It does not certify the saved G-code or the print. Compare the file size, layers, commands, temperatures and motion limits against the desktop reference. No printer connection is needed.
 - Change a model or preset, switch plates, and repeat while slicing. An old preview must never export a different job. Check an uncommitted field edit as well. Re-slice before exporting.
@@ -356,9 +357,15 @@ The generated G-code stays in temporary app storage for Preview. Save a copy to 
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
 
-### Inspect a blocked slice
+<a id="inspect-a-blocked-slice"></a>
 
-With a single plate flagged 1000C001, open **Inspect bed temperatures…** in Prepare, the plate workflow and the Preview warning sheet. Compare the first, highest and last numeric S targets and line numbers with the same desktop output. M190 R has a separate series. A final S0 must not erase the earlier peak. Check one-based filament labels against the engine warning indices plus one. Missing profile entries should show Unknown. Switch plates or change a preset and confirm that the previous result is unavailable. Confirm export stays blocked throughout. No printer connection is needed.
+### Inspect a bed temperature warning
+
+OrcaSlicer 2.5.4 records [1000C001 as a level 3 warning](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8452-L8466). The [desktop export menu](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L3168-L3170) uses [can_export_gcode](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L2062-L2080) and [plate readiness](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/PartPlate.hpp#L675-L682). This warning alone does not invalidate the plate. The [local file path](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L19533-L19608) checks for slicing errors and invalid state.
+
+For local files only, iPad Orca recognizes the exact ABI 45 combination of G-code source, `bed_temperature_too_high_than_filament` and `1000C001`. The bridge forwards the original processor’s out-of-bounds flag, printer limit errors (including area, height and print weight), and filament/plate conflicts as independent export blockers. Device check retains the raw critical count. A successful export does not certify the temperature settings or qualify the slice for a print. The host benchmark and desktop comparison still flag thermal findings for review.
+
+With a single plate flagged 1000C001, open **Inspect bed temperatures…** in Prepare, the plate workflow and the Preview warning sheet. Compare the first, highest and last numeric S targets and line numbers with the same desktop output. M190 R has a separate series. A final S0 must not erase the earlier peak. Check one-based filament labels against the engine warning indices plus one. Missing profile entries should show Unknown. Switch plates or change a preset and confirm that the previous result is unavailable. Confirm that stale results cannot be exported. No printer connection is needed.
 
 ## Attribution and redistribution
 

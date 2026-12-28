@@ -39,7 +39,7 @@ Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, 
 
 The [Release harness](orcapad/README.md#release-comparison) prepares all five models and the A1 settings. The [Linux host comparison](orcapad/HOST_RESULTS.md) covers all five models. Review the critical warnings, then compare the same inputs on desktop and physical iPad hardware. The [sanitizer findings](DEVELOPMENT_STATUS.md#2026-12-26--threadsanitizer-findings) need separate investigation. Keep the device launch independent of the full benchmark suite. Track remaining functionality against [PARITY.md](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/PARITY.md).
 
-On a signed device, run the [touch, profile and preview checks](orcapad/README.md#touch-and-pencil-checks) and [check offline export](orcapad/README.md#offline-export-checks) independently of layer browsing. Keep 1000C001 open for desktop and device review. Confirm that critical and stale results remain private, then validate a separate clean single-plate export against desktop commands and printer limits.
+On a signed device, run the [touch, profile and preview checks](orcapad/README.md#touch-and-pencil-checks) and [check offline export](orcapad/README.md#offline-export-checks) independently of layer browsing. Verify local export and readback with [1000C001](orcapad/README.md#inspect-a-bed-temperature-warning) as the sole critical warning. Keep the temperature review open. Confirm that other critical warnings and stale results still prevent export. Validate a separate clean single-plate export against desktop commands and printer limits.
 
 ## Reference setup for 0.1.0
 

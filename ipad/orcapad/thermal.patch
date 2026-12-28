@@ -72,7 +72,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                                    "toolpath_outside", "A toolpath is outside the printable area.", ""});
 +            if (processor_result.gcode_check_result.error_code != 0)
 +                warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_GCODE,
-+                                    "gcode_check_failed", "Check the printable area, height and exclusion zones.",
++                                    "gcode_check_failed", "Check the printable area, height, exclusion zones and print weight limits.",
 +                                    std::to_string(processor_result.gcode_check_result.error_code)});
 +            if (processor_result.filament_printable_reuslt.has_value())
 +                warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_GCODE,

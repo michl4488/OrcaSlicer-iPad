@@ -18,7 +18,7 @@ struct ExportChecks {
             critical(bedCode, "1000C001", gcode: false), critical("unknown", "1000C001"),
             critical(bedCode, ""), critical(bedCode, "1000C002"), critical("", ""),
             critical("toolpath_outside", "A toolpath is outside the printable area."),
-            critical("gcode_check_failed", "Check the printable area, height and exclusion zones."),
+            critical("gcode_check_failed", "Check the printable area, height, exclusion zones and print weight limits."),
             critical("filament_plate_conflict", "A filament is incompatible with the selected plate."),
             critical("not_support_traditional_timelapse", "10018003"),
             critical("not_support_traditional_timelapse", "1000C003")
