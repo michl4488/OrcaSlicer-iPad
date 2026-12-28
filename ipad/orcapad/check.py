@@ -71,6 +71,20 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_plate_files(client):
+    bridge = client.parents[1] / "Bridge/engine-cxx"
+    check_text(bridge / "PlateArchive.hpp", ["mz_zip_reader_extract_to_callback", "matches(&zip", "max_plate"])
+    check_text(bridge / "orca_bridge.cpp", ['#include "PlateArchive.hpp"'])
+    check_text(client.parent / "OrcaBridge/EngineGcode.swift", ["ipad_orca_plate_file("])
+    check_text(client / "App/RootView.swift", ["ToolpathOpen.accepts(url)", "environment.toolpathOpen?.id"])
+    check_text(client / "Features/Plate/PlateTabView.swift", ["urls.first(where: ToolpathOpen.accepts)"])
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["ExternalPlateBar(file: file)", "external: file", "GcodeTypes.preview", "store.externalFile != nil"])
+    check_text(client / "Services/GcodePreviewStore.swift", ["externalFile = external", "externalFile = nil"])
+    check_text(client / "Services/PlateFiles.swift",
+               ["request?.id == pending.id", "EngineGcode.archivePlates", "url.startAccessingSecurityScopedResource()"])
+
+
 def check_plate_package(client):
     bridge = client.parents[1] / "Bridge/engine-cxx"
     check_text(bridge / "orca_bridge.h", ["ipad_orca_package_plate("])
@@ -402,12 +416,13 @@ def check(stage, pad):
     require(not {"NSBonjourServices", "NSLocalNetworkUsageDescription",
                  "NSAppTransportSecurity", "CFBundleURLTypes"}.intersection(info), "network settings")
     types = {uti.split(".")[-1] for item in info["CFBundleDocumentTypes"] for uti in item["LSItemContentTypes"]}
-    require({"stl", "3mf"} <= types, "missing Files document type")
+    require({"stl", "3mf", "gcode"} <= types, "missing Files document type")
     client = stage / "Sources/OrcaPad"
     check_touch(client)
     check_bed_review(client)
     check_local_export(client)
     check_plate_package(client)
+    check_plate_files(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")

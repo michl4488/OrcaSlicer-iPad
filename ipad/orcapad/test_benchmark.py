@@ -82,6 +82,9 @@ class OfflineTests(unittest.TestCase):
     def test_preview_inspection(self):
         self.run_swift_checks("PreviewInspection.swift", "PreviewInspectionChecks.swift")
 
+    def test_plate_files(self):
+        self.run_swift_checks("PlateFiles.swift", "PlateFileChecks.swift")
+
     def test_preview_load_queue(self):
         self.run_swift_checks("PreviewLoadQueue.swift", "PreviewLoadChecks.swift")
 

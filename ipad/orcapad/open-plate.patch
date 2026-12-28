@@ -1,0 +1,220 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1748,4 +1748,8 @@
+     orca_slice_report *out_report);
+
++/// iPad Orca, 2026-12-28. List (plate 0) or stream a single archive member.
++int32_t ipad_orca_plate_file(const char *source, int32_t plate, const char *target,
++                             int64_t *sizes, int32_t capacity);
++
+ /// iPad Orca. Package only the completed single-plate job. No new slice.
+ orca_result ipad_orca_package_plate(orca_plater *plater, orca_presets *presets,
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -5,4 +5,5 @@
+ #include "orca_calibration.hpp"
+ #include <miniz.h>
++#include "PlateArchive.hpp"
+
+ #include "libslic3r/MeshRepair.hpp"
+diff --git a/Sources/OrcaBridge/EngineGcode.swift b/Sources/OrcaBridge/EngineGcode.swift
+--- a/Sources/OrcaBridge/EngineGcode.swift
++++ b/Sources/OrcaBridge/EngineGcode.swift
+@@ -104,4 +104,29 @@
+
+ public enum EngineGcode {
++    /// Read only Metadata/plate_N.gcode from a sliced 3MF. Plate 0 lists sizes.
++    public static func archivePlates(path: String, plate: Int, destination: String) throws -> [Int64] {
++        try BridgeResult.validateABI(operation: "read sliced 3MF")
++        var sizes = [Int64](repeating: 0, count: 256)
++        let status = path.withCString { source in
++            destination.withCString { output in
++                sizes.withUnsafeMutableBufferPointer { buf in
++                    ipad_orca_plate_file(source, Int32(plate), output, buf.baseAddress, Int32(buf.count))
++                }
++            }
++        }
++        guard status == 0 else {
++            let reason: String
++            switch status {
++            case -2: reason = "Archive limit exceeded (512 MiB per plate, 256 plates)."
++            case -3: reason = "A toolpath is incomplete or its checksum does not match."
++            case -4: reason = "No sliced plate found. Use Prepare to open a project."
++            case -5: reason = "Cannot save preview data. Check free space."
++            default: reason = "Invalid, encrypted or ambiguous sliced 3MF."
++            }
++            throw BridgeError.local(.invalidArgument, operation: "read sliced 3MF", diagnostic: reason)
++        }
++        return sizes
++    }
++
+     /// Loads and parses a G-code file through the upstream processor and
+     /// returns the compact toolpath. Blocking and CPU-heavy: run off the main
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -22,4 +22,5 @@
+     var verifiedExportJobID: UInt64?
+     var restoreSlicedPreview: SlicePreviewKey?
++    var toolpathOpen: ToolpathOpen?
+     let printHost: PrintHostService
+     let printers: PrinterStore
+diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -203,4 +203,7 @@
+             Task { await environment.document.syncBed(volume) }
+         }
++        .onChange(of: environment.toolpathOpen?.id) { _, value in
++            if value != nil { selectedTab = .preview }
++        }
+         .onChange(of: environment.slicing.lastOutcome?.jobID) { _, jobID in
+             // Desktop swaps the canvas to the preview when a slice finishes;
+@@ -308,4 +311,8 @@
+     private func handleOpenURL(_ url: URL) {
+         guard url.isFileURL else { return }
++        if ToolpathOpen.accepts(url) {
++            environment.toolpathOpen = ToolpathOpen(url: url)
++            return
++        }
+         let secured = url.startAccessingSecurityScopedResource()
+         defer { if secured { url.stopAccessingSecurityScopedResource() } }
+@@ -429,4 +436,8 @@
+     /// Open-in and the File menu.
+     private func requestOpenProject(_ url: URL) {
++        if ToolpathOpen.accepts(url) {
++            environment.toolpathOpen = ToolpathOpen(url: url)
++            return
++        }
+         if environment.document.scene?.objects.isEmpty == false {
+             openInProjectURL = url
+@@ -439,4 +450,9 @@
+     /// working plate (one undo step each), then show the plate.
+     private func importModels(_ urls: [URL]) {
++        if let url = urls.first(where: ToolpathOpen.accepts) {
++            environment.toolpathOpen = ToolpathOpen(url: url)
++            if urls.count > 1 { environment.status.report(.preview, "Open toolpaths separately from other files.") }
++            return
++        }
+         Task {
+             selectedTab = .prepare
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -1931,4 +1931,9 @@
+
+     private func handleImport(_ result: Result<[URL], any Error>) {
++        if case .success(let urls) = result, let url = urls.first(where: ToolpathOpen.accepts) {
++            environment.toolpathOpen = ToolpathOpen(url: url)
++            if urls.count > 1 { environment.status.report(.preview, "Open toolpaths separately from other files.") }
++            return
++        }
+         if case .volume(let role, let objectID) = importMode,
+             case .success(let urls) = result {
+diff --git a/Sources/OrcaPad/Services/GcodePreviewStore.swift b/Sources/OrcaPad/Services/GcodePreviewStore.swift
+--- a/Sources/OrcaPad/Services/GcodePreviewStore.swift
++++ b/Sources/OrcaPad/Services/GcodePreviewStore.swift
+@@ -124,4 +124,5 @@
+     private(set) var loadedIdentity: String?
+     private(set) var loadedURL: URL?
++    private(set) var externalFile: OpenToolpath?
+     private(set) var boundsMin: SIMD3<Float> = .zero
+     private(set) var boundsMax: SIMD3<Float> = .zero
+@@ -188,4 +189,5 @@
+         loadedIdentity = nil
+         loadedURL = nil
++        externalFile = nil
+         loadedPath = nil
+         toolpath = nil
+@@ -238,4 +240,5 @@
+         url: URL,
+         identity: String,
++        external: OpenToolpath? = nil,
+         origin: SIMD3<Float> = .zero,
+         filamentColours: [String] = [],
+@@ -254,4 +257,5 @@
+                 loadedIdentity = identity
+                 loadedURL = url
++                externalFile = external
+                 install(toolpath, path: "\(identity)|\(url.path)")
+             case .failure(let failure):
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -76,5 +76,5 @@
+                     Label("Nothing to preview", systemImage: "eye")
+                 } description: {
+-                    Text("Slice a plate in Prepare, or open an existing G-code file.")
++                    Text("Slice a plate in Prepare, or open G-code or a sliced .gcode.3mf file.")
+                 } actions: {
+                     Button("Open G-code…") { openPresented = true }
+@@ -92,4 +92,5 @@
+             case .ready:
+                 VStack(spacing: 0) {
++                    if let file = store.externalFile { ExternalPlateBar(file: file) }
+                     if let outcome = environment.slicing.lastOutcome,
+                        store.loadedIdentity == "slice:\(outcome.jobID)" {
+@@ -109,4 +110,11 @@
+         .frame(maxWidth: .infinity, maxHeight: .infinity)
+         .background(DesktopTheme.canvasClear.ignoresSafeArea())
++        .modifier(PlateFileLoader(request: Binding(
++            get: { environment.toolpathOpen }, set: { environment.toolpathOpen = $0 }
++        ), generation: previewKey) { file in
++            stopPlayback()
++            consumedSlice = previewKey
++            await store.load(url: file.url, identity: "external:\(UUID().uuidString)", external: file)
++        })
+         .task(id: previewKey) {
+             let key = previewKey
+@@ -159,5 +167,5 @@
+         .fileImporter(
+             isPresented: $openPresented,
+-            allowedContentTypes: GcodeTypes.all,
++            allowedContentTypes: GcodeTypes.preview,
+             onCompletion: openExternal
+         )
+@@ -258,18 +266,5 @@
+         switch result {
+         case .success(let url):
+-            Task {
+-                let copy: URL
+-                do {
+-                    copy = try EnginePaths.copyImportIntoSandbox(url, kind: "gcode")
+-                } catch {
+-                    environment.status.report(
+-                        .preview,
+-                        failure: AppFailure.wrap(error, operation: "open G-code")
+-                    )
+-                    return
+-                }
+-                consumedSlice = previewKey
+-                await store.load(url: copy, identity: "external:\(UUID().uuidString)")
+-            }
++            environment.toolpathOpen = ToolpathOpen(url: url)
+         case .failure(let error):
+             environment.status.report(
+@@ -792,5 +787,6 @@
+                         ChromeToolLabel(symbol: "square.and.arrow.up", label: "Export")
+                     }
+-                } else if store.loadedIdentity?.hasPrefix("external:") == true, let url = store.loadedURL {
++                } else if store.loadedIdentity?.hasPrefix("external:") == true,
++                          let url = store.externalFile?.source.file {
+                     ShareLink(item: url) {
+                         ChromeToolLabel(symbol: "square.and.arrow.up", label: "Share")
+@@ -951,6 +947,6 @@
+             }
+             .buttonStyle(.plain)
+-            .disabled(tickHeight == nil || environment.document.isBusy)
+-            if !ticks.isEmpty {
++            .disabled(store.externalFile != nil || tickHeight == nil || environment.document.isBusy)
++            if store.externalFile == nil && !ticks.isEmpty {
+                 Button {
+                     ticksPresented = true
+@@ -1459,4 +1455,5 @@
+ /// G-code file types for preview import and the Device send sheet.
+ enum GcodeTypes {
++    static let preview: [UTType] = all + [UTType(filenameExtension: "3mf") ?? .data]
+     /// Desktop G-code viewer extensions (`.gcode`, `.g`, `.gco`, `.ngc`).
+     static let all: [UTType] = ["gcode", "g", "gco", "ngc"].map { ext in

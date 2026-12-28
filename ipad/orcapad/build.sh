@@ -90,6 +90,27 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/measure.patch"
     git apply --no-index --whitespace=error "$here/thermal.patch"
     git apply --no-index --whitespace=error "$here/package.patch"
+    git apply --no-index --whitespace=error "$here/open-plate.patch"
+    python3 - <<'PYTHON'
+import plistlib
+from pathlib import Path
+
+path = Path("App-Info.plist")
+info = plistlib.loads(path.read_bytes())
+uti = "ie.duz.orcapad.gcode"
+info["CFBundleDocumentTypes"].append({
+    "CFBundleTypeName": "G-code preview", "CFBundleTypeRole": "Viewer",
+    "LSHandlerRank": "Alternate", "LSItemContentTypes": [uti],
+})
+info.setdefault("UTImportedTypeDeclarations", []).append({
+    "UTTypeIdentifier": uti, "UTTypeDescription": "G-code toolpaths",
+    "UTTypeConformsTo": ["public.data"],
+    "UTTypeTagSpecification": {"public.filename-extension": ["gcode", "gco", "ngc", "g"]},
+})
+path.write_bytes(plistlib.dumps(info, sort_keys=False))
+PYTHON
+    cp "$here/PlateArchive.hpp" Bridge/engine-cxx/
+    cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
