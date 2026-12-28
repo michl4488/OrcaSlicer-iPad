@@ -119,3 +119,37 @@ extern "C" int32_t ipad_orca_plate_file(const char *source, int32_t plate, const
     std::remove(target);
     return written ? -3 : -5;
 }
+
+// Read only the optional OrcaSlicer report. Reject ambiguous paths, unsupported
+// compression, oversized output and failed CRCs. Never extract other XML members.
+extern "C" int32_t ipad_orca_slice_info(const char *source, uint8_t *output, int32_t capacity)
+{
+    if (!source || !output || capacity <= 0) return -1;
+    mz_zip_archive zip{};
+    if (!mz_zip_reader_init_file(&zip, source, MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) return -1;
+    struct Close {
+        mz_zip_archive *zip;
+        ~Close() { mz_zip_reader_end(zip); }
+    } close{&zip};
+    const auto files = mz_zip_reader_get_num_files(&zip);
+    if (files > 16384) return -1;
+    constexpr char path[] = "Metadata/slice_info.config";
+    int index = -1;
+    int32_t bytes = 0;
+    for (mz_uint i = 0; i < files; ++i) {
+        char name[sizeof(path)];
+        if (mz_zip_reader_get_filename(&zip, i, nullptr, 0) != sizeof(path)) continue;
+        if (mz_zip_reader_get_filename(&zip, i, name, sizeof(name)) != sizeof(path) ||
+            std::memcmp(name, path, sizeof(path)) != 0) continue;
+        mz_zip_archive_file_stat stat{};
+        if (index >= 0 || !mz_zip_reader_file_stat(&zip, i, &stat) ||
+            stat.m_is_directory ||
+            stat.m_is_encrypted || !stat.m_is_supported || !stat.m_uncomp_size ||
+            stat.m_uncomp_size > static_cast<mz_uint64>(capacity) ||
+            stat.m_uncomp_size > 2 * 1024 * 1024) return -1;
+        index = static_cast<int>(i);
+        bytes = static_cast<int32_t>(stat.m_uncomp_size);
+    }
+    if (index < 0) return 0;
+    return mz_zip_reader_extract_to_mem(&zip, index, output, bytes, 0) ? bytes : -1;
+}

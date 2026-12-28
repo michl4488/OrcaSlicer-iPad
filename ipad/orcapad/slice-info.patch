@@ -1,0 +1,27 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1765,4 +1765,5 @@
+
+ /// iPad Orca, 2026-12-28. List (plate 0) or stream a single archive member.
++int32_t ipad_orca_slice_info(const char *source, uint8_t *output, int32_t capacity);
+ int32_t ipad_orca_plate_file(const char *source, int32_t plate, const char *target,
+                              int64_t *sizes, int32_t capacity);
+diff --git a/Sources/OrcaBridge/EngineGcode.swift b/Sources/OrcaBridge/EngineGcode.swift
+--- a/Sources/OrcaBridge/EngineGcode.swift
++++ b/Sources/OrcaBridge/EngineGcode.swift
+@@ -104,4 +104,14 @@
+
+ public enum EngineGcode {
++    /// Optional report. Missing or unusable metadata never implies a safe plate.
++    public static func sliceInfo(path: String) -> Data? {
++        var bytes = Data(count: 2 * 1024 * 1024)
++        let count = bytes.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
++            ipad_orca_slice_info(path, buffer.bindMemory(to: UInt8.self).baseAddress, Int32(buffer.count))
++        }
++        guard count > 0 else { return nil }
++        return bytes.prefix(Int(count))
++    }
++
+     /// Read only Metadata/plate_N.gcode from a sliced 3MF. Plate 0 lists sizes.
+     public static func archivePlates(path: String, plate: Int, destination: String) throws -> [Int64] {

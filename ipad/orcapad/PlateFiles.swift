@@ -2,6 +2,125 @@
 // iPad Orca, 2026-12-28. See ../AUTHORS.md.
 import Foundation
 
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
+
+/// Archive metadata is descriptive only. Never use it to authorize an export
+/// or substitute it for the locally generated engine report.
+struct ArchivePlateInfo: Sendable {
+    struct Warning: Sendable {
+        let code: String
+        let message: String
+        let level: String
+    }
+    struct Filament: Sendable {
+        let slot: String
+        let type: String
+        let grams: String
+    }
+
+    var machine: String?
+    var nozzle: String?
+    var seconds: Double?
+    var grams: Double?
+    var outside: Bool?
+    var warnings = [Warning]()
+    var filaments = [Filament]()
+
+    var needsReview: Bool { outside != false || !warnings.isEmpty }
+    var heading: String {
+        if outside == true { return "Check plate bounds" }
+        if warnings.contains(where: { $0.code == "1000C001" }) { return "Review 1000C001" }
+        if !warnings.isEmpty { return "Warnings (\(warnings.count))" }
+        return outside == nil ? "Bounds unknown" : "Plate details"
+    }
+
+    static func read(_ data: Data?) -> [Int: Self] {
+        guard let data, !data.isEmpty, data.count <= 2 * 1024 * 1024,
+              !data.contains(0), let xml = String(data: data, encoding: .utf8),
+              !xml.contains("<!DOCTYPE"), !xml.contains("<!ENTITY") else { return [:] }
+        let parser = XMLParser(data: data)
+        let reader = PlateInfoReader()
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = reader
+        guard parser.parse(), parser.parserError == nil, !reader.invalid, reader.stack.isEmpty else { return [:] }
+        return reader.plates
+    }
+}
+
+private final class PlateInfoReader: NSObject, XMLParserDelegate {
+    var plates = [Int: ArchivePlateInfo]()
+    var stack = [String]()
+    var invalid = false
+    private var entry = ArchivePlateInfo()
+    private var keys = Set<String>()
+    private var plate: Int?
+
+    private func reject(_ parser: XMLParser) {
+        invalid = true
+        parser.abortParsing()
+    }
+
+    private func number(_ string: String) -> Double? {
+        guard let value = Double(string), value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
+                qualifiedName: String?, attributes values: [String: String] = [:]) {
+        guard stack.count < 16, !Task.isCancelled,
+              !stack.isEmpty || name == "config" else { return reject(parser) }
+        stack.append(name)
+        if name == "plate" {
+            guard stack == ["config", "plate"] else { return reject(parser) }
+            entry = ArchivePlateInfo()
+            keys.removeAll()
+            plate = nil
+            return
+        }
+        guard stack.count == 3, stack[1] == "plate" else {
+            if name == "warning" { reject(parser) }
+            return
+        }
+        switch name {
+        case "metadata":
+            guard let key = values["key"], let value = values["value"] else { return }
+            guard ["index", "prediction", "weight", "outside", "printer_model_id", "nozzle_diameters"].contains(key)
+            else { return }
+            guard keys.insert(key).inserted, value.utf8.count <= 256 else { return reject(parser) }
+            switch key {
+            case "index": plate = Int(value)
+            case "prediction": entry.seconds = number(value)
+            case "weight": entry.grams = number(value)
+            case "outside": entry.outside = ["true": true, "false": false][value.lowercased()]
+            case "printer_model_id": entry.machine = value
+            case "nozzle_diameters": entry.nozzle = value
+            default: break
+            }
+        case "warning":
+            guard entry.warnings.count < 256 else { return reject(parser) }
+            entry.warnings.append(.init(code: String((values["error_code"] ?? "").prefix(128)),
+                                        message: String((values["msg"] ?? "Unspecified warning").prefix(2048)),
+                                        level: String((values["level"] ?? "?").prefix(16))))
+        case "filament":
+            guard entry.filaments.count < 256 else { return reject(parser) }
+            entry.filaments.append(.init(slot: String((values["id"] ?? "?").prefix(16)),
+                                         type: String((values["type"] ?? "Unknown").prefix(64)),
+                                         grams: String((values["used_g"] ?? "?").prefix(32))))
+        default: break
+        }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        guard stack.popLast() == name else { return reject(parser) }
+        if name == "plate" {
+            guard let plate, (1...256).contains(plate), plates[plate] == nil else { return reject(parser) }
+            plates[plate] = entry
+        }
+    }
+}
+
 struct ToolpathOpen: Identifiable, Sendable {
     let id = UUID()
     let url: URL
@@ -43,10 +162,11 @@ final class PlateFileSource: Identifiable, Sendable {
     let id = UUID()
     let file: URL
     let name: String
+    let reports: [Int: ArchivePlateInfo]
     let entries: [Entry]
     var packaged: Bool { !entries.isEmpty }
 
-    init(_ url: URL, list: (URL) throws -> [Int64]) throws {
+    init(_ url: URL, metadata: (URL) -> Data? = { _ in nil }, list: (URL) throws -> [Int64]) throws {
         guard ToolpathOpen.accepts(url) else { throw PlateReadError.unsupported }
         let archive = ToolpathOpen.packaged(url)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -66,6 +186,7 @@ final class PlateFileSource: Identifiable, Sendable {
                 size > 0 ? Entry(id: index + 1, bytes: size) : nil
             }
             if archive && entries.isEmpty { throw PlateReadError.missing }
+            reports = archive ? ArchivePlateInfo.read(metadata(copy)) : [:]
             file = copy
             name = url.lastPathComponent
         } catch {
@@ -133,7 +254,7 @@ private extension ToolpathOpen {
         } else {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            input = try PlateFileSource(url) { file in
+            input = try PlateFileSource(url, metadata: { EngineGcode.sliceInfo(path: $0.path) }) { file in
                 try EngineGcode.archivePlates(path: file.path, plate: 0, destination: "")
             }
         }
@@ -198,6 +319,10 @@ struct PlateFileLoader: ViewModifier {
                                     HStack {
                                         Label("Plate \(plate.id)", systemImage: "square.stack.3d.up")
                                         Spacer()
+                                        if source.reports[plate.id]?.needsReview != false {
+                                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                                .accessibilityLabel("Check plate report")
+                                        }
                                         Text(plate.size).foregroundStyle(.secondary)
                                     }.frame(minHeight: 44)
                                 }
@@ -222,6 +347,80 @@ struct PlateFileLoader: ViewModifier {
     }
 }
 
+/// Use the same warnings for an external preview and a comparison reference.
+struct ArchiveReportButton: View {
+    let file: OpenToolpath
+    @State private var showing = false
+
+    var body: some View {
+        if let plate = file.plate {
+            let report = file.source.reports[plate]
+            Button {
+                showing = true
+            } label: {
+                Label(report?.heading ?? "Report unavailable",
+                      systemImage: report?.needsReview == false ? "info.circle" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(report?.needsReview == false ? Color.accentColor : Color.orange)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("preview.archiveReport")
+            .sheet(isPresented: $showing) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            Text(file.title)
+                            Text("Archive metadata only. It cannot verify safe printer limits or authorize printing.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if let report {
+                            if report.outside != false {
+                                Label(report.outside == true ? "Toolpath outside the print area." : "Plate bounds unknown.",
+                                      systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            }
+                            Section("Recorded warnings") {
+                                if report.warnings.isEmpty { Text("No warnings listed in this report.") }
+                                ForEach(report.warnings.indices, id: \.self) { i in
+                                    let warning = report.warnings[i]
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("Level \(warning.level) · \(warning.code)").bold()
+                                        Text(verbatim: warning.message).textSelection(.enabled)
+                                        if warning.code == "1000C001" {
+                                            Text("Review bed temperature, filament limits and enclosure conditions.")
+                                                .foregroundStyle(.orange)
+                                        }
+                                    }
+                                }
+                            }
+                            Section("Slice estimates") {
+                                LabeledContent("Printer model ID", value: report.machine ?? "Unknown")
+                                LabeledContent("Nozzle (mm)", value: report.nozzle ?? "Unknown")
+                                if let seconds = report.seconds {
+                                    LabeledContent("Print time", value: String(format: "%.1f min", seconds / 60))
+                                }
+                                if let grams = report.grams {
+                                    LabeledContent("Total weight", value: String(format: "%.2f g", grams))
+                                }
+                                ForEach(report.filaments.indices, id: \.self) { i in
+                                    let filament = report.filaments[i]
+                                    LabeledContent("T\(filament.slot) · \(filament.type)", value: "\(filament.grams) g")
+                                }
+                            }
+                        } else {
+                            Text("No readable report for this plate. Check warnings in the original slicer.")
+                        }
+                    }
+                    .navigationTitle("Plate \(plate)")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct ExternalPlateBar: View {
     @Environment(AppEnvironment.self) private var environment
     let file: OpenToolpath
@@ -231,6 +430,7 @@ struct ExternalPlateBar: View {
             Label(file.source.name, systemImage: "doc.text").lineLimit(1).truncationMode(.middle)
             Spacer()
             if let number = file.plate {
+                ArchiveReportButton(file: file)
                 Menu {
                     ForEach(file.source.entries) { plate in
                         Button {

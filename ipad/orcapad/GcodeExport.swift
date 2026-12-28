@@ -792,6 +792,7 @@ private struct DesktopGcodeReview: View {
                 .accessibilityIdentifier("slice.compareDesktop")
                 if let file = session.reference {
                     LabeledContent("Reference", value: file.title)
+                    ArchiveReportButton(file: file)
                     if file.source.entries.count > 1 {
                         Button("Change reference plate…") {
                             opening = ToolpathOpen(url: file.source.file, source: file.source)

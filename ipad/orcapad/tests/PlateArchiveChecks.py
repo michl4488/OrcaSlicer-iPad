@@ -22,6 +22,13 @@ def check(package):
 #include <cstdlib>
 int main(int argc, char **argv) {
     if (argc != 4) return 10;
+    if (std::atoi(argv[2]) == -1) {
+        static uint8_t info[2097152];
+        const int n = ipad_orca_slice_info(argv[1], info, sizeof(info));
+        if (n < 0) return 1;
+        if (n) std::fwrite(info, 1, n, stdout);
+        return 0;
+    }
     int64_t sizes[256];
     const int result = ipad_orca_plate_file(argv[1], std::atoi(argv[2]), argv[3], sizes, 256);
     if (result) return -result;
@@ -37,7 +44,7 @@ int main(int argc, char **argv) {
             target = root / "preview.gcode"
             result = subprocess.run([runner, path, str(plate), target], capture_output=True, check=False)
             assert result.returncode == code, (result.returncode, result.stderr)
-            if code or not plate:
+            if code or plate <= 0:
                 assert not target.exists()
                 return result.stdout
             data = target.read_bytes()
@@ -46,7 +53,20 @@ int main(int argc, char **argv) {
 
         with zipfile.ZipFile(package) as archive:
             assert run(package, 1) == archive.read("Metadata/plate_1.gcode")
+            info = "Metadata/slice_info.config"
+            assert run(package, -1) == archive.read(info)
         path = root / "mixed.gcode.3mf"
+        for entries, error in [([], 0), ([b"a", b"b"], 1), ([b"z" * 2097153], 1)]:
+            with warnings.catch_warnings(), zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                warnings.simplefilter("ignore", UserWarning)
+                for data in entries:
+                    z.writestr(info, data)
+                z.writestr(info + ".bak", b"ignored")
+            assert run(path, -1, error) == b""
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(info, b"original")
+        path.write_bytes(path.read_bytes().replace(b"original", b"modified"))
+        run(path, -1, 1)
         a = b"G1 X2\n" * 25000
         b = b"G1 Y1\n"
         name = "Metadata/plate_3.gcode"
