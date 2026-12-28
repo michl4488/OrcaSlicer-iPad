@@ -46,8 +46,8 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     fi
     if [[ "$2" == --desktop-profiles ]]; then
         test_source="$here/tests/DesktopProfileChecks.cpp"
-        cp "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
-        for patch in recipe-bridge restore-profiles desktop-import; do
+        cp "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
+        for patch in recipe-bridge restore-profiles desktop-import bed-bridge; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
         done
     fi

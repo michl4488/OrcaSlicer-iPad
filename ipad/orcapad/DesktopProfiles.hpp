@@ -41,16 +41,21 @@ inline int kind(const Json &doc)
 
 inline Json parse(const std::string &text)
 {
-    std::set<std::string> keys;
+    std::set<std::string> keys[26];
     return Json::parse(text, [&](int depth, Json::parse_event_t event, Json &value) {
         require(depth <= 24, "Profile JSON is too deeply nested.");
-        if (event == Json::parse_event_t::key && depth == 1)
-            require(keys.insert(value.get<std::string>()).second, "Duplicate JSON field.");
+        if (event == Json::parse_event_t::object_start) keys[depth + 1].clear();
+        if (event == Json::parse_event_t::key)
+            require(keys[depth].insert(value.get<std::string>()).second, "Duplicate JSON field.");
         return true;
     });
 }
 
-inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
+} // namespace ipad_profiles
+#include "BedAssets.hpp"
+namespace ipad_profiles {
+
+inline Json inspect(ipad_orca_bed_files *review, const uint8_t *bytes, size_t length, bool archive)
 {
     require(bytes && length && length <= max_total, "Empty or oversized package.");
     Json result = Json::array();
@@ -74,6 +79,7 @@ inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
     require(count <= 512, "Too many ZIP members.");
     size_t total = 0;
     std::map<std::string, Json> entries;
+    Members members;
     for (mz_uint i = 0; i < count; ++i) {
         mz_zip_archive_file_stat st{};
         require(mz_zip_reader_file_stat(&zip, i, &st) && !st.m_is_encrypted, "Unreadable ZIP member.");
@@ -84,6 +90,7 @@ inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
         std::replace(member.begin(), member.end(), '\\', '/');
         require(!member.empty() && member.front() != '/' && member.find(':') == std::string::npos &&
                 ("/" + member + "/").find("/../") == std::string::npos, "Unsafe ZIP member name.");
+        require(members.emplace(member, i).second, "Duplicate ZIP member: " + member);
         if (!boost::iends_with(member, ".json") || member.find("__MACOSX/") == 0) continue;
         require(st.m_uncomp_size && st.m_uncomp_size <= max_profile &&
                 st.m_uncomp_size <= max_total - total && !entries.count(member), "Duplicate or oversized JSON member.");
@@ -98,7 +105,17 @@ inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
         for (const auto &entry : entries) add(entry.second, -1);
     } else {
         const auto &index = manifest->second;
-        require(!index.contains("printer_asset"), "Custom bed assets require a separate desktop export.");
+        std::map<std::string, Json> assets;
+        std::map<std::string, size_t> read;
+        if (index.contains("printer_asset")) {
+            const auto &map = index.at("printer_asset");
+            require(review && map.is_object(), "Missing printer asset map.");
+            for (auto it = map.begin(); it != map.end(); ++it) {
+                auto printer = it.key();
+                std::replace(printer.begin(), printer.end(), '\\', '/');
+                require(assets.emplace(printer, it.value()).second, "Duplicate printer asset mapping.");
+            }
+        }
         std::set<std::string> seen;
         auto listed = [&](const Json &list, int k) {
             require(list.is_array() || list.is_null(), "Bad manifest list.");
@@ -107,6 +124,11 @@ inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
                 std::replace(key.begin(), key.end(), '\\', '/');
                 require(entries.count(key) && seen.insert(key).second, "Missing or duplicate manifest entry.");
                 add(entries.at(key), k);
+                if (assets.count(key)) {
+                    require(k == 0, "Bed assets must reference a printer.");
+                    result.back()["assets"] = review_bed(*review, zip, members, assets.at(key), read);
+                    assets.erase(key);
+                }
             }
         };
         if (index.contains("printer_vendor")) {
@@ -115,6 +137,7 @@ inline Json inspect(const uint8_t *bytes, size_t length, bool archive)
             const char *keys[] = {"printer_config", "filament_config", "process_config"};
             for (int k = 0; k < 3; ++k) if (index.contains(keys[k])) listed(index.at(keys[k]), k);
         }
+        require(assets.empty(), "Bed asset references an unlisted printer.");
         require(seen.size() + 1 == entries.size(), "Package contains unlisted profiles.");
     }
     require(!result.empty(), "Package has no desktop presets.");
@@ -161,7 +184,48 @@ inline void publish(Stage &stage, std::vector<Change> &changes)
     }
 }
 
-inline void apply(orca_presets *live, const Json &plan)
+inline std::map<std::string, std::string> stage_bed(const ipad_orca_bed_files *review, const Json &item,
+                                                    int kind, const files::path &data, const files::path &stage,
+                                                    std::vector<Change> &changes)
+{
+    std::map<std::string, std::string> result;
+    if (!item.contains("assets") || item.at("assets").empty()) return result;
+    require(review && kind == 0 && item.at("assets").is_array(), "Missing bed review.");
+    const auto directory = data / "bed";
+    require(!files::is_symlink(directory), "Refusing a linked bed directory.");
+    for (const auto &slot : item.at("assets")) {
+        const auto &asset = review->items.at(slot.at("index").get<size_t>());
+        require(slot.at("option") == asset.option && !result.count(asset.option), "Wrong bed asset assignment.");
+        // A compact lookup key only. Always compare bytes before reusing a file.
+        const auto crc = mz_crc32(0, reinterpret_cast<const unsigned char *>(asset.bytes.data()), asset.bytes.size());
+        const auto filename = std::to_string(crc) + "-" + std::to_string(asset.bytes.size()) + asset.extension;
+        const auto target = directory / filename;
+        const auto staged = stage / filename;
+        require(!files::is_symlink(target), "Refusing a linked bed file.");
+        if (files::exists(target) || files::exists(staged)) {
+            const auto source = files::exists(target) ? target : staged;
+            require(files::is_regular_file(source) && files::file_size(source) == asset.bytes.size(),
+                    "Conflicting local bed file.");
+            std::ifstream input(source.string(), std::ios::binary);
+            require(std::equal(asset.bytes.begin(), asset.bytes.end(), std::istreambuf_iterator<char>(input),
+                               std::istreambuf_iterator<char>()), "Conflicting bed file contents.");
+        } else {
+            std::ofstream out(staged.string(), std::ios::binary);
+            out.write(asset.bytes.data(), asset.bytes.size());
+            out.close();
+            require(bool(out), "Cannot stage bed file.");
+            if (asset.extension == ".stl") {
+                Slic3r::TriangleMesh mesh;
+                read_model(staged.string(), mesh);
+            }
+            changes.push_back({staged, target, {}, false});
+        }
+        result[asset.option] = target.string();
+    }
+    return result;
+}
+
+inline void apply(orca_presets *live, const ipad_orca_bed_files *review, const Json &plan)
 {
     require(live && plan.is_array() && !plan.empty() && plan.size() <= max_profiles, "Invalid import selection.");
     require(live->app_config.get("preset_folder").empty(), "Switch to the offline preset folder first.");
@@ -177,7 +241,7 @@ inline void apply(orca_presets *live, const Json &plan)
     std::vector<Change> changes;
     std::set<std::pair<int, std::string>> names;
     for (const auto &item : plan) {
-        const auto doc = parse(item.at("document").get<std::string>());
+        auto doc = parse(item.at("document").get<std::string>());
         const int k = kind(doc);
         const auto name = doc.at("name").get<std::string>();
         const bool replace = item.at("replace").get<bool>();
@@ -208,6 +272,13 @@ inline void apply(orca_presets *live, const Json &plan)
                     require(slot != name, "A filament slot still uses " + name);
         } else require(!existing, "Preset already exists: " + name);
 
+        // Never allow a desktop absolute path to select a file on this device.
+        if (k == 0) {
+            for (const auto *key : {"bed_custom_model", "bed_custom_texture"})
+                if (doc.contains(key) && doc.at(key) != "") doc.erase(key);
+        }
+        auto bed = stage_bed(review, item, k, live->data_dir, path, changes);
+        bool applied_bed = false;
         auto input = (path / "input.json").string();
         std::ofstream stream(input, std::ios::binary | std::ios::trunc);
         stream << doc.dump();
@@ -219,13 +290,16 @@ inline void apply(orca_presets *live, const Json &plan)
         int overwrite = 1;
         require(next.bundle->import_json_presets(substitutions, input,
                     [replace](const std::string &) { return replace ? 1 : 0; },
-                    Slic3r::ForwardCompatibilitySubstitutionRule::Enable, overwrite, imported) &&
+                    Slic3r::ForwardCompatibilitySubstitutionRule::Enable, overwrite, imported, "", bed, &applied_bed) &&
                 imported.size() == 1 && substitutions.empty() && next.bundle->error_count() == errors,
                 "Desktop import rejected settings or requires substitutions: " + name);
         auto *saved = collection.find_preset(name, false, true);
         const files::path staged = path / target.lexically_relative(user);
         require(saved && saved->is_user() && saved->file == staged.string() &&
                 saved->inherits() == parent && files::is_regular_file(staged), "Cannot verify saved preset: " + name);
+        for (const auto &asset : bed)
+            require(applied_bed && saved->config.opt_string(asset.first) == asset.second,
+                    "Engine discarded " + asset.first + " for " + name);
         saved->file = target.string();
         saved->is_external = false;
         saved->is_visible = true;
@@ -246,20 +320,20 @@ inline void apply(orca_presets *live, const Json &plan)
 }
 } // namespace ipad_profiles
 
-orca_result ipad_orca_read_profiles(const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out)
+orca_result ipad_orca_read_profiles(ipad_orca_bed_files *review, const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out)
 {
     return orcapad_guard("read desktop profiles", [&]() -> orca_result {
-        if (!out || !orcapad_copy_string(ipad_profiles::inspect(data, count, archive != 0).dump().c_str(), out))
+        if (!out || !orcapad_copy_string(ipad_profiles::inspect(review, data, count, archive != 0).dump().c_str(), out))
             return orcapad_fail(ORCA_STATUS_OUT_OF_MEMORY, "read desktop profiles", "Cannot allocate profile review.");
         return orcapad_ok();
     });
 }
 
-orca_result ipad_orca_import_profiles(orca_presets *live, const char *plan)
+orca_result ipad_orca_import_profiles(orca_presets *live, const ipad_orca_bed_files *review, const char *plan)
 {
     return orcapad_guard("import desktop profiles", [&]() -> orca_result {
         ipad_profiles::require(plan, "Missing profile plan.");
-        ipad_profiles::apply(live, ipad_profiles::Json::parse(plan));
+        ipad_profiles::apply(live, review, ipad_profiles::Json::parse(plan));
         return orcapad_ok();
     });
 }

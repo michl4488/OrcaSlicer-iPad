@@ -13,12 +13,19 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
         var errorDescription: String? { message }
     }
     enum Action: String, Sendable { case add = "Add", skip = "Skip", rename = "Rename", replace = "Replace" }
+    struct Asset: Codable, Sendable {
+        let index: Int
+        let option, member: String
+        let bytes: Int
+    }
     struct Write: Codable, Sendable {
+        let assets: [Asset]?
         let document: String
         let replace: Bool
     }
 
-    enum CodingKeys: String, CodingKey { case kind, name, parent, document }
+    enum CodingKeys: String, CodingKey { case kind, name, parent, document, assets }
+    let assets: [Asset]?
     let id = UUID()
     let kind: Int
     let name: String
@@ -37,6 +44,11 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
     }
 
     var machines: [String] { fields?["compatible_printers"] as? [String] ?? [] }
+    var externalArt: Bool {
+        ["bed_custom_texture", "bed_custom_model"].contains { key in
+            (fields?[key] as? String)?.isEmpty == false && !(assets ?? []).contains { $0.option == key }
+        }
+    }
     var customCode: Bool { fields?.keys.contains { $0.contains("gcode") && $0 != "gcode_flavor" } == true }
 
     /// The catalog maps every installed name to whether it may be replaced.
@@ -52,6 +64,13 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
                   !target.name.hasPrefix("."), !target.name.lowercased().hasSuffix(".json"),
                   target.name.rangeOfCharacter(from: CharacterSet(charactersIn: "<>[]:/\\|?*\"").union(.controlCharacters)) == nil
             else { throw Issue("Choose a valid name for \(row.name).") }
+            if let assets = row.assets {
+                guard row.kind == 0, Set(assets.map(\.option)).count == assets.count,
+                      assets.allSatisfy({ ["bed_custom_texture", "bed_custom_model"].contains($0.option)
+                          && $0.index >= 0 && $0.bytes > 0 }) else {
+                    throw Issue("Invalid bed files for \(row.name).")
+                }
+            }
             guard targets.insert(target).inserted else { throw Issue("Duplicate destination: \(target.name)") }
             if row.action == .replace {
                 guard catalog[target] == true else { throw Issue("Cannot replace \(target.name).") }
@@ -96,7 +115,8 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
                     }
                 }
                 let data = try JSONSerialization.data(withJSONObject: values, options: [.sortedKeys])
-                writes.append(Write(document: String(decoding: data, as: UTF8.self), replace: row.action == .replace))
+                writes.append(Write(assets: row.assets, document: String(decoding: data, as: UTF8.self),
+                                    replace: row.action == .replace))
                 available.insert(Key(kind: row.kind, name: row.destination))
             }
             guard waiting.count < before else {
@@ -114,10 +134,12 @@ import OrcaBridge
 
 struct DesktopBatch: Identifiable, Sendable {
     let id = UUID()
+    let beds: DesktopBedFiles
     var rows: [DesktopProfile]
 
     static func read(_ urls: [URL]) throws -> Self {
         guard (1...32).contains(urls.count) else { throw DesktopProfile.Issue("Choose up to 32 files.") }
+        guard let beds = DesktopBedFiles() else { throw DesktopProfile.Issue("Cannot allocate profile review.") }
         var result = [DesktopProfile]()
         var remaining = 32 * 1024 * 1024
         for url in urls {
@@ -142,7 +164,7 @@ struct DesktopBatch: Identifiable, Sendable {
             if let error { throw error }
             guard let snapshot else { throw DesktopProfile.Issue("File unavailable in Files.") }
             let bytes = try snapshot.get()
-            let text = try EnginePresets.desktopProfiles(bytes, archive: url.pathExtension.lowercased() != "json")
+            let text = try EnginePresets.desktopProfiles(bytes, archive: url.pathExtension.lowercased() != "json", beds: beds)
             remaining -= max(bytes.count, text.utf8.count)
             guard remaining >= 0 else { throw DesktopProfile.Issue("Select fewer profiles at once.") }
             var entries = try JSONDecoder().decode([DesktopProfile].self, from: Data(text.utf8))
@@ -150,7 +172,7 @@ struct DesktopBatch: Identifiable, Sendable {
             for i in entries.indices { entries[i].source = url.lastPathComponent }
             result += entries
         }
-        return Self(rows: result)
+        return Self(beds: beds, rows: result)
     }
 }
 
@@ -161,6 +183,7 @@ struct DesktopImportView: View {
     @State private var confirming = false
     @State private var busy = false
     @State private var feedback: String?
+    private let beds: DesktopBedFiles
     private let catalog: [DesktopProfile.Key: Bool]
 
     init(batch: DesktopBatch, presets: PresetStore) {
@@ -172,6 +195,7 @@ struct DesktopImportView: View {
                     entry.name != presets.selectedName(for: kind)
             }
         }
+        beds = batch.beds
         catalog = installed
         let counts = Dictionary(grouping: batch.rows, by: \.key)
         var initial = batch.rows
@@ -195,6 +219,17 @@ struct DesktopImportView: View {
                         Text(row.name).font(.headline)
                         Text(row.source).font(.caption)
                         if !row.parent.isEmpty { LabeledContent("Inherits", value: row.parent) }
+                        ForEach(row.assets ?? [], id: \.option) { asset in
+                            VStack(alignment: .leading) {
+                                Label(asset.option == "bed_custom_texture" ? "Bed texture" : "Bed model",
+                                      systemImage: asset.option == "bed_custom_texture" ? "photo" : "cube")
+                                Text(asset.member + " · " + ByteCountFormatter.string(
+                                    fromByteCount: Int64(asset.bytes), countStyle: .file)).font(.caption)
+                            }
+                        }
+                        if row.externalArt {
+                            Text("External bed files were not embedded and will not be copied.").foregroundStyle(.orange)
+                        }
                         if row.customCode { Label("Contains G-code settings", systemImage: "exclamationmark.triangle") }
                         if !row.machines.isEmpty {
                             Text("Compatible printers: " + row.machines.joined(separator: ", "))
@@ -268,11 +303,12 @@ struct DesktopImportView: View {
         }
         let reviewed = rows
         let installed = catalog
+        let files = beds
         await store.withExclusiveSession {
             let result = await BackgroundWork.run(operation: "import desktop profiles") {
                 let writes = try DesktopProfile.plan(reviewed, catalog: installed)
                 let data = try JSONEncoder().encode(writes)
-                try engine.importDesktopProfiles(String(decoding: data, as: UTF8.self))
+                try engine.importDesktopProfiles(String(decoding: data, as: UTF8.self), beds: files)
                 return writes.count
             }
             switch result {

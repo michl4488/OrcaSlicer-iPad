@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run only in a fresh, disposable host profile tree.
 #include "orca_bridge.h"
-#include <miniz.h>
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/PrinterBedAssets.hpp"
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
@@ -24,7 +25,8 @@ static void check(orca_result r, bool success = true)
     require(ok == success, ok ? "Invalid import succeeded" : error);
 }
 
-static Json package(const std::string &member, const Json &profile, const Json &index, bool accept = true)
+static Json package(const std::string &member, const Json &profile, Json index, bool accept = true,
+                    ipad_orca_bed_files *files = nullptr, const Slic3r::DynamicPrintConfig *bed = nullptr)
 {
     mz_zip_archive zip{};
     require(mz_zip_writer_init_heap(&zip, 0, 0), "ZIP init");
@@ -33,19 +35,21 @@ static Json package(const std::string &member, const Json &profile, const Json &
         require(mz_zip_writer_add_mem(&zip, path.c_str(), value.data(), value.size(), MZ_DEFAULT_COMPRESSION), "ZIP add");
     };
     add(member, profile);
+    if (bed) require(Slic3r::append_printer_bed_assets(zip, *bed, index, member, 0), "Desktop bed export");
     if (!index.is_null()) add("bundle_structure.json", index);
     void *data = nullptr;
     size_t size = 0;
     require(mz_zip_writer_finalize_heap_archive(&zip, &data, &size), "ZIP finalize");
     mz_zip_writer_end(&zip);
     orca_owned_string text{};
-    auto result = ipad_orca_read_profiles(static_cast<const uint8_t *>(data), size, 1, &text);
+    auto result = ipad_orca_read_profiles(files, static_cast<const uint8_t *>(data), size, 1, &text);
     mz_free(data);
     check(result, accept);
     if (!accept) return {};
     auto root = Json::parse(text.data);
     orca_owned_string_dispose(&text);
     require(root.size() == 1 && root.at(0).at("name") == profile.at("name"), "Wrong archive entry");
+    if (files) return root.at(0);
     return Json::parse(root.at(0).at("document").get<std::string>());
 }
 
@@ -75,7 +79,16 @@ int main(int argc, char **argv)
         };
         restart();
         orca_owned_string bad{};
-        check(ipad_orca_read_profiles(reinterpret_cast<const uint8_t *>("invalid"), 7, 1, &bad), false);
+        check(ipad_orca_read_profiles(nullptr, reinterpret_cast<const uint8_t *>("invalid"), 7, 1, &bad), false);
+        std::unique_ptr<ipad_orca_bed_files, decltype(&ipad_orca_bed_files_free)>
+            files(ipad_orca_bed_files_new(), ipad_orca_bed_files_free);
+        const auto model = fs::path(__FILE__).parent_path().parent_path().parent_path() / "Cube.stl";
+        const auto root = fs::path(argv[2]);
+        auto read = [](const fs::path &path) {
+            std::ifstream input(path, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(input), {});
+        };
+        std::string savedModel;
         for (const bool a1 : {true, false}) {
             const std::string vendor = a1 ? "A1" : "MK4";
             const char *machine = a1 ? "Bambu Lab A1 0.4 nozzle" : "Prusa MK4 0.4 nozzle";
@@ -101,24 +114,24 @@ int main(int argc, char **argv)
             invalid["inherits"] = "Missing parent";
             auto broken = plan;
             broken.push_back(item(invalid));
-            check(ipad_orca_import_profiles(handle, broken.dump().c_str()), false);
+            check(ipad_orca_import_profiles(handle, nullptr, broken.dump().c_str()), false);
             const auto file = dir / "process" / (target + ".json");
             require(!fs::exists(file) && resolved() == original, "Failed batch changed active data");
             auto collision = dir / "process" / (target + ".info");
             std::ofstream(collision) << "preserve user data";
-            check(ipad_orca_import_profiles(handle, plan.dump().c_str()), false);
+            check(ipad_orca_import_profiles(handle, nullptr, plan.dump().c_str()), false);
             require(!fs::exists(file) && fs::file_size(collision) == 18, "Publication rollback failed");
             fs::remove(collision);
-            check(ipad_orca_import_profiles(handle, plan.dump().c_str()));
-            check(ipad_orca_import_profiles(handle, plan.dump().c_str()), false);
+            check(ipad_orca_import_profiles(handle, nullptr, plan.dump().c_str()));
+            check(ipad_orca_import_profiles(handle, nullptr, plan.dump().c_str()), false);
             require(fs::exists(file) && resolved() == original, "Incorrect publication");
             auto updated = profile;
             updated["sparse_infill_density"] = "24%";
             auto replace = Json::array({item(updated, true)});
-            check(ipad_orca_import_profiles(handle, replace.dump().c_str()));
+            check(ipad_orca_import_profiles(handle, nullptr, replace.dump().c_str()));
             auto system = profile;
             system["name"] = system["print_settings_id"] = process;
-            check(ipad_orca_import_profiles(handle, Json::array({item(system, true)}).dump().c_str()), false);
+            check(ipad_orca_import_profiles(handle, nullptr, Json::array({item(system, true)}).dump().c_str()), false);
             const auto printer_name = vendor + " local printer", pla_name = vendor + " local PLA";
             auto printer = Json{{"name", printer_name}, {"inherits", machine}, {"version", profile.at("version")},
                                 {"printer_settings_id", printer_name}, {"from", "User"}};
@@ -128,18 +141,91 @@ int main(int argc, char **argv)
             printer = package("printer/local.json", printer, Json{{"printer_config", {"printer/local.json"}}});
             pla = package("Vendor/local.json", pla, Json{{"printer_vendor", Json::array({
                 Json{{"vendor", vendor}, {"filament_path", Json::array({"Vendor/local.json"})}}})}});
-            auto pair = Json::array({item(printer), item(pla)});
-            check(ipad_orca_import_profiles(handle, pair.dump().c_str()));
+            const auto texture = root / (a1 ? "example.svg" : "example.png");
+            if (a1) {
+                std::ofstream(texture) << R"(<svg width="40" height="20"><rect width="40" height="20" fill="red"/></svg>)";
+            } else {
+                size_t size = 0;
+                const uint8_t rgb[] = {255, 0, 0, 0, 255, 0};
+                void *png = tdefl_write_image_to_png_file_in_memory(rgb, 2, 1, 3, &size);
+                require(png && size, "PNG generation");
+                std::ofstream(texture, std::ios::binary).write(static_cast<const char *>(png), size);
+                mz_free(png);
+            }
+            Slic3r::DynamicPrintConfig bed;
+            bed.option<Slic3r::ConfigOptionString>("bed_custom_texture", true)->value = texture.string();
+            bed.option<Slic3r::ConfigOptionString>("bed_custom_model", true)->value = model.string();
+            printer["bed_custom_model"] = "D:/a/foreign/path.stl";
+            const std::string entry = "printer/local.json";
+            Json manifest{{"printer_config", {entry}}};
+            auto missing = manifest;
+            missing["printer_asset"][entry]["bed_custom_model"] = "bed/0/model.stl";
+            package(entry, printer, missing, false, files.get());
+            missing["printer_asset"][entry]["bed_custom_model"] = "bed/../model.stl";
+            package(entry, printer, missing, false, files.get());
+            auto damaged = bed;
+            const auto invalidTexture = root / (a1 ? "invalid.svg" : "invalid.png");
+            std::ofstream(invalidTexture) << "invalid";
+            damaged.option<Slic3r::ConfigOptionString>("bed_custom_texture")->value = invalidTexture.string();
+            package(entry, printer, manifest, false, files.get(), &damaged);
+            auto row = package(entry, printer, manifest, true, files.get(), &bed);
+            require(row.at("assets").size() == 2, "Missing bed review");
+            row["replace"] = false;
+            auto pair = Json::array({row, item(pla)});
+            auto wrong = pair;
+            wrong[0]["assets"][0]["index"] = 999;
+            check(ipad_orca_import_profiles(handle, files.get(), wrong.dump().c_str()), false);
+            auto count = [&]() {
+                const auto folder = root / "bed";
+                return fs::exists(folder) ? std::distance(fs::directory_iterator(folder), fs::directory_iterator()) : 0;
+            };
+            const auto before = count();
+            const auto invalidModel = root / "invalid.stl";
+            std::ofstream(invalidModel) << "not a mesh";
+            damaged = bed;
+            damaged.option<Slic3r::ConfigOptionString>("bed_custom_model")->value = invalidModel.string();
+            auto invalidBed = package(entry, printer, manifest, true, files.get(), &damaged);
+            invalidBed["replace"] = false;
+            check(ipad_orca_import_profiles(handle, files.get(), Json::array({invalidBed}).dump().c_str()), false);
+            require(count() == before, "Invalid model leaked files");
+            const auto blocker = dir / "filament" / (pla_name + ".info");
+            fs::create_directories(blocker.parent_path());
+            std::ofstream(blocker) << "keep";
+            check(ipad_orca_import_profiles(handle, files.get(), pair.dump().c_str()), false);
+            require(count() == before && read(blocker) == "keep", "Bed rollback");
+            fs::remove(blocker);
+            check(ipad_orca_import_profiles(handle, files.get(), pair.dump().c_str()));
+            require(count() == (a1 ? 2 : 3), "Expected shared model and distinct textures");
             restart();
             check(ipad_orca_restore_presets(handle, printer_name.c_str(), pla_name.c_str(), target.c_str()));
             const auto current = resolved();
+            orca_owned_string dump{};
+            check(orca_presets_config_dump(handle, 0, 1, &dump));
+            const auto config = Json::parse(dump.data);
+            orca_owned_string_dispose(&dump);
+            const auto path = config.at("bed_custom_model").get<std::string>();
+            const auto art = config.at("bed_custom_texture").get<std::string>();
+            require(fs::path(path).parent_path() == root / "bed" && read(path) == read(model), "Wrong model");
+            require(fs::path(art).parent_path() == root / "bed" && read(art) == read(texture), "Wrong texture");
+            if (a1) savedModel = path;
+            require(savedModel == path, "Model was not shared");
+            orca_owned_string data{};
+            check(ipad_orca_bed_mesh(path.c_str(), &data));
+            require(data.length == 12 * 9 * sizeof(float), "Cube mesh");
+            orca_owned_string_dispose(&data);
+            if (a1) {
+                uint32_t w, h;
+                check(ipad_orca_bed_svg(art.c_str(), &data, &w, &h));
+                require(w == 1536 && h == 768 && data.length == w*h*4 && uint8_t(data.data[0]) == 255, "SVG pixels");
+                orca_owned_string_dispose(&data);
+            }
             for (const auto *key : {"layer_height", "nozzle_diameter", "printable_area", "sparse_infill_pattern",
                                     "nozzle_temperature", "filament_type", "textured_plate_temp", "outer_wall_speed"})
                 require(original.at(key) == current.at(key), std::string("Wrong inherited ") + key);
             require(current.at("filament_flow_ratio") == "0.97", "Lost filament override");
             require(current.at("sparse_infill_density") == "24%", "Wrong density after restart");
-            check(ipad_orca_import_profiles(handle, replace.dump().c_str()), false);
-            std::cout << vendor << " package, rejection, replacement and restart passed.\n";
+            check(ipad_orca_import_profiles(handle, nullptr, replace.dump().c_str()), false);
+            std::cout << vendor << " package, bed art, rollback, replacement and restart passed.\n";
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

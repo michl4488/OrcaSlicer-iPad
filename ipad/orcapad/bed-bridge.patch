@@ -1,0 +1,78 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1362,6 +1362,11 @@
+ /// the file — keep it permanently by saving it as a user preset. The
+ /// imported name comes back through `out_name`.
+-orca_result ipad_orca_read_profiles(const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out);
+-orca_result ipad_orca_import_profiles(orca_presets *live, const char *plan);
++typedef struct ipad_orca_bed_files ipad_orca_bed_files;
++ipad_orca_bed_files *ipad_orca_bed_files_new(void);
++void ipad_orca_bed_files_free(ipad_orca_bed_files *review);
++orca_result ipad_orca_bed_mesh(const char *path, orca_owned_string *out);
++orca_result ipad_orca_bed_svg(const char *path, orca_owned_string *out, uint32_t *width, uint32_t *height);
++orca_result ipad_orca_read_profiles(ipad_orca_bed_files *review, const uint8_t *data, uint32_t count, uint8_t archive, orca_owned_string *out);
++orca_result ipad_orca_import_profiles(orca_presets *live, const ipad_orca_bed_files *review, const char *plan);
+
+ orca_result orca_presets_import_preset(orca_presets *presets, const char *path,
+diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
+--- a/Sources/OrcaBridge/EnginePresets.swift
++++ b/Sources/OrcaBridge/EnginePresets.swift
+@@ -4,4 +4,35 @@
+ import Foundation
+ import OrcaBridgeCore
++
++/// Owns the bounded, immutable ZIP member copies for a single Files review.
++/// All C++ reads and writes go through the bridge's serialized engine guard.
++public final class DesktopBedFiles: @unchecked Sendable {
++    fileprivate let handle: OpaquePointer
++    public init?() {
++        guard let value = ipad_orca_bed_files_new() else { return nil }
++        handle = value
++    }
++    deinit { ipad_orca_bed_files_free(handle) }
++
++    public static func triangles(at path: String) throws -> Data {
++        var buffer = orca_owned_string()
++        defer { orca_owned_string_dispose(&buffer) }
++        try BridgeResult.consume(ipad_orca_bed_mesh(path, &buffer), operation: "read bed model")
++        guard let data = buffer.data, buffer.length > 0, buffer.length % 36 == 0 else {
++            throw CocoaError(.fileReadCorruptFile)
++        }
++        return Data(bytes: data, count: Int(buffer.length))
++    }
++
++    public static func texture(at path: String) throws -> (rgba: Data, width: Int, height: Int) {
++        var buffer = orca_owned_string()
++        var width: UInt32 = 0, height: UInt32 = 0
++        defer { orca_owned_string_dispose(&buffer) }
++        try BridgeResult.consume(ipad_orca_bed_svg(path, &buffer, &width, &height), operation: "read bed texture")
++        guard let data = buffer.data, width > 0, height > 0, width <= 1536, height <= 1536,
++              buffer.length == UInt64(width * height * 4) else { throw CocoaError(.fileReadCorruptFile) }
++        return (Data(bytes: data, count: Int(buffer.length)), Int(width), Int(height))
++    }
++}
+
+ /// Preset kinds (must match `orca_bridge.h`).
+@@ -831,9 +862,9 @@
+     /// Imports one preset json (kind inferred from its option keys).
+     /// Returns the imported (session) preset name.
+-    public static func desktopProfiles(_ data: Data, archive: Bool) throws -> String {
++    public static func desktopProfiles(_ data: Data, archive: Bool, beds: DesktopBedFiles) throws -> String {
+         let operation = "inspect desktop profiles"
+         var result = orca_owned_string()
+         try data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+-            try BridgeResult.consume(ipad_orca_read_profiles(buffer.bindMemory(to: UInt8.self).baseAddress,
++            try BridgeResult.consume(ipad_orca_read_profiles(beds.handle, buffer.bindMemory(to: UInt8.self).baseAddress,
+                                                             UInt32(clamping: buffer.count), archive ? 1 : 0, &result),
+                                      operation: operation)
+@@ -842,7 +873,7 @@
+     }
+
+-    public func importDesktopProfiles(_ plan: String) throws {
++    public func importDesktopProfiles(_ plan: String, beds: DesktopBedFiles) throws {
+         try withLockedHandle { handle in
+-            try BridgeResult.consume(ipad_orca_import_profiles(handle, plan), operation: "import desktop profiles")
++            try BridgeResult.consume(ipad_orca_import_profiles(handle, beds.handle, plan), operation: "import desktop profiles")
+         }
+     }

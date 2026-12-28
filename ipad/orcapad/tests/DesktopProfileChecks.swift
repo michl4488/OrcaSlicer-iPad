@@ -5,7 +5,7 @@ func testPlan() throws {
     let local = Row.Key(kind: 1, name: "Local")
     let installed = [system: false, local: true]
     func row(_ name: String, _ kind: Int, parent: String = "", action: Row.Action = .add,
-             rename: String = "") throws -> Row {
+             rename: String = "", art: Bool = false) throws -> Row {
         let id = ["printer_settings_id", "filament_settings_id", "print_settings_id"][kind]
         var doc: [String: Any] = ["name": name, "inherits": parent, "version": "2.5.4", id: name]
         if kind == 1 {
@@ -13,7 +13,10 @@ func testPlan() throws {
             doc["compatible_printers"] = ["Custom"]
         }
         let json = String(decoding: try JSONSerialization.data(withJSONObject: doc), as: UTF8.self)
-        let info: [String: Any] = ["kind": kind, "name": name, "parent": parent, "document": json]
+        var info: [String: Any] = ["kind": kind, "name": name, "parent": parent, "document": json]
+        if art {
+            info["assets"] = [["index": 2, "member": "bed/0/model.stl", "option": "bed_custom_model", "bytes": 84]]
+        }
         var value = try JSONDecoder().decode(Row.self, from: JSONSerialization.data(withJSONObject: info))
         value.action = action
         value.newName = rename
@@ -23,11 +26,15 @@ func testPlan() throws {
         precondition((try? Row.plan(input, catalog: installed)) == nil)
     }
 
-    let machine = try row("Custom", 0, parent: "A1", action: .rename, rename: "New A1")
+    let machine = try row("Custom", 0, parent: "A1", action: .rename, rename: "New A1", art: true)
     let child = try row("Child", 0, parent: "Custom")
     let filament = try row("Local", 1, action: .rename, rename: "PLA copy")
     let writes = try Row.plan([child, machine, filament], catalog: installed)
     let values = try writes.map { try JSONSerialization.jsonObject(with: Data($0.document.utf8)) as! [String: Any] }
+    precondition(writes[0].assets?.first?.index == 2 && writes[2].assets == nil)
+    rejected([try row("Bad", 1, art: true)])
+    let skipped = try Row.plan([row("Skip", 0, action: .skip, art: true), filament], catalog: installed)
+    precondition(skipped.count == 1 && skipped[0].assets == nil)
     precondition(values[0]["name"] as? String == "New A1")
     precondition(values[0]["inherits"] as? String == "A1")
     precondition(values[1]["compatible_printers"] as? [String] == ["New A1"])

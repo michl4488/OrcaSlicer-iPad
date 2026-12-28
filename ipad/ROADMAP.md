@@ -23,7 +23,7 @@ Each version number corresponds to the milestone below. Record verification in t
 
 ## Desktop profile import
 
-The [desktop package importer](orcapad/README.md#desktop-packages) now stages multiple files for review. Host tests cover A1 and MK4 round trips with generated archives. Independent desktop exports, embedded bed assets, Files and iCloud Drive validation remain open. The earlier single-file, legacy INI and vendor folder paths remain available.
+The [desktop package importer](orcapad/README.md#desktop-packages) now stages multiple files for review. Host tests cover A1 and MK4 round trips with generated archives. Embedded printer bed textures and models now follow the reviewed printer selection. Independent desktop exports, Metal appearance, Files and iCloud Drive validation remain open. The earlier single-file, legacy INI and vendor folder paths remain available.
 
 - Check real OrcaSlicer desktop exports and reuse the original import routines for `.orca_printer`, `.orca_filament` and ZIP profile archives. Allow selecting multiple printer, filament and process presets in Files, including iCloud Drive.
 - Preview the profiles and report missing dependencies or incompatible settings. For name conflicts, offer Skip, Rename or explicit Replace. Keep system presets intact and preserve user data on cancellation or failure.
