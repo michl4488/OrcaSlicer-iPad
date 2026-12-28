@@ -464,6 +464,12 @@ def check_engine(stage):
     check_text(engine / "PerimeterGenerator.cpp", ["apply_extra_perimeters(infill_exp, surface.expolygon)",
                "apply_extra_perimeters(result.infill, all_surfaces[surface_idx].expolygon)",
                "detect_bridging_direction(hanging, lower_slices_below_walls)"])
+    check_text(engine / "GCode/GCodeProcessor.cpp",
+               ["format_line_M73_stop_float = [this, format_time_float]", "if (this->m_disable_m73)"])
+    check_text(engine / "GCode.cpp", ["overhang_fan_active(pre_processed_point.overlap",
+               "std::adjacent_find(new_points.begin(), last_point", "wall_order->placed, wall_order->next"],
+               ["pre_fan_enabled && cur_fan_enabled"])
+    check_text(engine / "GCode/SeamPlacer.cpp", ["!follows_direction && !turns_before_outer_wall"])
 
 
 def check(stage, pad):

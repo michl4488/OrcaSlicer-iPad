@@ -22,7 +22,14 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 - **#18530** Seven failures cleared across eleven cases. Curved modifier boundaries preserve top lines, a 0.15 mm strip without top shells stays clear and less than 1 mm of the tested inner wall centerline intersects top extrusion.
 - **#18621** Ten failures cleared across 36 Classic and Arachne cases. Spans over thin walls produced more than 100 mm of bridge paths per test deck. Unsupported ledges and corners remained unbridged.
 
-Next check #18658 with M73 disabled across multiple pauses, then #18599 fan commands and #18593 staggered seams. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Output regressions](orcapad/tests/OutputChecks.cpp) on 2026-12-28 used the cached Linux host engine with the staged fixes. Six of 29 cases passed before the changes, all 29 after. The final suite also checked seam starts in exported moves.
+
+- **#18658** Disabling M73 now removes both stray M73 C0.01 lines while retaining all three M601 pauses. With M73 enabled the command stream was unchanged.
+- **#18599** Fan values matched at 31 positions in both wall directions. Supported ends and the overhang reached 20% and 100% respectively. The arc fixture retained curved moves.
+- **#18593** Twenty failing seam cases cleared. Across both generators, three wall orders, two directions and internal reversal on/off, exported starts on two layers matched placement within 0.01 mm.
+- **A1 control** The 20 mm cube produced 100 layers with all 16,586 commands unchanged. Only the timestamp differed. Critical warning 1000C001 persisted. This compares two host runs, with no independent desktop or physical validation.
+
+Next check #18618 support regeneration after wall changes and whether #18367 reaches the offline client. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

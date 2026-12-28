@@ -40,7 +40,7 @@ Keep sanitizer logs separate from release timings. These are upstream engine con
 
 ### Desktop regressions
 
-Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch) and [geometry-fixes.patch](geometry-fixes.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
+Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch), [geometry-fixes.patch](geometry-fixes.patch) and [output-fixes.patch](output-fixes.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
 
 - [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
 - [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.
@@ -48,8 +48,11 @@ Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) 
 - [#18675 by ZimengXiong](https://github.com/OrcaSlicer/OrcaSlicer/commit/07a536bc23763bc1cf8b17f714aa0ae3cb6399dc) keeps the orientation of even Arachne wall lines so neighboring holes stay clear.
 - [#18530 by kisslorand](https://github.com/OrcaSlicer/OrcaSlicer/commit/c3dcbbfa9153b5770747e4c78291a113e12c2e76) filters exposed tops before distributing them to modifier regions. Pass the fill boundary explicitly in 2.5.4 and retain its global spiral mode guard. This pin has no per-range spiral mode.
 - [#18621 by RF47 and andrewleek](https://github.com/OrcaSlicer/OrcaSlicer/commit/8d1f7b8ea95c3294a77e7827cdf95d067dcf0cd8) considers anchors under the walls of the same island before adding overhang perimeters.
+- [#18658 by raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/dce2cf81535b929d789e766c23a4addd155af958) honors disabled M73 for fractional countdowns before pauses.
+- [#18599 by valerii-bokhan](https://github.com/OrcaSlicer/OrcaSlicer/commit/15cba7c8e49d787b4c0f152519bd4d74741161b0) uses the outgoing segment's support for fan changes and excludes the final point from arc splitting.
+- [#18593 by ianalexis](https://github.com/OrcaSlicer/OrcaSlicer/commit/510c646234ca5705c13d3edae25a9eca82a0d21a) staggers starts according to wall order and direction. The 2.5.4 adaptation keeps the history local to each perimeter pass, skips deferred walls during lookahead and uses the [desktop outer wall predicate](https://github.com/OrcaSlicer/OrcaSlicer/blob/510c646234ca5705c13d3edae25a9eca82a0d21a/src/libslic3r/ExtrusionEntity.hpp#L569).
 
-[GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry and desktop regression commands compile the five staged engine translation units and link them ahead of the archive. The runner creates disposable profile folders, checks the original slicing pipeline and reads the generated Mini 1 file locally.
+[GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry check links five staged translation units first. The desktop and output checks also link the three G-code units. [OutputChecks.cpp](tests/OutputChecks.cpp) exercises the processor, cooling and seam regressions with local exports. The A1 control reports the known critical warning separately and rejects unexpected critical warnings. It does not authorize printing or change the app export policy.
 
 ```bash
 work=$(mktemp -d)
@@ -57,6 +60,8 @@ bash ipad/orcapad/link-host.sh "$work/geometry" --geometry
 "$work/geometry"
 bash ipad/orcapad/link-host.sh "$work/fixes" --desktop-fixes
 bash ipad/orcapad/tests/desktop-fixes.sh "$work/fixes"
+bash ipad/orcapad/link-host.sh "$work/output" --output
+bash ipad/orcapad/tests/output.sh "$work/output"
 ```
 
 ### Pencil stroke regression

@@ -1,0 +1,205 @@
+diff --git a/src/libslic3r/GCode.cpp b/src/libslic3r/GCode.cpp
+--- a/src/libslic3r/GCode.cpp
++++ b/src/libslic3r/GCode.cpp
+@@ -8558,5 +8558,6 @@
+                                 const std::vector<const ExtrusionEntity*>& region_perimeters,
+                                 const Point*                               start_point,
+-                                const WipeInwardSupport*                   wipe_support)
++                                const WipeInwardSupport*                   wipe_support,
++                                WallOrder*                                 wall_order)
+ {
+     // get a copy; don't modify the orientation of the original loop object otherwise
+@@ -8583,5 +8584,6 @@
+     if (!m_config.spiral_mode && description == "perimeter") {
+         assert(m_layer != nullptr);
+-        m_seam_placer.place_seam(m_layer, loop, last_pos, seam_overhang);
++        assert(wall_order != nullptr);
++        m_seam_placer.place_seam(m_layer, loop, last_pos, seam_overhang, wall_order->placed, wall_order->next);
+     } else
+         loop.split_at(last_pos, false);
+@@ -8909,5 +8911,6 @@
+                                   double                                     speed,
+                                   const std::vector<const ExtrusionEntity*>& region_perimeters,
+-                                  const WipeInwardSupport*                   wipe_support)
++                                  const WipeInwardSupport*                   wipe_support,
++                                  WallOrder*                                 wall_order)
+ {
+     if (const ExtrusionPath* path = dynamic_cast<const ExtrusionPath*>(&entity))
+@@ -8916,5 +8919,5 @@
+         return this->extrude_multi_path(*multipath, description, speed);
+     else if (const ExtrusionLoop* loop = dynamic_cast<const ExtrusionLoop*>(&entity))
+-        return this->extrude_loop(*loop, description, speed, region_perimeters, nullptr, wipe_support);
++        return this->extrude_loop(*loop, description, speed, region_perimeters, nullptr, wipe_support, wall_order);
+     else
+         throw Slic3r::InvalidArgument("Invalid argument supplied to extrude()");
+@@ -8953,4 +8956,5 @@
+ std::string GCode::extrude_perimeters(const Print &print, const std::vector<ObjectByExtruder::Island::Region> &by_region, bool is_first_layer, bool is_infill_first, bool unsupported_loops_only)
+ {
++    WallOrder wall_order;
+     std::string gcode;
+     for (const ObjectByExtruder::Island::Region &region : by_region)
+@@ -8997,9 +9001,16 @@
+                         wipe_support->append(*ee);
+
+-            for (const ExtrusionEntity* ee : region.perimeters) {
+-                if (defer_unsupported && waits_for_infill(ee) != unsupported_loops_only)
+-                    continue;
++            // Skip deferred walls when identifying the actual next loop.
++            auto next_wall = [&](auto it) {
++                while (it != region.perimeters.end() && defer_unsupported && waits_for_infill(*it) != unsupported_loops_only)
++                    ++it;
++                return it;
++            };
++            for (auto it = next_wall(region.perimeters.begin()); it != region.perimeters.end();) {
++                const ExtrusionEntity *ee = *it;
++                it = next_wall(std::next(it));
++                wall_order.next = it == region.perimeters.end() ? nullptr : dynamic_cast<const ExtrusionLoop *>(*it);
+                 gcode += this->extrude_entity(*ee, "perimeter", -1., region.perimeters,
+-                                             wipe_support ? &*wipe_support : nullptr);
++                                             wipe_support ? &*wipe_support : nullptr, &wall_order);
+                 if (wipe_support)
+                     wipe_support->append(*ee);
+@@ -9810,10 +9821,12 @@
+                 path_overhang_fan_active = new_points.front().overlap <= fan_overlap_threshold;
+                 // An overhang-fan state change needs separate extrusion moves so the cooling buffer can insert
+-                // the corresponding fan command between them.
++                // the corresponding fan command between them. No move starts at the last point, so its state does not
++                // count.
++                const auto last_point = std::prev(new_points.end());
+                 requires_segmented_extrusion = requires_segmented_extrusion ||
+-                    std::adjacent_find(new_points.begin(), new_points.end(), [fan_overlap_threshold](const ProcessedPoint &previous,
+-                                                                                                      const ProcessedPoint &current) {
++                    std::adjacent_find(new_points.begin(), last_point, [fan_overlap_threshold](
++                                       const ProcessedPoint &previous, const ProcessedPoint &current) {
+                         return (previous.overlap <= fan_overlap_threshold) != (current.overlap <= fan_overlap_threshold);
+-                    }) != new_points.end();
++                    }) != last_point;
+             }
+     }
+@@ -10235,6 +10248,2 @@
+         m_writer.set_speed(gcode, last_set_speed, "", comment);
+         Vec3d prev            = this->point_to_gcode_quantized(new_points[0].p);
+-        bool pre_fan_enabled = false;
+-        bool cur_fan_enabled = false;
+-        if( m_enable_cooling_markers && enable_overhang_bridge_fan)
+-            pre_fan_enabled = overhang_fan_active(new_points[0].overlap, overhang_fan_threshold, path.role());
+@@ -10242,5 +10251,2 @@
+-        if(path.role() == erInternalBridgeInfill) // ORCA: Add support for separate internal bridge fan speed control
+-            pre_fan_enabled = true;
+-
+         double path_length = 0.;
+         for (size_t i = 1; i < new_points.size(); i++) {
+@@ -10252,7 +10258,9 @@
+             if (m_enable_cooling_markers) {
+                 if (enable_overhang_bridge_fan) {
+-                    cur_fan_enabled = overhang_fan_active(processed_point.overlap, overhang_fan_threshold, path.role());
+-                    append_role_based_fan_marker(erOverhangPerimeter, "_OVERHANG"sv, pre_fan_enabled && cur_fan_enabled);
+-                    pre_fan_enabled = cur_fan_enabled;
++                    // A point's overlap, like its speed, is that of the segment leaving it. The next segment has no
++                    // say, or the fan would depend on which way the wall is printed.
++                    const bool overhang_fan = overhang_fan_active(pre_processed_point.overlap, overhang_fan_threshold,
++                                                                  path.role());
++                    append_role_based_fan_marker(erOverhangPerimeter, "_OVERHANG"sv, overhang_fan);
+
+                     // ORCA: Add support for separate internal bridge fan speed control
+diff --git a/src/libslic3r/GCode.hpp b/src/libslic3r/GCode.hpp
+--- a/src/libslic3r/GCode.hpp
++++ b/src/libslic3r/GCode.hpp
+@@ -568,4 +568,9 @@
+     void            mass_load_limited_machine_acceleration(const PrintStatistics &curr_print_statistics, const Print &print,
+                                                            double &y_acceleration_limit_res, double &accumulated_mass_res);
++    // Per extrusion pass, shared only by walls in that pass.
++    struct WallOrder {
++        SeamPlacer::PlacedOuterWalls placed;
++        const ExtrusionLoop *next = nullptr;
++    };
+     // Orca: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
+     // should be executed
+@@ -574,5 +579,6 @@
+                                double                                     speed             = -1.,
+                                const std::vector<const ExtrusionEntity*>& region_perimeters = {},
+-                               const WipeInwardSupport*                   wipe_support      = nullptr);
++                               const WipeInwardSupport*                   wipe_support      = nullptr,
++                               WallOrder*                                 wall_order        = nullptr);
+     // Orca: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
+     // should be executed
+@@ -582,5 +588,6 @@
+                              const std::vector<const ExtrusionEntity*>& region_perimeters = {},
+                              const Point*                               start_point       = nullptr,
+-                             const WipeInwardSupport*                   wipe_support      = nullptr);
++                             const WipeInwardSupport*                   wipe_support      = nullptr,
++                             WallOrder*                                 wall_order        = nullptr);
+     std::string extrude_multi_path(const ExtrusionMultiPath& multipath, const std::string& description = "", double speed = -1.);
+     std::string extrude_path(const ExtrusionPath& path, const std::string& description = "", double speed = -1.);
+diff --git a/src/libslic3r/GCode/GCodeProcessor.cpp b/src/libslic3r/GCode/GCodeProcessor.cpp
+--- a/src/libslic3r/GCode/GCodeProcessor.cpp
++++ b/src/libslic3r/GCode/GCodeProcessor.cpp
+@@ -1240,5 +1240,7 @@
+     };
+
+-    auto format_line_M73_stop_float = [format_time_float](const std::string& mask, float time) {
++    auto format_line_M73_stop_float = [this, format_time_float](const std::string& mask, float time) {
++        if (this->m_disable_m73)
++            return std::string("");
+         char line_M73[64];
+         sprintf(line_M73, mask.c_str(), format_time_float(time).c_str());
+diff --git a/src/libslic3r/GCode/SeamPlacer.cpp b/src/libslic3r/GCode/SeamPlacer.cpp
+--- a/src/libslic3r/GCode/SeamPlacer.cpp
++++ b/src/libslic3r/GCode/SeamPlacer.cpp
+@@ -2319,6 +2319,13 @@
+ }
+
++static bool is_outer_wall(const ExtrusionLoop &loop)
++{
++    return loop.inset_idx == 0 ||
++           std::any_of(loop.paths.begin(), loop.paths.end(), [](const ExtrusionPath &path) { return path.role() == erExternalPerimeter; });
++}
++
+ void SeamPlacer::place_seam(const Layer *layer, ExtrusionLoop &loop,
+-                            const Point &last_pos, float& overhang) const {
++                            const Point &last_pos, float& overhang,
++                            PlacedOuterWalls &placed_outer_walls, const ExtrusionLoop *next_loop) const {
+   using namespace SeamPlacerImpl;
+   const PrintObject *po = layer->object();
+@@ -2383,4 +2390,12 @@
+   Point seam_point = Point::new_scale(seam_position.x(), seam_position.y());
+   overhang = layer_perimeters.points[seam_index].unsupported_dist;
++
++  const Perimeter *outer_wall = &layer_perimeters.points[closest_perimeter_point_index].perimeter;
++  const bool is_ccw = loop.is_counter_clockwise();
++  const auto placed_outer_wall = placed_outer_walls.find(outer_wall);
++  const bool outer_placed = placed_outer_wall != placed_outer_walls.end();
++  const bool follows_direction = outer_placed && placed_outer_wall->second == is_ccw;
++  if (outer_placed || is_outer_wall(loop))
++    placed_outer_walls[outer_wall] = is_ccw;
+
+   if (loop.role() == ExtrusionRole::erPerimeter) { //Hopefully inner perimeter
+@@ -2429,5 +2444,12 @@
+       depth = std::max(loop.paths[projected_point.path_idx].width, depth);
+       // Whole laps end where they started; dropping them keeps the walk below one lap. The walk measures in XY.
+-      depth = std::fmod(depth, static_cast<float>(unscale<double>(loop.polygon().length())));
++      const float lap = static_cast<float>(unscale<double>(loop.polygon().length()));
++      depth = std::fmod(depth, lap);
++      // Each wall starts ahead of the previous one, in the direction that one was printed. The exception is an outer
++      // wall printed the other way: the nozzle turns at the end of the inner wall, where a blob stays hidden.
++      const bool turns_before_outer_wall = !outer_placed && next_loop != nullptr &&
++                                           is_outer_wall(*next_loop) && next_loop->polygon().is_counter_clockwise() != is_ccw;
++      if (!follows_direction && !turns_before_outer_wall)
++        depth = lap - depth;
+
+       while (depth > 0.0f) {
+diff --git a/src/libslic3r/GCode/SeamPlacer.hpp b/src/libslic3r/GCode/SeamPlacer.hpp
+--- a/src/libslic3r/GCode/SeamPlacer.hpp
++++ b/src/libslic3r/GCode/SeamPlacer.hpp
+@@ -169,5 +169,10 @@
+   const std::string &precise_seam_warning() const { return m_precise_seam_warning; }
+
+-  void place_seam(const Layer *layer, ExtrusionLoop &loop, const Point &last_pos, float& overhang) const;
++  // Outer walls whose seam was already placed, and whether the last wall printed on each runs counter-clockwise.
++  using PlacedOuterWalls = std::unordered_map<const SeamPlacerImpl::Perimeter*, bool>;
++
++  // next_loop is the wall printed after this one, if it is a loop.
++  void place_seam(const Layer *layer, ExtrusionLoop &loop, const Point &last_pos, float& overhang,
++                  PlacedOuterWalls &placed_outer_walls, const ExtrusionLoop *next_loop = nullptr) const;
+ private:
+   std::string m_precise_seam_warning;
