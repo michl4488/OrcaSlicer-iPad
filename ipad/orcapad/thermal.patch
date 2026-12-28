@@ -1,0 +1,31 @@
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -1173,4 +1173,5 @@
+             }
+             SliceWarningsList(warnings: outcome.result.warnings)
++            BedReviewButton(outcome: outcome).id(outcome.jobID)
+         }
+     }
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -100,5 +100,5 @@
+                                 .accessibilityIdentifier("preview.staleSlice")
+                         }
+-                        PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings))
++                        PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings), outcome: outcome)
+                             .id(outcome.jobID)
+                     }
+@@ -1472,4 +1472,5 @@
+ private struct PreviewWarnings: View {
+     let list: SliceWarningsList
++    let outcome: CompletedSlice
+     @State private var presented = false
+
+@@ -1499,4 +1500,5 @@
+                     ScrollView {
+                         list.frame(maxWidth: .infinity, alignment: .leading).padding()
++                        BedReviewButton(outcome: outcome).padding(.horizontal)
+                     }
+                     .navigationTitle("Slicing warnings")

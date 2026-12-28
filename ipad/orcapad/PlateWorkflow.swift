@@ -207,6 +207,7 @@ struct PlateWorkflowView: View {
                     String(format: "%.1f min", outcome.result.timeEstimateSeconds / 60))
                 LabeledContent("G-code", value: "\(outcome.result.gcodeBytes) bytes")
                 SliceWarningsList(warnings: outcome.result.warnings)
+                BedReviewButton(outcome: outcome).id(outcome.jobID)
                 action("Show sliced layers", "square.3.layers.3d", .preview(outcome.jobID))
                     .accessibilityIdentifier("workflow.preview")
                 if let blocker {

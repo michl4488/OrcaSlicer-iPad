@@ -148,7 +148,7 @@ struct GcodeComparison: Sendable {
 
         deinit { try? file.close() }
 
-        private func line() throws -> String? {
+        func line() throws -> String? {
             var bytes = Data()
             while true {
                 if offset == block.endIndex {
@@ -215,6 +215,19 @@ struct GcodeComparison: Sendable {
         }
     }
 
+    static func inspectBed(_ source: URL, bytes: Int64) throws -> BedReview {
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        let reader = try Reader(source)
+        var report = BedReview()
+        while let row = try reader.line() {
+            report.consume(row, line: reader.summary.lines)
+        }
+        try Task.checkCancellation()
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        report.finish()
+        return report
+    }
+
     static func compare(source: URL, bytes: Int64, reference: URL) throws -> Self {
         guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
         let a = try Reader(source)
@@ -237,6 +250,148 @@ struct GcodeComparison: Sendable {
         }
         guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
         return Self(local: a.summary, reference: b.summary, firstCommand: code, firstHeight: height)
+    }
+}
+
+/// Inspect the private output without changing warning severity or export eligibility.
+/// These are file targets, not sensor readings or the processor's internal maximum.
+struct BedReview: Sendable {
+    struct Target: Equatable, Sendable {
+        let command: String
+        let celsius: Double
+        let line: Int
+
+        var description: String {
+            String(format: "%.2f °C", celsius) + " · \(command) · line \(line)"
+        }
+    }
+
+    struct Series: Sendable {
+        var count = 0
+        var first: Target?
+        var peak: Target?
+        var last: Target?
+
+        mutating func record(_ target: Target) {
+            count += 1
+            if first == nil { first = target }
+            if peak == nil || target.celsius > (peak?.celsius ?? 0) { peak = target }
+            last = target
+        }
+    }
+
+    private(set) var setpoints = Series()
+    private(set) var waits = Series()
+    private(set) var unresolved = 0
+    private(set) var plate: String?
+    private(set) var flavor: String?
+    private(set) var thresholds: [Int?] = []
+    private var inConfig = false
+    private var blocks = 0
+    private var ambiguous = false
+    private var keys: Set<String> = []
+
+    // The original processor passes zero-based used filament indices via warning.params.
+    static func slots(_ details: [String]) -> [Int] {
+        var indices = Set<Int>()
+        for detail in details {
+            for part in detail.split(whereSeparator: \.isNewline) {
+                guard let index = Int(part), (0..<256).contains(index) else { continue }
+                indices.insert(index)
+            }
+        }
+        return indices.sorted()
+    }
+
+    func threshold(for index: Int) -> Int? {
+        thresholds.indices.contains(index) ? thresholds[index] : nil
+    }
+
+    private mutating func metadata(_ row: String) {
+        if row == "; CONFIG_BLOCK_START" {
+            blocks += 1
+            inConfig = true
+        } else if row == "; CONFIG_BLOCK_END" {
+            if !inConfig { ambiguous = true }
+            inConfig = false
+        } else if inConfig && row.utf8.count <= 4096 {
+            let pair = row.dropFirst().split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { return }
+            let key = pair[0].trimmingCharacters(in: .whitespaces)
+            guard ["temperature_vitrification", "curr_bed_type", "gcode_flavor"].contains(key) else { return }
+            guard keys.insert(key).inserted else { ambiguous = true; return }
+            let trim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\""))
+            let value = pair[1].trimmingCharacters(in: trim)
+            guard !value.isEmpty else { return }
+            if key == "temperature_vitrification" {
+                // Preserve unknown entries so later filaments never shift slots.
+                let fields = value.split(omittingEmptySubsequences: false) { $0 == "," || $0 == ";" }
+                guard fields.count <= 256 else { return }
+                thresholds = fields.map { field -> Int? in
+                    guard let n = Int(field.trimmingCharacters(in: trim)), n > 0 else { return nil }
+                    return n
+                }
+            } else if value.count <= 128 {
+                if key == "curr_bed_type" { plate = value } else { flavor = value }
+            }
+        }
+    }
+
+    mutating func finish() {
+        if blocks != 1 || inConfig || ambiguous {
+            plate = nil
+            flavor = nil
+            thresholds = []
+        }
+    }
+
+    mutating func consume(_ row: String, line: Int) {
+        if row.first == ";" {
+            if inConfig || row.hasPrefix("; CONFIG_BLOCK_") { metadata(row) }
+            return
+        }
+        guard let start = row.utf8.first, [77, 109, 78, 110].contains(start) else { return }
+        var code = row.prefix { $0 != ";" && $0 != "*" }
+        func skipSpaces() { code = code.drop(while: \.isWhitespace) }
+        func digits() -> Substring {
+            let part = code.prefix { $0.isASCII && $0.isNumber }
+            code = code.dropFirst(part.count)
+            return part
+        }
+        if code.first == "N" || code.first == "n" {
+            code.removeFirst()
+            guard !digits().isEmpty else { return }
+            skipSpaces()
+        }
+        guard code.first == "M" || code.first == "m" else { return }
+        code.removeFirst()
+        let number = digits()
+        guard number == "140" || number == "190" else { return }
+        skipSpaces()
+        var target: Target?
+        var wait = false
+        while let letter = code.first {
+            guard letter.isASCII, letter.isLetter else { unresolved += 1; return }
+            code.removeFirst()
+            skipSpaces()
+            let rest = code
+            if code.first == "+" || code.first == "-" { code.removeFirst() }
+            _ = digits()
+            if code.first == "." { code.removeFirst(); _ = digits() }
+            guard let value = Double(rest[..<code.startIndex]), value.isFinite else { unresolved += 1; return }
+            let parameter = letter.uppercased()
+            if parameter == "S" || parameter == "R" {
+                guard target == nil, value >= 0, parameter == "S" || number == "190" else {
+                    unresolved += 1
+                    return
+                }
+                wait = parameter == "R"
+                target = Target(command: "M\(number) \(parameter)", celsius: value, line: line)
+            }
+            skipSpaces()
+        }
+        guard let target else { unresolved += 1; return }
+        if wait { waits.record(target) } else { setpoints.record(target) }
     }
 }
 
@@ -286,6 +441,139 @@ struct GcodeExportButton<Label: View>: View {
         }
         .disabled(environment.exportBlocker(for: outcome) != nil)
         .accessibilityIdentifier("slice.exportGcode")
+    }
+}
+
+struct BedReviewButton: View {
+    @Environment(AppEnvironment.self) private var environment
+    let outcome: CompletedSlice
+    @State private var presented = false
+
+    private var warnings: [SliceWarning] {
+        outcome.result.warnings.filter {
+            $0.source == .gcode && ($0.code == "bed_temperature_too_high_than_filament" || $0.message == "1000C001")
+        }
+    }
+
+    private var current: Bool {
+        environment.slicing.lastOutcome?.jobID == outcome.jobID && environment.canPrintPlate &&
+            environment.slicing.lastFailure == nil && !environment.document.isBusy &&
+            environment.presets.isReady && !environment.presets.isSelecting
+    }
+
+    var body: some View {
+        if !warnings.isEmpty {
+            if let plate = outcome.plateIndex {
+                Button {
+                    presented = true
+                } label: {
+                    Label("Inspect bed temperatures…", systemImage: "thermometer.medium")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("slice.inspectBed")
+                .disabled(!current)
+                .sheet(isPresented: $presented) {
+                    NavigationStack {
+                        Group {
+                            if current {
+                                BedReviewDetails(outcome: outcome, plate: plate, slots: BedReview.slots(warnings.map(\.detail)))
+                                    .id(outcome.jobID)
+                            } else {
+                                Text("Slice this plate again to inspect current temperatures.")
+                            }
+                        }
+                        .navigationTitle("Bed temperatures")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { presented = false }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text("Slice one plate to inspect its bed temperatures.")
+            }
+        }
+    }
+}
+
+private struct BedReviewDetails: View {
+    let outcome: CompletedSlice
+    let plate: Int
+    let slots: [Int]
+    @State private var report: BedReview?
+    @State private var failed = false
+
+    var body: some View {
+        Form {
+            Section("Plate \(plate + 1) · 1000C001") {
+                if outcome.result.warnings.contains(where: { $0.level == .critical }) {
+                    Label("Export remains blocked", systemImage: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.red)
+                }
+                Text("The engine flagged a bed temperature at or above a used filament’s vitrification temperature. Check the selected plate, filament and start G-code against the desktop profile before slicing again.")
+            }
+            if let report {
+                Section("Filaments flagged by the engine") {
+                    if slots.isEmpty { Text("Filament slots unavailable") }
+                    ForEach(slots, id: \.self) { slot in
+                        LabeledContent("Filament \(slot + 1)", value: report.threshold(for: slot).map { "\($0) °C" } ?? "Unknown")
+                    }
+                    Text("Vitrification temperatures come from the embedded slice configuration. They are not recommended bed settings.")
+                        .font(.footnote)
+                }
+                Section("Recorded settings") {
+                    LabeledContent("Plate type", value: report.plate ?? "Unknown")
+                    LabeledContent("G-code flavor", value: report.flavor ?? "Unknown")
+                }
+                series("M140 / M190 S targets", report.setpoints)
+                if report.waits.count > 0 { series("M190 R targets", report.waits) }
+                Section("Reading the result") {
+                    if report.unresolved > 0 {
+                        Text("Unresolved bed commands: \(report.unresolved). Values may be incomplete.")
+                            .foregroundStyle(.orange)
+                    }
+                    Text("These are numeric commands in the file, not sensor readings. Macros, firmware and the engine’s treatment of wait commands can change which targets count. This review never clears warnings.")
+                }
+            } else if failed {
+                Text("The slice file is missing, changed or unreadable. Slice this plate again.")
+            } else {
+                ProgressView("Reading bed commands…")
+            }
+        }
+        .task {
+            guard report == nil, !failed else { return }
+            let source = outcome.outputURL
+            let bytes = outcome.result.gcodeBytes
+            let worker = Task.detached(priority: .userInitiated) {
+                try GcodeComparison.inspectBed(source, bytes: bytes)
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.result
+            } onCancel: { worker.cancel() }
+            guard !Task.isCancelled else { return }
+            switch result {
+            case .success(let value): report = value
+            case .failure: failed = true
+            }
+        }
+    }
+
+    private func series(_ title: String, _ series: BedReview.Series) -> some View {
+        Section(title) {
+            LabeledContent("Commands", value: String(series.count))
+            if let peak = series.peak {
+                LabeledContent("Highest", value: peak.description)
+                if series.count > 1, let first = series.first, let last = series.last {
+                    LabeledContent("First", value: first.description)
+                    LabeledContent("Last", value: last.description)
+                }
+            } else {
+                Text("No numeric target found.")
+            }
+        }
     }
 }
 

@@ -71,6 +71,16 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_bed_review(client):
+    check_text(client / "Services/GcodeExport.swift",
+               ["bed_temperature_too_high_than_filament", '"1000C001"', "environment.canPrintPlate",
+                "environment.slicing.lastOutcome?.jobID == outcome.jobID", "GcodeComparison.inspectBed(",
+                "BedReview.slots(warnings.map", "worker.cancel()", "slice.inspectBed"])
+    for path in ["App/PlateWorkflow.swift", "Features/Preview/PreviewTabView.swift",
+                 "Features/Prepare/PrepareTabView.swift"]:
+        check_text(client / path, ["BedReviewButton(outcome: outcome)"])
+
+
 def check_measured_scale(client):
     plate = client / "Features/Plate"
     check_text(plate / "MeasurePanel.swift",
@@ -354,6 +364,7 @@ def check(stage, pad):
     require({"stl", "3mf"} <= types, "missing Files document type")
     client = stage / "Sources/OrcaPad"
     check_touch(client)
+    check_bed_review(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")

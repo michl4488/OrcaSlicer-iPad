@@ -5,6 +5,7 @@ import Foundation
 @main
 struct ExportChecks {
     static func main() throws {
+        try checkBedReview()
         try checkComparison()
         var cases = 0
         for current in [false, true] {
@@ -50,6 +51,53 @@ struct ExportChecks {
         let original = try Data(contentsOf: file)
         precondition(original == payload)
         print("G-code export passed \(cases) policy cases, name and file checks, copy comparison and cleanup.")
+    }
+
+    private static func checkBedReview() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        func inspect(_ text: String) throws -> BedReview {
+            let data = Data(text.utf8)
+            try data.write(to: file)
+            return try GcodeComparison.inspectBed(file, bytes: Int64(data.count))
+        }
+
+        let config = """
+        ; CONFIG_BLOCK_START
+        ; curr_bed_type = Textured PEI Plate
+        ; gcode_flavor = marlin
+        ; temperature_vitrification = "45",,70;0;bad
+        ; CONFIG_BLOCK_END
+        """
+        let commands = """
+        ; M140 S900
+        M140 S40 ; M190 S500
+        N4 m190s65.5*12
+        M190 R90
+        M1400 S600
+        M104 S230
+        M140 S0
+        """
+        let report = try inspect((commands + "\n" + config).replacingOccurrences(of: "\n", with: "\r\n"))
+        precondition(report.plate == "Textured PEI Plate" && report.flavor == "marlin")
+        precondition(report.setpoints.count == 3 && report.setpoints.first?.celsius == 40)
+        precondition(report.setpoints.peak == BedReview.Target(command: "M190 S", celsius: 65.5, line: 3))
+        precondition(report.setpoints.last?.celsius == 0 && report.setpoints.last?.line == 7)
+        precondition(report.waits.count == 1 && report.waits.peak?.celsius == 90 && report.unresolved == 0)
+        precondition(report.thresholds == [45, nil, 70, nil, nil])
+        precondition(report.threshold(for: 2) == 70 && report.threshold(for: 5) == nil)
+        precondition(BedReview.slots(["2\n0", "2\n-1\n256\nX"]) == [0, 2])
+        let unknown = try inspect("M140 S{bed}\nM190 S60 R65\nM140 S-5\nM190 SNaN\nM140 R50\nM140\n; temperature_vitrification = 13")
+        precondition(unknown.unresolved == 6 && unknown.thresholds.isEmpty && unknown.setpoints.count == 0)
+        let incomplete = try inspect("; CONFIG_BLOCK_START\n; temperature_vitrification = 50\n")
+        precondition(incomplete.thresholds.isEmpty)
+        let duplicate = try inspect(config + "\n" + config)
+        precondition(duplicate.plate == nil && duplicate.thresholds.isEmpty)
+        let boundary = try inspect(config + "\n;" + String(repeating: "a", count: 65531 - config.utf8.count) + "\nM140 H0 S55")
+        precondition(boundary.threshold(for: 0) == 45 && boundary.setpoints.peak?.celsius == 55)
+        let stale = try? GcodeComparison.inspectBed(file, bytes: 42)
+        precondition(stale == nil)
+        print("Bed review passed command, profile, slot, block boundary and stale file checks.")
     }
 
     private static func checkComparison() throws {
