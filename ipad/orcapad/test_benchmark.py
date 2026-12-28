@@ -65,6 +65,10 @@ class OfflineTests(unittest.TestCase):
     def test_plate_workflow(self):
         self.run_swift_checks("PlateWorkflow.swift", "PlateWorkflowChecks.swift")
 
+    def test_simulator_evidence(self):
+        from tests.SimulatorChecks import check_simulator
+        check_simulator(self, self.root)
+
     def test_mac_doctor(self):
         from tests.DoctorChecks import exercise_doctor
         exercise_doctor(self, self.root)

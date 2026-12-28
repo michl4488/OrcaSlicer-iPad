@@ -12,7 +12,13 @@ if [ "${1:-}" = "--prototype" ]; then
       CODE_SIGNING_ALLOWED=NO build
     exit 0
 fi
-[ "$#" -eq 0 ] || { echo "Usage: sh ipad/check-mac.sh [--prototype]" >&2; exit 2; }
+mode=device
+if [ "$#" -eq 1 ] && [ "$1" = "--screenshots" ]; then
+    mode=screenshots
+    shift
+    [ "$(uname -m)" = arm64 ] || { echo "Simulator requires Apple silicon." >&2; exit 1; }
+fi
+[ "$#" -eq 0 ] || { echo "Usage: sh ipad/check-mac.sh [--prototype|--screenshots]" >&2; exit 2; }
 [ "$(uname -s)" = Darwin ] || { echo "The device build requires macOS and Xcode." >&2; exit 1; }
 
 # Only provision an ephemeral GitHub-hosted Mac in the existing fork workflow.
@@ -41,4 +47,4 @@ fi
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 xcodegen --version
-exec bash orcapad/build.sh device
+exec bash orcapad/build.sh "$mode"

@@ -119,3 +119,53 @@ jobs:
           persist-credentials: false
       - name: Build the pinned arm64 XCFramework and unsigned iPad Orca app
         run: sh ipad/check-mac.sh
+
+  screenshots:
+    name: Offline iPad Simulator screenshots
+    needs: [nightly, core]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.nightly.outputs.build == 'true' && needs.core.result == 'success' }}
+    # The device archive runs independently on Intel. The simulator slice is arm64 only.
+    runs-on: macos-26
+    timeout-minutes: 180
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            ipad
+          persist-credentials: false
+      - name: Capture the patched offline client on an arm64 iPad Simulator
+        id: capture
+        env:
+          SCREENSHOT_DIR: ${{ runner.temp }}/ipad-screens
+        run: sh ipad/check-mac.sh --screenshots
+      - name: Upload captured PNGs and simulator evidence
+        if: ${{ !cancelled() && hashFiles('ipad/orcapad/simulator/WorkflowTests.swift') != '' }}
+        id: images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipad-simulator-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ipad-screens/*.png
+            ${{ runner.temp }}/ipad-screens/*.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Report capture outcome separately from the unsigned archive
+        if: ${{ !cancelled() }}
+        env:
+          CAPTURE: ${{ steps.capture.outcome }}
+          SCREENSHOT_DIR: ${{ runner.temp }}/ipad-screens
+          ARTIFACT: ${{ steps.images.outputs.artifact-url }}
+        run: |
+          {
+            echo "### iPad Simulator · $CAPTURE"
+            echo "Commit $GITHUB_SHA"
+            if [[ -n "$ARTIFACT" ]]; then echo "[Simulator evidence]($ARTIFACT)"; fi
+            for file in simulator screens; do
+              if [[ -s "$SCREENSHOT_DIR/$file.txt" ]]; then
+                echo '~~~'
+                cat "$SCREENSHOT_DIR/$file.txt"
+                echo '~~~'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

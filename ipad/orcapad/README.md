@@ -50,6 +50,12 @@ bash ipad/orcapad/link-host.sh "$work/paint-test" --stroke
 
 [PaintStrokeChecks.cpp](tests/PaintStrokeChecks.cpp) uses an in-memory cube to check history counts, rejected and empty edits, layer isolation, erasing, the 128-point limit and triangle coordinates against the single-point API. The fill cases cover a two-triangle top face, a single facet, a boundary between filament colors, erasing and undo/redo. These checks cover Linux bridge behavior only.
 
+## Nightly simulator evidence
+
+On a scheduled build with relevant changes, the independent macOS arm64 job builds only the simulator slice of the patched client. It uses the pinned OrcaPad simulator workflow and UI tests adapted for offline use. Only the staged test target changes. The job never starts a print service. It does not run on pushes, pull requests or manual dispatch.
+
+Open the **Offline iPad Simulator screenshots** job summary for the capture outcome and artifact link. The artifact name includes the commit and run attempt. The PNGs, simulator model and runtime, Xcode, Metal device, observed layer change and image inventory are retained for 14 days. Partial uploads can contain just diagnostics. Verify the inventory and inspect the UI before drawing conclusions. An unavailable ARM runner, missing runtime, Metal failure or UI test failure does not gate the device archive. Simulator evidence cannot establish 0.0.9.
+
 ### Check printer changes without slicing
 
 On Linux with the cached host archive and link dependencies, run [PresetCompatibilityChecks.cpp](tests/PresetCompatibilityChecks.cpp) against the pinned profile data. This exercises the bridge independently of the Swift UI. Use a fresh temporary data folder for the vendor caches.
