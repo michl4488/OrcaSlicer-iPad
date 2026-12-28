@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## 0.0.7 · Build 7
+
+[Host checks](orcapad/README.md#check-printer-changes-without-slicing) applied Bambu Lab A1 and Prusa MK4 combinations through the patched bridge. Fresh preset bundles returned the expected three profile names, 0.4 mm nozzle, 0.20 mm layer height, plate, print volume and inherited temperatures. Rejected combinations preserved the resolved configuration. The [comparison panel](orcapad/README.md#compare-installed-profiles) reads the same engine settings. [Linux regressions](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52283373544) cover option filtering and differences. Swift syntax and C header checks targeted arm64 iOS 17. Xcode compilation and iPad interaction remain unverified.
+
+Next for 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+
 ## 0.0.6 · Build 6
 
 The pinned Linux engine sliced a rotated Cube.stl on plate 2 with the A1 reference settings. [PlatePackageChecks](orcapad/tests/PlatePackageChecks.cpp) verified 100 contiguous layers and 44,012 segments after archive readback. [Swift regression checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52282515362) replayed the captured index in both directions, as stacks and single layers, including a restricted range. They covered every layer and the segment bounds used by Metal. No GPU or physical iPad was involved.

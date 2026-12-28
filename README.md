@@ -1,4 +1,4 @@
-> **iPad Orca 0.0.6 (build 6) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md). Device launch and printable output are unverified.
+> **iPad Orca 0.0.7 (build 7) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md). Device launch and printable output are unverified.
 
 > Pinned technical foundation · [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181), based on [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). [Integration status](ipad/ROADMAP.md#orcapad-integration)
 

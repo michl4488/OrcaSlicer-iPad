@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.6 (build 6) — local slicing and layer navigation verified on the host**
+**Current version · 0.0.7 (build 7) — cross-vendor profile selection verified on the host**
 
 **Next print milestone · 0.1.0 — first successful print from an iPad-generated file**
 
