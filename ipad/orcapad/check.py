@@ -72,6 +72,10 @@ def check_swift(stage):
 
 
 def check_local_export(client):
+    check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
+               ["processor_result.toolpath_outside", "processor_result.gcode_check_result.error_code != 0",
+                "processor_result.filament_printable_reuslt.has_value()", "warning.msg, warning.error_code, detail",
+                '"toolpath_outside",', '"gcode_check_failed",', '"filament_plate_conflict",'])
     check_text(client / "Services/GcodeExport.swift",
                ['gcode && code == "bed_temperature_too_high_than_filament" && message == "1000C001"',
                 "critical: level == .critical, gcode: source == .gcode, code: code, message: message",

@@ -59,3 +59,24 @@ diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/Orc
 +                        BedReviewButton(outcome: outcome).padding(.horizontal)
                      }
                      .navigationTitle("Slicing warnings")
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -8670,4 +8670,17 @@
+                                     warning.msg, warning.error_code, detail});
+             }
++            // iPad Orca, 2026-12-28. Forward the independent desktop plate
++            // checks (PartPlate::is_slice_result_ready_for_print) via ABI 45.
++            if (processor_result.toolpath_outside)
++                warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_GCODE,
++                                    "toolpath_outside", "A toolpath is outside the printable area.", ""});
++            if (processor_result.gcode_check_result.error_code != 0)
++                warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_GCODE,
++                                    "gcode_check_failed", "Check the printable area, height and exclusion zones.",
++                                    std::to_string(processor_result.gcode_check_result.error_code)});
++            if (processor_result.filament_printable_reuslt.has_value())
++                warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_GCODE,
++                                    "filament_plate_conflict", "A filament is incompatible with the selected plate.",
++                                    processor_result.filament_printable_reuslt.plate_name});
+             if (const auto conflict = print.get_conflict_result()) {
+                 warnings.push_back({ORCA_SLICE_WARNING_CRITICAL, ORCA_SLICE_SOURCE_CONFLICT,
