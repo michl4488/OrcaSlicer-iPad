@@ -126,6 +126,10 @@ struct ToolpathOpen: Identifiable, Sendable {
     let url: URL
     var source: PlateFileSource?
     var plate: Int?
+    #if os(iOS)
+    // Keep the verified private snapshot alive until the preview owns a copy.
+    var retainedCopy: GcodeCopy? = nil
+    #endif
 
     static func packaged(_ url: URL) -> Bool {
         url.lastPathComponent.lowercased().hasSuffix(".gcode.3mf")

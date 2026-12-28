@@ -1,0 +1,31 @@
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -20,5 +20,5 @@
+     var showPresetPicker = false
+     var showSavedPresetSets = false
+-    var verifiedExportJobID: UInt64?
++    var plateChecks = DeviceCheck.Evidence()
+     var restoreSlicedPreview: SlicePreviewKey?
+     var toolpathOpen: ToolpathOpen?
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -157,5 +157,17 @@
+             }
+         }
++        .onChange(of: store.upperLayer) { old, new in
++            guard case .ready = store.phase, store.externalFile == nil,
++                  let outcome = environment.slicing.lastOutcome, outcome.plateIndex != nil,
++                  store.loadedIdentity == "slice:\(outcome.jobID)", store.loadedURL == outcome.outputURL,
++                  environment.canPrintPlate, environment.slicing.lastFailure == nil else { return }
++            environment.plateChecks.navigate(job: outcome.jobID, identity: store.loadedIdentity,
++                                             from: old, to: new, count: store.layerCount)
++        }
+         .onChange(of: store.loadedIdentity) { _, identity in
++            if let outcome = environment.slicing.lastOutcome, outcome.plateIndex != nil,
++               identity == "slice:\(outcome.jobID)", store.loadedURL == outcome.outputURL {
++                environment.plateChecks.loaded(job: outcome.jobID, layer: store.upperLayer, count: store.layerCount)
++            }
+             comparing = false
+             comparison = ComparisonSession()

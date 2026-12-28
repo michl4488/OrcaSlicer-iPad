@@ -12,6 +12,17 @@ func outcome(current: Bool = true, bytes: Int64 = 1234, critical: Int = 0, block
 }
 var physical = sampleCheck(.iPad)
 physical.slice = outcome()
+var evidence = DeviceCheck.Evidence()
+evidence.loaded(job: 67890, layer: 99, count: 100)
+for (name, destination) in [("external:test", 50), ("slice:67891", 50), ("slice:67890", 100), ("slice:67890", 99)] {
+    evidence.navigate(job: 67890, identity: name, from: 99, to: destination, count: 100)
+    precondition(!evidence.navigated)
+}
+evidence.navigate(job: 67890, identity: "slice:67890", from: 99, to: 42, count: 100)
+precondition(evidence.navigated && !evidence.forJob(67891).navigated)
+evidence.readback(job: 67890, packaged: true, matches: true)
+evidence.readback(job: 67890, packaged: false, matches: true)
+physical.slice?.evidence = evidence
 physical.scene = .init(objects: 1, instances: 2, plates: 3)
 physical.hardware = .init(memory: 4_294_967_296, processors: 6, active: 4, thermal: "Fair", lowPower: true)
 let fresh = physical.report([:])
@@ -40,11 +51,11 @@ for line in ["4.00 GiB", "4 active of 6", "Thermal state · Fair", "Low Power Mo
     precondition(fresh.contains(line))
 }
 precondition(!fresh.contains("67890"))
-precondition(physical.progress([.install: .passed, .pencil: .failed]) == "1 passed · 1 failed · 8 untested")
+precondition(physical.progress([.install: .passed, .pencil: .failed]) == "1 passed · 1 failed · 9 untested")
 for invalid in [nil, outcome(current: false), outcome(bytes: 0)] {
     var check = sampleCheck(.iPad)
     check.slice = invalid
-    for step in [DeviceCheck.Step.slice, .layers, .export] {
+    for step in [DeviceCheck.Step.slice, .layers, .export, .archive] {
         precondition(!check.canPass(step))
         precondition(check.observation(step, in: allPassed) == .pending)
         precondition(check.observation(step, in: [step: .failed]) == .failed)
@@ -54,28 +65,41 @@ for invalid in [nil, outcome(current: false), outcome(bytes: 0)] {
 for blocked in [outcome(critical: 1), outcome(blocker: "Single plate required")] {
     var check = sampleCheck(.iPad)
     check.slice = blocked
+    check.slice?.evidence = evidence
     precondition(check.canPass(.slice) && check.canPass(.layers))
-    precondition(!check.canPass(.export))
+    precondition(!check.canPass(.export) && !check.canPass(.archive))
     precondition(check.report(allPassed).contains(DeviceCheck.Step.export.rawValue + " · Untested"))
 }
 var temperatureCheck = sampleCheck(.iPad)
 temperatureCheck.slice = outcome(critical: 1)
 temperatureCheck.slice?.bedCritical = 1
-precondition(temperatureCheck.canPass(.export))
+temperatureCheck.slice?.evidence = evidence
+precondition(temperatureCheck.canPass(.export) && temperatureCheck.canPass(.archive))
 precondition(temperatureCheck.summary.contains("1 critical") && temperatureCheck.summary.contains("1000C001"))
 temperatureCheck.slice = outcome(critical: 2)
+temperatureCheck.slice?.evidence = evidence
 temperatureCheck.slice?.bedCritical = 1
 precondition(!temperatureCheck.canPass(.export))
 var noGPU = sampleCheck(.iPad, metal: nil)
 noGPU.slice = outcome()
+noGPU.slice?.evidence = evidence
 precondition(noGPU.canPass(.slice) && !noGPU.canPass(.layers))
 
 var readbackCheck = sampleCheck(.iPad)
 readbackCheck.slice = outcome()
 precondition(readbackCheck.summary.contains("No verified copy"))
-readbackCheck.slice?.verifiedCopy = true
-precondition(readbackCheck.summary.contains("Saved file readback · Byte match"))
-precondition(readbackCheck.report([:]).contains(DeviceCheck.Step.export.rawValue + " · Untested"))
+precondition(!readbackCheck.canPass(.layers) && !readbackCheck.canPass(.export) && !readbackCheck.canPass(.archive))
+readbackCheck.slice?.evidence.readback(job: 67890, packaged: true, matches: true)
+precondition(readbackCheck.summary.contains(".gcode.3mf · Byte match"))
+precondition(readbackCheck.canPass(.archive) && !readbackCheck.canPass(.export))
+precondition(readbackCheck.report([:]).contains(DeviceCheck.Step.archive.rawValue + " · Untested"))
+readbackCheck.slice?.evidence.readback(job: 67890, packaged: false, matches: true)
+precondition(readbackCheck.canPass(.archive) && readbackCheck.canPass(.export))
+readbackCheck.slice?.evidence.readback(job: 67890, packaged: true, matches: false)
+precondition(!readbackCheck.canPass(.archive) && readbackCheck.canPass(.export))
+readbackCheck.slice?.evidence.readback(job: 67891, packaged: true, matches: true)
+readbackCheck.slice?.evidence.readback(job: 67890, packaged: false, matches: true)
+precondition(!readbackCheck.canPass(.archive) && !readbackCheck.canPass(.export))
 readbackCheck.slice = outcome(current: false)
-readbackCheck.slice?.verifiedCopy = true
+readbackCheck.slice?.evidence = evidence
 precondition(!readbackCheck.summary.contains("Byte match"))

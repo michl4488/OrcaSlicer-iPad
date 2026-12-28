@@ -359,7 +359,8 @@ def check_plate_workflow(client):
                ["record(plate: instance.plate, included: instance.printable)", "presets.hasListedMachine",
                 "PlateTypeRow(state: bed)", "await document.selectPlate(plate.id)",
                 "SliceWarningsList(warnings: outcome.result.warnings)", "environment.exportBlocker(for: outcome)",
-                ".disabled(blocker != nil)", "environment.verifiedExportJobID == outcome.jobID"],
+                ".disabled(blocker != nil)", "environment.plateChecks.forJob(outcome.jobID)",
+                "if checks.plain", "if checks.archive"],
                ["ShareLink(", "printHost", "GcodeCopy.prepare("])
     check_text(client / "Features/Prepare/PrepareTabView.swift", ["struct PlateTypeRow: View"],
                ["private struct PlateTypeRow: View"])
@@ -421,13 +422,17 @@ def check_preview_inspection(preview):
 
 
 def check_device_panel(app):
+    check_text(app / "AppEnvironment.swift", ["var plateChecks = DeviceCheck.Evidence()"])
+    check_text(app.parent / "Features/Preview/PreviewTabView.swift",
+               ["store.externalFile == nil", "environment.plateChecks.loaded(", "environment.plateChecks.navigate("])
     check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
     check_text(app / "DeviceCheck.swift",
                ["targetEnvironment(simulator)", "userInterfaceIdiom == .pad", "isiOSAppOnMac",
                 "MTLCreateSystemDefaultDevice()", "mesh.indices.count / 3", ".id(document.presentationRevision)",
                 "check.report(answers)", ".id(currentSlice)", ".id(environment.presets.configRevision)",
                 "environment.exportBlocker(for: outcome)", "check.progress(answers)", "process.thermalState",
-                "process.activeProcessorCount", "environment.verifiedExportJobID == outcome.jobID", ".localOnly: true", ".expirationDate:"],
+                "process.activeProcessorCount", "environment.plateChecks.forJob(outcome.jobID)",
+                "slice.checks.plain : slice.checks.archive", "slice.checks.navigated", ".localOnly: true", ".expirationDate:"],
                ["UIDevice.current.name", "identifierForVendor", "UserDefaults", "ShareLink(", "URLSession"])
 
 
@@ -490,7 +495,8 @@ def check(stage, pad):
                 "GcodeExport.matchesReport(",
                 "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
                 "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
-                "SavedGcodeReview(snapshot: submitted", "copy.checkSaved(url)", "result == .match ? jobID : nil",
+                "SavedGcodeReview(snapshot: submitted", "copy.checkSaved(url)", "matches: result == .match",
+                "ToolpathOpen(url: snapshot.url, retainedCopy: snapshot)",
                 "DesktopGcodeReview(source: request.url", "GcodeComparison.compare(source: local",
                 "worker.cancel()", "url.stopAccessingSecurityScopedResource()",
                 "picker.delegate = context.coordinator", "owner.finish(!urls.isEmpty)",

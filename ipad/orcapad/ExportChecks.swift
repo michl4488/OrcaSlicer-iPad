@@ -255,6 +255,11 @@ struct ExportChecks {
         let missing = try copy.checkSaved(saved)
         let internalCopy = try copy.checkSaved(copy.url)
         precondition(missing == .unreadable && internalCopy == .unreadable)
+        let link = saved.appendingPathExtension("alias")
+        try FileManager.default.linkItem(at: copy.url, to: link)
+        defer { try? FileManager.default.removeItem(at: link) }
+        let aliasResult = try copy.checkSaved(link)
+        precondition(aliasResult == .unreadable)
         try payload.write(to: saved)
         let verified = try copy.checkSaved(saved)
         precondition(verified == .match)

@@ -216,8 +216,12 @@ struct PlateWorkflowView: View {
                 action("Export G-code…", "square.and.arrow.up", .export(outcome.jobID))
                     .disabled(blocker != nil)
                     .accessibilityIdentifier("workflow.export")
-                if environment.verifiedExportJobID == outcome.jobID {
-                    Label("Saved copy matched this slice.", systemImage: "checkmark.circle")
+                let checks = environment.plateChecks.forJob(outcome.jobID)
+                if checks.plain {
+                    Label("Saved .gcode matched this slice.", systemImage: "checkmark.circle")
+                }
+                if checks.archive {
+                    Label("Saved .gcode.3mf matched this slice.", systemImage: "checkmark.circle")
                 }
             }
         }

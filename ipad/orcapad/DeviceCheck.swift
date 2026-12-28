@@ -20,7 +20,8 @@ struct DeviceCheck {
         case keyboard = "Used a keyboard shortcut"
         case slice = "Sliced the current model offline"
         case layers = "Stepped through distinct layers in Preview"
-        case export = "Saved G-code to Files and checked the local copy"
+        case export = "Saved and verified plain G-code in Files"
+        case archive = "Saved and verified a sliced 3MF in Files"
     }
 
     enum Result: String, CaseIterable {
@@ -53,6 +54,47 @@ struct DeviceCheck {
         let plates: Int
     }
 
+    /// Local observations belong to one monotonically numbered slice. They
+    /// enable manual verification only, never automatic device test passes.
+    struct Evidence: Hashable {
+        private(set) var job: UInt64?
+        private(set) var plain = false
+        private(set) var archive = false
+        private(set) var layers = 0
+        private(set) var navigated = false
+        private var position: Int?
+
+        func forJob(_ id: UInt64) -> Self { job == id ? self : Self() }
+
+        private mutating func begin(_ id: UInt64) -> Bool {
+            if let job, job > id { return false }
+            if job != id {
+                self = Self()
+                job = id
+            }
+            return true
+        }
+
+        mutating func loaded(job: UInt64, layer: Int, count: Int) {
+            guard count > 0, (0..<count).contains(layer), begin(job) else { return }
+            if count != layers { navigated = false }
+            layers = count
+            position = layer
+        }
+
+        mutating func navigate(job: UInt64, identity: String?, from: Int, to: Int, count: Int) {
+            guard self.job == job, identity == "slice:\(job)", count == layers,
+                  position == from, (0..<count).contains(to), from != to else { return }
+            position = to
+            navigated = true
+        }
+
+        mutating func readback(job: UInt64, packaged: Bool, matches: Bool) {
+            guard begin(job) else { return }
+            if packaged { archive = matches } else { plain = matches }
+        }
+    }
+
     struct Slice: Hashable {
         let jobID: UInt64
         let current: Bool
@@ -62,7 +104,8 @@ struct DeviceCheck {
         let critical: Int
         let blocker: String?
         var bedCritical = 0
-        var verifiedCopy = false
+        var evidence = Evidence()
+        var checks: Evidence { evidence.forJob(jobID) }
 
         var summary: String {
             guard current else { return "Slice · No longer current" }
@@ -72,7 +115,9 @@ struct DeviceCheck {
             Estimated print time · \(estimate) s
             Warnings · \(warnings) total, \(critical) critical
             Export · \(blocker ?? (bedCritical > 0 ? "Local copy only · review 1000C001" : "Eligible for file checks"))
-            Saved file readback · \(verifiedCopy ? "Byte match" : "No verified copy")
+            Preview · \(checks.layers) layers · \(checks.navigated ? "Layer changed" : "Navigation unconfirmed")
+            .gcode · \(checks.plain ? "Byte match" : "No verified copy")
+            .gcode.3mf · \(checks.archive ? "Byte match" : "No verified copy")
             """
         }
     }
@@ -93,10 +138,13 @@ struct DeviceCheck {
         case .install, .launch: return true
         case .model, .gestures, .pencil, .pointer: return triangles > 0 && metal != nil
         case .keyboard: return true
-        case .slice, .layers, .export:
+        case .slice, .layers, .export, .archive:
             guard let slice, slice.current, slice.bytes > 0 else { return false }
-            if step == .export { return slice.critical == slice.bedCritical && slice.blocker == nil }
-            return step == .slice || metal != nil
+            if step == .export || step == .archive {
+                guard slice.critical == slice.bedCritical, slice.blocker == nil else { return false }
+                return step == .export ? slice.checks.plain : slice.checks.archive
+            }
+            return step == .slice || (metal != nil && slice.checks.navigated)
         }
     }
 
@@ -184,7 +232,7 @@ struct DeviceCheckView: View {
             warnings: result.warnings.count, critical: result.warnings.filter { $0.level == .critical }.count,
             blocker: environment.exportBlocker(for: outcome),
             bedCritical: result.warnings.filter { $0.level == .critical && $0.localExportWarning == .bedTemperature }.count,
-            verifiedCopy: environment.verifiedExportJobID == outcome.jobID)
+            evidence: environment.plateChecks.forJob(outcome.jobID))
     }
 
     var body: some View {
@@ -262,6 +310,13 @@ private struct DeviceCheckForm: View {
                         }
                         if !check.canPass(.slice) {
                             Text("Slice the current scene to record slicing, preview or export passes.")
+                        } else {
+                            if !check.canPass(.layers) {
+                                Text("Change layers in the current single-plate preview first.")
+                            }
+                            if !check.canPass(.export) || !check.canPass(.archive) {
+                                Text("Use Verify saved file after each export. A byte match enables only that format.")
+                            }
                         }
                     }
                 }

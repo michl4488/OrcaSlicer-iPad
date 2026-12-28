@@ -128,8 +128,22 @@ final class GcodeCopy: Identifiable, Sendable {
               info[.type] as? FileAttributeType == .typeRegular,
               let length = info[.size] as? NSNumber,
               GcodeExport.matchesReport(url, bytes: bytes) else { return .unreadable }
+        // A provider can give the same file a second path. An alias of the
+        // private snapshot is not independent proof of a saved copy.
+        if let source = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let device = info[.systemNumber] as? NSNumber, let inode = info[.systemFileNumber] as? NSNumber,
+           device == source[.systemNumber] as? NSNumber, inode == source[.systemFileNumber] as? NSNumber {
+            return .unreadable
+        }
         guard length.int64Value == bytes else { return .differentSize(length.int64Value) }
-        return try Self.identical(url, selected, bytes: bytes) ? .match : .differentContents
+        guard try Self.identical(url, selected, bytes: bytes) else { return .differentContents }
+        let after = try FileManager.default.attributesOfItem(atPath: selected.path)
+        guard info[.modificationDate] as? Date == after[.modificationDate] as? Date,
+              info[.systemNumber] as? NSNumber == after[.systemNumber] as? NSNumber,
+              info[.systemFileNumber] as? NSNumber == after[.systemFileNumber] as? NSNumber else {
+            return .unreadable
+        }
+        return .match
     }
 
     /// Bound memory independently of the size of the sliced plate.
@@ -930,6 +944,7 @@ private struct DesktopGcodeReview: View {
 /// Require a separate, explicit selection before reporting a verified file.
 private struct SavedGcodeReview: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
     let snapshot: GcodeCopy
     let jobID: UInt64
     let back: () -> Void
@@ -965,6 +980,16 @@ private struct SavedGcodeReview: View {
                     Label("Verify saved file…", systemImage: "doc.viewfinder").frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("slice.verifySavedFile")
+                if result == .match {
+                    Button {
+                        environment.toolpathOpen = ToolpathOpen(url: snapshot.url, retainedCopy: snapshot)
+                        dismiss()
+                    } label: {
+                        Label("Preview verified copy", systemImage: "square.3.layers.3d")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("slice.previewVerified")
+                }
                 Button("Return to export review", action: back)
             }
         } header: {
@@ -973,6 +998,10 @@ private struct SavedGcodeReview: View {
             Text("For offline verification, reopen the saved file under On My iPad. A match confirms file contents only. It does not validate print settings or printer limits.")
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { selection in
+            if environment.slicing.lastOutcome?.jobID == jobID {
+                environment.plateChecks.readback(job: jobID, packaged: ToolpathOpen.packaged(snapshot.url),
+                                                 matches: false)
+            }
             result = nil
             checkedName = nil
             switch selection {
@@ -996,7 +1025,8 @@ private struct SavedGcodeReview: View {
             selected = nil
             result = (try? readback.get()) ?? .unreadable
             if environment.slicing.lastOutcome?.jobID == jobID {
-                environment.verifiedExportJobID = result == .match ? jobID : nil
+                environment.plateChecks.readback(job: jobID, packaged: ToolpathOpen.packaged(copy.url),
+                                                 matches: result == .match)
             }
         }
     }
@@ -1071,7 +1101,10 @@ struct GcodeExportReview: View {
         .sheet(item: $copy) { item in
             FilesCopyPicker(copy: item) { success in
                 if success {
-                    environment.verifiedExportJobID = nil
+                    if environment.slicing.lastOutcome?.jobID == request.id {
+                        environment.plateChecks.readback(job: request.id, packaged: ToolpathOpen.packaged(item.url),
+                                                         matches: false)
+                    }
                     submitted = item
                 }
                 copy = nil
