@@ -61,6 +61,7 @@ struct DeviceCheck {
         let warnings: Int
         let critical: Int
         let blocker: String?
+        var bedCritical = 0
         var verifiedCopy = false
 
         var summary: String {
@@ -70,7 +71,7 @@ struct DeviceCheck {
             Current G-code · \(bytes) bytes
             Estimated print time · \(estimate) s
             Warnings · \(warnings) total, \(critical) critical
-            Export · \(blocker ?? "Eligible for file checks")
+            Export · \(blocker ?? (bedCritical > 0 ? "Local copy only · review 1000C001" : "Eligible for file checks"))
             Saved file readback · \(verifiedCopy ? "Byte match" : "No verified copy")
             """
         }
@@ -94,7 +95,7 @@ struct DeviceCheck {
         case .keyboard: return true
         case .slice, .layers, .export:
             guard let slice, slice.current, slice.bytes > 0 else { return false }
-            if step == .export { return slice.critical == 0 && slice.blocker == nil }
+            if step == .export { return slice.critical == slice.bedCritical && slice.blocker == nil }
             return step == .slice || metal != nil
         }
     }
@@ -182,6 +183,7 @@ struct DeviceCheckView: View {
             bytes: result.gcodeBytes, printSeconds: result.timeEstimateSeconds,
             warnings: result.warnings.count, critical: result.warnings.filter { $0.level == .critical }.count,
             blocker: environment.exportBlocker(for: outcome),
+            bedCritical: result.warnings.filter { $0.level == .critical && $0.localExportWarning == .bedTemperature }.count,
             verifiedCopy: environment.verifiedExportJobID == outcome.jobID)
     }
 

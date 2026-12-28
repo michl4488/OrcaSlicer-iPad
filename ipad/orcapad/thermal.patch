@@ -7,6 +7,20 @@ diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/Orc
 +            BedReviewButton(outcome: outcome).id(outcome.jobID)
          }
      }
+@@ -1240,9 +1241,9 @@
+                 ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                     HStack(alignment: .firstTextBaseline, spacing: 6) {
+-                        Image(systemName: warning.level == .critical
++                        Image(systemName: warning.localExportWarning == .blocking
+                               ? "exclamationmark.octagon.fill"
+-                              : warning.level == .warning ? "exclamationmark.triangle.fill" : "info.circle")
++                              : warning.level == .tip ? "info.circle" : "exclamationmark.triangle.fill")
+-                            .foregroundStyle(warning.level == .critical ? Color.red
+-                                             : warning.level == .warning ? Color.orange : Color.secondary)
++                            .foregroundStyle(warning.localExportWarning == .blocking ? Color.red
++                                             : warning.level == .tip ? Color.secondary : Color.orange)
+                         VStack(alignment: .leading, spacing: 2) {
+                             Text(Self.text(for: warning))
 diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 --- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
 +++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
@@ -17,12 +31,28 @@ diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/Orc
 +                        PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings), outcome: outcome)
                              .id(outcome.jobID)
                      }
-@@ -1472,4 +1472,5 @@
+@@ -1472,16 +1472,17 @@
  private struct PreviewWarnings: View {
      let list: SliceWarningsList
 +    let outcome: CompletedSlice
      @State private var presented = false
 
+     var body: some View {
+         if !list.warnings.isEmpty {
+-            let critical = list.warnings.contains { $0.level == .critical }
++            let blocked = list.warnings.contains { $0.localExportWarning == .blocking }
+             Button {
+                 presented = true
+             } label: {
+                 HStack {
+-                    Image(systemName: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+-                        .foregroundStyle(critical ? Color.red : Color.orange)
+-                    Text(critical ? "Export blocked by critical slicing warnings" : "Slicing warnings")
++                    Image(systemName: blocked ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
++                        .foregroundStyle(blocked ? Color.red : Color.orange)
++                    Text(blocked ? "Export blocked by critical slicing warnings" : "Slicing warnings")
+                         .font(.subheadline.weight(.semibold))
+                     Spacer()
 @@ -1499,4 +1500,5 @@
                      ScrollView {
                          list.frame(maxWidth: .infinity, alignment: .leading).padding()

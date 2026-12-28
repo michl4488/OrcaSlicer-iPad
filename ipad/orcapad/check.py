@@ -71,6 +71,23 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_local_export(client):
+    check_text(client / "Services/GcodeExport.swift",
+               ['gcode && code == "bed_temperature_too_high_than_filament" && message == "1000C001"',
+                "critical: level == .critical, gcode: source == .gcode, code: code, message: message",
+                r"warnings: outcome.result.warnings.map(\.localExportWarning)",
+                "if warnings.contains(.blocking)", "BedReviewButton(outcome: outcome)",
+                "guard current != nil, environment.exportBlocker(for: outcome) == nil"],
+               ["Export remains blocked"])
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["list.warnings.contains { $0.localExportWarning == .blocking }"])
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["warning.localExportWarning == .blocking", "warning.message"])
+    check_text(client / "App/DeviceCheck.swift",
+               ["slice.critical == slice.bedCritical && slice.blocker == nil",
+                "blocker: environment.exportBlocker(for: outcome)"])
+
+
 def check_bed_review(client):
     check_text(client / "Services/GcodeExport.swift",
                ["bed_temperature_too_high_than_filament", '"1000C001"', "environment.canPrintPlate",
@@ -365,6 +382,7 @@ def check(stage, pad):
     client = stage / "Sources/OrcaPad"
     check_touch(client)
     check_bed_review(client)
+    check_local_export(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")
@@ -388,7 +406,7 @@ def check(stage, pad):
             "unreviewed slice output must stay private")
     check_text(client / "Services/GcodeExport.swift",
                ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
-                "outcome.result.warnings.contains { $0.level == .critical }", "GcodeExport.matchesReport(",
+                "GcodeExport.matchesReport(",
                 "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
                 "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
                 "SavedGcodeReview(snapshot: submitted", "copy.checkSaved(url)", "result == .match ? jobID : nil",
@@ -406,7 +424,7 @@ def check(stage, pad):
                 "GcodeExportButton(outcome: outcome)", "store.loadedURL == outcome.outputURL"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["bed_temperature_too_high_than_filament", "not_support_traditional_timelapse",
-                "warning.level == .critical", "warning.message", "GcodeExportButton(outcome: outcome)",
+                "GcodeExportButton(outcome: outcome)",
                 'warnings.filter { $0.level == .critical ||'], ["ShareLink(item: outcome.outputURL)"])
     resources = client / "Resources"
     require(not (resources / "Plugins").exists(), "unexpected plugin resources")

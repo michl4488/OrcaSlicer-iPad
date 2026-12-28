@@ -3,14 +3,30 @@
 
 import Foundation
 
+/// ABI 45 copies the processor's msg to code and error_code to message.
+/// OrcaSlicer 2.5.4 checks plate readiness separately from the 1000C001
+/// enclosure warning (MainFrame::can_export_gcode, PartPlate.hpp:675).
+/// This classification is only for local files. Keep the engine report intact.
+enum LocalExportWarning: Equatable {
+    case advisory, bedTemperature, blocking
+
+    init(critical: Bool, gcode: Bool, code: String, message: String) {
+        if gcode && code == "bed_temperature_too_high_than_filament" && message == "1000C001" {
+            self = .bedTemperature
+        } else {
+            self = critical ? .blocking : .advisory
+        }
+    }
+}
+
 /// Only a single, current plate may leave the private preview directory.
 /// Check the original warning list before any filtering for display.
 struct GcodeExport: Identifiable {
     let id: UInt64
     let url: URL
 
-    static func blocker(current: Bool, singlePlate: Bool, critical: Bool, bytes: Int64) -> String? {
-        if critical { return "Export blocked by critical slicing warnings." }
+    static func blocker(current: Bool, singlePlate: Bool, warnings: [LocalExportWarning], bytes: Int64) -> String? {
+        if warnings.contains(.blocking) { return "Export blocked by critical slicing warnings." }
         if !singlePlate { return "Slice one plate to export G-code." }
         if !current || bytes <= 0 { return "Slice the current plate again to export G-code." }
         return nil
@@ -401,6 +417,12 @@ import OrcaBridge
 import SwiftUI
 import UIKit
 
+extension SliceWarning {
+    var localExportWarning: LocalExportWarning {
+        LocalExportWarning(critical: level == .critical, gcode: source == .gcode, code: code, message: message)
+    }
+}
+
 extension AppEnvironment {
     func exportBlocker(for outcome: CompletedSlice) -> String? {
         GcodeExport.blocker(
@@ -408,7 +430,7 @@ extension AppEnvironment {
                 slicing.lastFailure == nil && !document.isBusy && presets.isReady && !presets.isSelecting &&
                 outcome.presetSelection != nil,
             singlePlate: outcome.plateIndex != nil,
-            critical: outcome.result.warnings.contains { $0.level == .critical },
+            warnings: outcome.result.warnings.map(\.localExportWarning),
             bytes: outcome.result.gcodeBytes
         )
     }
@@ -450,9 +472,7 @@ struct BedReviewButton: View {
     @State private var presented = false
 
     private var warnings: [SliceWarning] {
-        outcome.result.warnings.filter {
-            $0.source == .gcode && ($0.code == "bed_temperature_too_high_than_filament" || $0.message == "1000C001")
-        }
+        outcome.result.warnings.filter { $0.localExportWarning == .bedTemperature }
     }
 
     private var current: Bool {
@@ -500,6 +520,7 @@ struct BedReviewButton: View {
 }
 
 private struct BedReviewDetails: View {
+    @Environment(AppEnvironment.self) private var environment
     let outcome: CompletedSlice
     let plate: Int
     let slots: [Int]
@@ -509,9 +530,12 @@ private struct BedReviewDetails: View {
     var body: some View {
         Form {
             Section("Plate \(plate + 1) · 1000C001") {
-                if outcome.result.warnings.contains(where: { $0.level == .critical }) {
-                    Label("Export remains blocked", systemImage: "exclamationmark.octagon.fill")
+                if let reason = environment.exportBlocker(for: outcome) {
+                    Label(reason, systemImage: "exclamationmark.octagon.fill")
                         .foregroundStyle(.red)
+                } else {
+                    Label("This warning allows local export. Check the enclosure and filament before printing.",
+                          systemImage: "exclamationmark.triangle")
                 }
                 Text("The engine flagged a bed temperature at or above a used filament’s vitrification temperature. Check the selected plate, filament and start G-code against the desktop profile before slicing again.")
             }
@@ -850,7 +874,15 @@ struct GcodeExportReview: View {
         }
         let list = SliceWarningsList(warnings: outcome.result.warnings)
         if !list.warnings.isEmpty {
-            Section("Slicing warnings") { list }
+            Section("Slicing warnings") {
+                list
+                BedReviewButton(outcome: outcome)
+                if outcome.result.warnings.contains(where: { $0.localExportWarning == .bedTemperature }),
+                   environment.exportBlocker(for: outcome) == nil {
+                    Text("Saving a local copy keeps the original bed settings. Check the clogging risk before printing.")
+                        .font(.footnote)
+                }
+            }
         }
     }
 

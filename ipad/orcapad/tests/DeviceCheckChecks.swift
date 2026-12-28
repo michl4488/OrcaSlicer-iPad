@@ -58,6 +58,14 @@ for blocked in [outcome(critical: 1), outcome(blocker: "Single plate required")]
     precondition(!check.canPass(.export))
     precondition(check.report(allPassed).contains(DeviceCheck.Step.export.rawValue + " · Untested"))
 }
+var temperatureCheck = sampleCheck(.iPad)
+temperatureCheck.slice = outcome(critical: 1)
+temperatureCheck.slice?.bedCritical = 1
+precondition(temperatureCheck.canPass(.export))
+precondition(temperatureCheck.summary.contains("1 critical") && temperatureCheck.summary.contains("1000C001"))
+temperatureCheck.slice = outcome(critical: 2)
+temperatureCheck.slice?.bedCritical = 1
+precondition(!temperatureCheck.canPass(.export))
 var noGPU = sampleCheck(.iPad, metal: nil)
 noGPU.slice = outcome()
 precondition(noGPU.canPass(.slice) && !noGPU.canPass(.layers))

@@ -7,15 +7,31 @@ struct ExportChecks {
     static func main() throws {
         try checkBedReview()
         try checkComparison()
+        let bedCode = "bed_temperature_too_high_than_filament"
+        func critical(_ code: String, _ id: String, gcode: Bool = true) -> LocalExportWarning {
+            LocalExportWarning(critical: true, gcode: gcode, code: code, message: id)
+        }
+        let bed = critical(bedCode, "1000C001")
+        let tip = LocalExportWarning(critical: false, gcode: false, code: "", message: "")
+        precondition(bed == .bedTemperature && tip == .advisory)
+        let blockers = [
+            critical(bedCode, "1000C001", gcode: false), critical("unknown", "1000C001"),
+            critical(bedCode, ""), critical(bedCode, "1000C002"), critical("", ""),
+            critical("not_support_traditional_timelapse", "10018003"),
+            critical("not_support_traditional_timelapse", "1000C003")
+        ]
+        precondition(blockers.allSatisfy { $0 == .blocking })
+        let allowed: [[LocalExportWarning]] = [[], [tip], [bed], [bed, tip], [bed, bed]]
+        let denied = blockers.flatMap { [[$0], [bed, $0], [$0, bed]] }
         var cases = 0
         for current in [false, true] {
             for single in [false, true] {
-                for critical in [false, true] {
+                for warnings in allowed + denied {
                     for bytes: Int64 in [-1, 0, 1] {
                         let reason = GcodeExport.blocker(
-                            current: current, singlePlate: single, critical: critical, bytes: bytes
+                            current: current, singlePlate: single, warnings: warnings, bytes: bytes
                         )
-                        precondition((reason == nil) == (current && single && !critical && bytes == 1))
+                        precondition((reason == nil) == (current && single && allowed.contains(warnings) && bytes == 1))
                         cases += 1
                     }
                 }
@@ -39,6 +55,18 @@ struct ExportChecks {
                     "a\nb", "part.gcode.GCODE", "test.", String(repeating: "é", count: 125)] {
             precondition(GcodeExport.filename(bad) == nil)
         }
+        // The reported A1 combination should survive local copy and readback unchanged.
+        let slice = Data("; CONFIG_BLOCK_START\n; temperature_vitrification = 45\n; CONFIG_BLOCK_END\nM140 S65\nM190 S65\nM140 S0\n".utf8)
+        let count = Int64(slice.count)
+        try slice.write(to: file)
+        let review = try GcodeComparison.inspectBed(file, bytes: count)
+        precondition(review.threshold(for: 0) == 45 && review.setpoints.peak?.celsius == 65)
+        guard GcodeExport.blocker(current: true, singlePlate: true, warnings: [bed], bytes: count) == nil else {
+            preconditionFailure("1000C001 alone prevented local export")
+        }
+        _ = try verifyCopy(source: file, bytes: count, payload: slice)
+        let preserved = try Data(contentsOf: file)
+        precondition(preserved == slice)
         let bytes: Int64 = 131_079
         let payload = Data(repeating: 65, count: Int(bytes))
         try payload.write(to: file)
