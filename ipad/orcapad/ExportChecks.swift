@@ -8,6 +8,7 @@ struct ExportChecks {
         try checkPackage()
         try checkBedReview()
         try checkComparison()
+        try checkLayerComparison()
         let bedCode = "bed_temperature_too_high_than_filament"
         func critical(_ code: String, _ id: String, gcode: Bool = true) -> LocalExportWarning {
             LocalExportWarning(critical: true, gcode: gcode, code: code, message: id)
@@ -164,6 +165,51 @@ struct ExportChecks {
         let stale = try? GcodeComparison.inspectBed(file, bytes: 42)
         precondition(stale == nil)
         print("Bed review passed command, profile, slot, block boundary and stale file checks.")
+    }
+
+    private static func checkLayerComparison() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("plate.gcode")
+        let reference = root.appendingPathComponent("reference.gcode")
+        func layers(_ a: String, _ b: String) throws -> GcodeComparison.LayerReport {
+            try Data(a.utf8).write(to: source)
+            try Data(b.utf8).write(to: reference)
+            return try GcodeComparison.compareLayers(source: source, bytes: Int64(a.utf8.count), reference: reference)
+        }
+        let first = "; Z_HEIGHT: 0.2\nG1 X1\n"
+        let second = "; Z_HEIGHT: 0.4\nG1 X2\n"
+        let extra = try layers(first + "G1 X3\n" + second, first + second)
+        precondition(extra.changed == 1 && extra.rows.count == 1)
+        let item = extra.rows[0]
+        precondition(item.id == 1 && item.leftCount == 2 && item.rightCount == 1)
+        precondition(item.first?.ordinal == 2 && item.first?.reference == "End of section")
+        func jump(_ n: Int, _ z: Float) -> Int? {
+            GcodeComparison.previewIndex(item, layerCount: n, markerCount: 2, height: { _ in z })
+        }
+        precondition(jump(2, 0.2) == 0 && jump(3, 0.2) == nil && jump(2, 0.3) == nil)
+        let changed = try layers("G28\n" + first + first, first + first + "G1 X4")
+        precondition(changed.rows.map(\.id) == [0, 2])
+        let missing = try layers(first, first + second)
+        precondition(missing.rows.count == 1 && missing.rows[0].id == 2 && missing.rows[0].leftZ == nil)
+        let empty = try layers(first + "; Z_HEIGHT: 0.3\n" + second, first + "; Z_HEIGHT: 0.35\n" + second)
+        precondition(empty.changed == 1 && empty.rows[0].first == nil && empty.rows[0].leftZ == 0.3)
+        let cap = try layers(String(repeating: first, count: 101), String(repeating: second, count: 101))
+        precondition(cap.changed == 101 && cap.rows.count == 100)
+        do {
+            _ = try GcodeComparison.compareLayers(source: source, bytes: 1, reference: reference)
+            preconditionFailure("Accepted stale iPad slice")
+        } catch let failure as CocoaError { precondition(failure.code == .fileReadCorruptFile) }
+        let config = "; CONFIG_BLOCK_START\n; curr_bed_type = Textured PEI\n; notes = private\n; CONFIG_BLOCK_END\n"
+        let other = config.replacingOccurrences(of: "Textured PEI", with: "Smooth")
+            .replacingOccurrences(of: "; notes = private", with: "; sparse_infill_pattern = grid")
+        let same = try layers(config + first, other + first)
+        precondition(same.changed == 0)
+        let summary = try GcodeComparison.compare(source: source, bytes: Int64((config + first).utf8.count),
+                                                  reference: reference)
+        precondition(summary.changedSettings == ["curr_bed_type", "sparse_infill_pattern"])
+        precondition(summary.local.settings == ["curr_bed_type": "Textured PEI"])
     }
 
     private static func checkComparison() throws {

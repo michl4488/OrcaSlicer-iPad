@@ -164,6 +164,7 @@ struct GcodeComparison: Sendable {
         var machine: String?
         var process: String?
         var filament: String?
+        var settings: [String: String] = [:]
     }
 
     struct Difference: Sendable {
@@ -176,6 +177,80 @@ struct GcodeComparison: Sendable {
     let reference: Summary
     let firstCommand: Difference?
     let firstHeight: Difference?
+
+    var changedSettings: [String] {
+        Set(local.settings.keys).union(reference.settings.keys)
+            .filter { local.settings[$0] != reference.settings[$0] }.sorted()
+    }
+
+    struct LayerDifference: Identifiable, Sendable {
+        let id: Int
+        let leftZ: Double?
+        let rightZ: Double?
+        let leftCount: Int
+        let rightCount: Int
+        let first: Difference?
+    }
+
+    struct LayerReport: Sendable {
+        var changed = 0
+        var rows: [LayerDifference] = []
+    }
+
+    /// Keep a single command per file. Re-align at each OrcaSlicer Z marker so
+    /// an extra purge command does not mark every subsequent layer different.
+    static func compareLayers(source: URL, bytes: Int64, reference: URL) throws -> LayerReport {
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        let a = try Reader(source)
+        let b = try Reader(reference)
+        var report = LayerReport()
+        var left = try a.next(stopAtMarker: true)
+        var right = try b.next(stopAtMarker: true)
+        var number = 0
+        while true {
+            try Task.checkCancellation()
+            let leftZ = number == 0 || left == nil ? nil : a.summary.height
+            let rightZ = number == 0 || right == nil ? nil : b.summary.height
+            if number > 0 {
+                if left != nil { left = try a.next(stopAtMarker: true) }
+                if right != nil { right = try b.next(stopAtMarker: true) }
+            }
+            var leftCount = 0, rightCount = 0
+            var first: Difference?
+            while left?.isEmpty == false || right?.isEmpty == false {
+                let hasLeft = left?.isEmpty == false
+                let hasRight = right?.isEmpty == false
+                if first == nil && left != right {
+                    first = Difference(ordinal: max(leftCount, rightCount) + 1,
+                        local: hasLeft ? a.location(left) : "End of section",
+                        reference: hasRight ? b.location(right) : "End of section")
+                }
+                if hasLeft { leftCount += 1; left = try a.next(stopAtMarker: true) }
+                if hasRight { rightCount += 1; right = try b.next(stopAtMarker: true) }
+            }
+            if first != nil || leftZ != rightZ {
+                report.changed += 1
+                if report.rows.count < 100 {
+                    report.rows.append(LayerDifference(id: number, leftZ: leftZ, rightZ: rightZ,
+                        leftCount: leftCount, rightCount: rightCount, first: first))
+                }
+            }
+            if left == nil && right == nil { break }
+            number += 1
+        }
+        guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+        return report
+    }
+
+    /// An exact ordinal and Z match is required before navigating. Sequential
+    /// objects may repeat the same height several times.
+    static func previewIndex(_ row: LayerDifference, layerCount: Int, markerCount: Int,
+                             height: (Int) -> Float?) -> Int? {
+        guard row.id > 0, row.id <= layerCount, markerCount == layerCount,
+              let z = row.leftZ, let actual = height(row.id - 1),
+              abs(Double(actual) - z) < 0.0005 else { return nil }
+        return row.id - 1
+    }
 
     private final class Reader {
         let file: FileHandle
@@ -221,7 +296,15 @@ struct GcodeComparison: Sendable {
             return value.trimmingCharacters(in: .whitespaces)
         }
 
-        func next() throws -> String? {
+        static let reviewSettings: Set<String> = [
+            "printer_settings_id", "filament_settings_id", "print_settings_id", "nozzle_diameter",
+            "curr_bed_type", "filament_type", "filament_colour", "layer_height", "initial_layer_print_height",
+            "sparse_infill_density", "sparse_infill_pattern", "enable_support", "brim_type", "wall_loops",
+            "nozzle_temperature", "nozzle_temperature_initial_layer", "temperature_vitrification",
+            "textured_plate_temp", "textured_plate_temp_initial_layer", "gcode_flavor"
+        ]
+
+        func next(stopAtMarker: Bool = false) throws -> String? {
             if finished { return nil }
             while let row = try line() {
                 if row.isEmpty { continue }
@@ -230,9 +313,21 @@ struct GcodeComparison: Sendable {
                     summary.commands += 1
                     return command
                 }
-                if row == "; CONFIG_BLOCK_START" { config = true }
-                else if row == "; CONFIG_BLOCK_END" { config = false }
-                else if config {
+                if row == "; CONFIG_BLOCK_START" {
+                    guard !config else { throw CocoaError(.fileReadCorruptFile) }
+                    config = true
+                } else if row == "; CONFIG_BLOCK_END" {
+                    guard config else { throw CocoaError(.fileReadCorruptFile) }
+                    config = false
+                } else if config {
+                    if !stopAtMarker, let divider = row.firstIndex(of: "=") {
+                        let key = row[..<divider].dropFirst().trimmingCharacters(in: .whitespaces)
+                        if Self.reviewSettings.contains(key) {
+                            let raw = row[row.index(after: divider)...].trimmingCharacters(in: .whitespaces)
+                            guard raw.utf8.count <= 16_384 else { throw CocoaError(.fileReadCorruptFile) }
+                            summary.settings[key] = raw
+                        }
+                    }
                     if row.hasPrefix("; printer_settings_id = ") { summary.machine = Self.value(row) }
                     if row.hasPrefix("; print_settings_id = ") { summary.process = Self.value(row) }
                     if row.hasPrefix("; filament_settings_id = ") { summary.filament = Self.value(row) }
@@ -243,6 +338,7 @@ struct GcodeComparison: Sendable {
                     guard let z = Double(field), z.isFinite else { throw CocoaError(.fileReadCorruptFile) }
                     summary.layers += 1
                     summary.height = z
+                    if stopAtMarker { return "" }
                 }
             }
             finished = true
@@ -633,77 +729,175 @@ private struct BedReviewDetails: View {
     }
 }
 
+@MainActor @Observable
+final class ComparisonSession {
+    var reference: OpenToolpath?
+    var result: GcodeComparison?
+    var layers: GcodeComparison.LayerReport?
+}
+
+struct PreviewComparisonSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let store: GcodePreviewStore
+    let session: ComparisonSession
+    let inspect: (Int) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let url = store.loadedURL, store.sections.isEmpty,
+                   let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    LabeledContent("Preview", value: store.externalFile?.title ?? url.lastPathComponent)
+                    DesktopGcodeReview(source: url, bytes: Int64(size), session: session,
+                                       store: store, inspect: inspect)
+                } else {
+                    Text("Open a single plate to compare its toolpath.")
+                }
+            }
+            .navigationTitle("Compare G-code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
 private struct DesktopGcodeReview: View {
     let source: URL
     let bytes: Int64
+    let session: ComparisonSession
+    var store: GcodePreviewStore? = nil
+    var inspect: ((Int) -> Void)? = nil
+
+    private enum Scan: Sendable { case summary, layers }
+    private enum Output: Sendable {
+        case summary(GcodeComparison)
+        case layers(GcodeComparison.LayerReport)
+    }
     @State private var choosing = false
-    @State private var reference: URL?
-    @State private var result: GcodeComparison?
+    @State private var opening: ToolpathOpen?
+    @State private var scan: Scan?
     @State private var errorText: String?
 
     var body: some View {
         Section {
-            if reference != nil {
+            if scan != nil {
                 ProgressView("Comparing G-code…")
-                Button("Cancel comparison") { reference = nil }
+                Button("Cancel comparison") { scan = nil }
             } else {
-                Button {
-                    choosing = true
-                } label: {
+                Button { choosing = true } label: {
                     Label("Compare with desktop G-code…", systemImage: "doc.on.doc")
                         .frame(minHeight: 44)
                 }
+                .disabled(opening != nil)
                 .accessibilityIdentifier("slice.compareDesktop")
+                if let file = session.reference {
+                    LabeledContent("Reference", value: file.title)
+                    if file.source.entries.count > 1 {
+                        Button("Change reference plate…") {
+                            opening = ToolpathOpen(url: file.source.file, source: file.source)
+                        }
+                    }
+                    if session.result == nil { Button("Compare again") { scan = .summary } }
+                    Button("Clear comparison") {
+                        session.reference = nil
+                        session.result = nil
+                        session.layers = nil
+                        errorText = nil
+                    }
+                }
             }
             if let errorText { Text(errorText).foregroundStyle(.red) }
-            if let result {
-                Label(result.firstCommand == nil ? "Command text matches" : "Command text differs",
-                      systemImage: result.firstCommand == nil ? "equal" : "notequal")
-                if let difference = result.firstCommand {
-                    differenceRows("First different command", difference)
+            if let result = session.result {
+                summary(result)
+                if let report = session.layers {
+                    differences(report, markers: result.local.layers)
+                } else if scan == nil && (result.local.layers > 0 || result.reference.layers > 0) {
+                    Button("Compare by layer") { scan = .layers }
+                        .disabled(opening != nil)
                 }
-                if let difference = result.firstHeight {
-                    differenceRows("Layer marker mismatch before command", difference)
-                }
-                details("iPad slice", result.local)
-                details("Reference file", result.reference)
             }
         } header: {
             Text("Desktop comparison")
         } footer: {
-            Text("Select an uncompressed .gcode file sliced from the same model with the same settings. Comparison ignores comments and outer whitespace. Layer markers and preset labels are reported separately. Matching text does not certify printer safety.")
+            Text("Choose G-code or a plate from a .gcode.3mf of the same model. Commands ignore comments and outer whitespace. Layers align by Z marker order. Selected settings compare as text. Matching text does not certify printer safety.")
         }
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { selection in
-            do {
-                let url = try selection.get()
-                result = nil
-                guard url.pathExtension.lowercased() == "gcode" else {
-                    errorText = "Choose a plain .gcode file."
-                    return
+        .fileImporter(isPresented: $choosing, allowedContentTypes: GcodeTypes.preview) { selection in
+            do { opening = ToolpathOpen(url: try selection.get()) }
+            catch { errorText = "Could not open the reference file." }
+        }
+        .modifier(PlateFileLoader(request: $opening) { file in
+            session.reference = file
+            session.result = nil
+            session.layers = nil
+            scan = .summary
+        })
+        .task(id: scan) {
+            guard let mode = scan, let file = session.reference else { return }
+            errorText = nil
+            let local = source, count = bytes
+            let worker = Task.detached(priority: .userInitiated) { () throws -> Output in
+                defer { withExtendedLifetime(file) {} }
+                switch mode {
+                case .summary:
+                    return .summary(try GcodeComparison.compare(source: local, bytes: count, reference: file.url))
+                case .layers:
+                    return .layers(try GcodeComparison.compareLayers(source: local, bytes: count, reference: file.url))
                 }
-                errorText = nil
-                reference = url
-            } catch {
-                errorText = "Could not open the reference file."
             }
-        }
-        .task(id: reference) {
-            guard let url = reference else { return }
-            let local = source
-            let count = bytes
-            let worker = Task.detached(priority: .userInitiated) {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                return try GcodeComparison.compare(source: local, bytes: count, reference: url)
-            }
-            let comparison = await withTaskCancellationHandler {
+            let answer = await withTaskCancellationHandler {
                 await worker.result
             } onCancel: { worker.cancel() }
-            guard !Task.isCancelled, reference == url else { return }
-            reference = nil
-            switch comparison {
-            case .success(let value): result = value
+            guard !Task.isCancelled, scan == mode, session.reference === file else { return }
+            scan = nil
+            switch answer {
+            case .success(.summary(let value)): session.result = value
+            case .success(.layers(let value)): session.layers = value
             case .failure: errorText = "Comparison failed. Check both files for missing, binary or incomplete data."
+            }
+        }
+    }
+
+    @ViewBuilder private func summary(_ result: GcodeComparison) -> some View {
+        Label(result.firstCommand == nil ? "Command text matches" : "Command text differs",
+              systemImage: result.firstCommand == nil ? "equal" : "notequal")
+        if let difference = result.firstCommand {
+            differenceRows("First different command", difference)
+        }
+        if let difference = result.firstHeight {
+            differenceRows("Layer marker mismatch before command", difference)
+        }
+        details(store == nil ? "iPad slice" : "Preview", result.local)
+        details("Reference file", result.reference)
+        let keys = result.changedSettings
+        if !keys.isEmpty {
+            DisclosureGroup("Different or missing settings (\(keys.count))") {
+                ForEach(keys, id: \.self) { key in
+                    VStack(alignment: .leading) {
+                        Text(verbatim: key).bold()
+                        LabeledContent("Current", value: result.local.settings[key] ?? "Not recorded")
+                        LabeledContent("Reference", value: result.reference.settings[key] ?? "Not recorded")
+                    }.textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func differences(_ report: GcodeComparison.LayerReport, markers: Int) -> some View {
+        Text("Different sections · \(report.changed)")
+        if report.rows.count < report.changed { Text("Showing the first \(report.rows.count) differences.") }
+        ForEach(report.rows) { row in
+            DisclosureGroup(row.id == 0 ? "Before first layer" : "Layer \(row.id)") {
+                if row.id > 0 {
+                    LabeledContent("Current Z", value: row.leftZ.map { "\($0) mm" } ?? "Missing")
+                    LabeledContent("Reference Z", value: row.rightZ.map { "\($0) mm" } ?? "Missing")
+                }
+                LabeledContent("Commands · current / reference", value: "\(row.leftCount) / \(row.rightCount)")
+                if let first = row.first { differenceRows("First difference in section", first) }
+                if let store, let inspect,
+                   let index = GcodeComparison.previewIndex(row, layerCount: store.layerCount,
+                       markerCount: markers, height: { store.layer(at: $0)?.z }) {
+                    Button("Show layer \(row.id) in Preview") { inspect(index) }.frame(minHeight: 44)
+                }
             }
         }
     }
@@ -711,7 +905,7 @@ private struct DesktopGcodeReview: View {
     private func differenceRows(_ title: String, _ diff: GcodeComparison.Difference) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(title) \(diff.ordinal)").bold()
-            Text("iPad").font(.caption)
+            Text(store == nil ? "iPad" : "Preview").font(.caption)
             Text(verbatim: diff.local).font(.system(.caption, design: .monospaced))
             Text("Reference").font(.caption)
             Text(verbatim: diff.reference).font(.system(.caption, design: .monospaced))
@@ -816,6 +1010,7 @@ struct GcodeExportReview: View {
     @State private var preparing = false
     @State private var copy: GcodeCopy?
     @State private var failure: String?
+    @State private var comparison = ComparisonSession()
     @State private var submitted: GcodeCopy?
 
     init(request: GcodeExport) {
@@ -840,7 +1035,7 @@ struct GcodeExportReview: View {
                 } else if let outcome = current {
                     review(outcome)
                     if environment.exportBlocker(for: outcome) == nil {
-                        DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes)
+                        DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes, session: comparison)
                             .disabled(preparing)
                     }
                     if !preparing, let reason = environment.exportBlocker(for: outcome) {

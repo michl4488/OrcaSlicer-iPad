@@ -71,6 +71,14 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_comparison(client):
+    check_text(client / "Features/Preview/PreviewTabView.swift",
+               ["PreviewComparisonSheet(store: store", "showRange(index...index)", "comparison = ComparisonSession()"])
+    check_text(client / "Services/GcodeExport.swift",
+               ["PlateFileLoader(request: $opening)", "session.reference === file", "GcodeComparison.previewIndex",
+                "GcodeComparison.compareLayers(source: local", "result.changedSettings"])
+
+
 def check_plate_files(client):
     bridge = client.parents[1] / "Bridge/engine-cxx"
     check_text(bridge / "PlateArchive.hpp", ["mz_zip_reader_extract_to_callback", "matches(&zip", "max_plate"])
@@ -423,6 +431,7 @@ def check(stage, pad):
     check_local_export(client)
     check_plate_package(client)
     check_plate_files(client)
+    check_comparison(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")

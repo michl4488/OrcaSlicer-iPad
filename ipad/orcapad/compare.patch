@@ -1,0 +1,41 @@
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -19,4 +19,6 @@
+     @Environment(\.horizontalSizeClass) private var sizeClass
+     @State private var frameRequest = 0
++    @State private var comparison = ComparisonSession()
++    @State private var comparing = false
+     @State private var openPresented = false
+     /// Last slice job consumed: tab re-appearance must not override an
+@@ -156,4 +158,6 @@
+         }
+         .onChange(of: store.loadedIdentity) { _, identity in
++            comparing = false
++            comparison = ComparisonSession()
+             bookmarksPresented = false
+             bookmarks.removeAll()
+@@ -207,4 +211,10 @@
+         .sheet(isPresented: $templatesPresented) {
+             CustomGcodeTemplatesSheet(store: templates)
++        }
++        .sheet(isPresented: $comparing) {
++            PreviewComparisonSheet(store: store, session: comparison) { index in
++                comparing = false
++                showRange(index...index)
++            }
+         }
+         .sheet(isPresented: $lineWindowPresented) {
+@@ -766,4 +776,12 @@
+                 }
+                 .buttonStyle(.plain)
++                Button {
++                    stopPlayback()
++                    comparing = true
++                } label: {
++                    ChromeToolLabel(symbol: "arrow.left.arrow.right", label: "Compare")
++                }
++                .buttonStyle(.plain)
++                .disabled(store.loadedURL == nil || !store.sections.isEmpty)
+                 Divider().frame(height: 28)
+                 Button {

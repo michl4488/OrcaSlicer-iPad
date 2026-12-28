@@ -91,6 +91,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/thermal.patch"
     git apply --no-index --whitespace=error "$here/package.patch"
     git apply --no-index --whitespace=error "$here/open-plate.patch"
+    git apply --no-index --whitespace=error "$here/compare.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
