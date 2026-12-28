@@ -15,10 +15,10 @@ Each version number corresponds to the milestone below. Record verification in t
 | 0.0.3 | Import an STL and preview geometric cross-sections in the prototype. |
 | 0.0.4 | Integrate the OrcaSlicer engine into iPad Orca through the Swift/C++ bridge. |
 | 0.0.5 | Build and link the original OrcaSlicer C++ engine for iPadOS arm64. |
-| 0.0.6 | Install and launch the signed native app on an iPad and inspect a model in the Metal 3D viewer. |
-| 0.0.7 | Slice locally with the original engine and browse the resulting toolpaths layer by layer. |
-| 0.0.8 | Select and apply compatible printer, filament and process profiles across manufacturers. |
-| 0.0.9 | Verify the workflow with touch and Apple Pencil. Export G-code offline and validate it against desktop output and printer limits. |
+| 0.0.6 | Slice locally with the original engine and browse the resulting toolpaths layer by layer. |
+| 0.0.7 | Select and apply compatible printer, filament and process profiles across manufacturers. |
+| 0.0.8 | Implement touch and Apple Pencil controls. Export G-code offline and validate it against desktop output and printer limits. |
+| 0.0.9 | Install and launch the signed app on a physical iPad. Inspect a model in Metal and verify the workflow with touch and Apple Pencil. |
 | 0.1.0 | Complete a physical print on the reference Bambu Lab A1 using G-code generated entirely on the iPad, without desktop re-slicing. |
 
 ## Existing prototype
@@ -33,7 +33,7 @@ Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally
 
 Reuse the native SwiftUI client, Metal viewer, Swift/C++ bridge, OrcaSlicer engine and printer, filament and process profiles across manufacturers. The A1 is our first physical test printer. Keep OrcaSlicer’s English menus and adapt the [interface concept](docs/ui-preview.png) for fingers and Apple Pencil.
 
-The [iPad workflow](../.github/workflows/ipad.yml) produced a [verified unsigned arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) with Xcode 26.6. The [0.0.5 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51928048495) confirmed build 5. The [signed device check](orcapad/README.md#signing-and-device-checks) for 0.0.6 covers installation, launch and the Metal model view. Slicing and layer navigation follow in 0.0.7. Keep experimental plugins and network services outside this offline path.
+The [iPad workflow](../.github/workflows/ipad.yml) produced a [verified unsigned arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) with Xcode 26.6. The [0.0.5 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51928048495) confirmed build 5. The [signed device check](orcapad/README.md#signing-and-device-checks) for 0.0.9 covers installation, launch and the Metal model view. Versions 0.0.6 through 0.0.8 can be verified with focused tests before hardware is available. Keep experimental plugins and network services outside this offline path.
 
 Target one arm64 build for iPadOS 17 and later. Validate the M1 iPad Pro first, then A14 with 4 GB and A16 with 6 GB. These are test targets. Check narrow windows, landscape, portrait, Pencil, mouse, trackpad and keyboard. Measure memory pressure and thermal state before tuning preview caches and scheduler limits. Preserve geometry and print settings.
 

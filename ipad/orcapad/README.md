@@ -188,10 +188,12 @@ After provisioning, test offline. Keep printer connections and print jobs disabl
 
 Use **Copy report** before leaving the screen or changing the scene. Paste into a local note within ten minutes and add the iPad model, test fixture and any failure steps manually. The form lists memory, active logical CPUs, thermal state and Low Power Mode as session context. These values do not measure slicing performance. A current slice adds the engine's byte count, estimated print time, warning totals and export eligibility. Record Pencil, pointer, keyboard, offline slicing, layer navigation and Files checks separately. Leave untested accessories blank. Filtering observations never trims the copied report. Reset clears all observations after confirmation. A new scene, settings revision, slice or change to export eligibility also resets the checklist, as does leaving the view. The copy stays on the local clipboard until it expires or is replaced. The app sends no report and changes no version.
 
-1. **0.0.6** — Copy [Cube.stl](../Cube.stl) to Files. Confirm installation, launch the signed app from the iPad, choose **Import model** on Home and open the STL. Check that the 20 mm cube appears on the plate and responds to rotation and zoom in the Metal viewer. Record each result separately.
-2. **0.0.7** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
-3. **0.0.8** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
-4. **0.0.9** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
+Run all four steps on a physical iPad for **0.0.9**. Steps 2–4 repeat the earlier functional checks on hardware.
+
+1. Copy [Cube.stl](../Cube.stl) to Files. Confirm installation, launch the signed app from the iPad, choose **Import model** on Home and open the STL. Check that the 20 mm cube appears on the plate and responds to rotation and zoom in the Metal viewer. Record each result separately.
+2. **0.0.6** — Use the [A1 settings](../ROADMAP.md#reference-setup-for-010) and tap **Slice plate**. Check the automatic switch to Preview and browse the first, middle and last layers. Open the warnings, compare with [host diagnostics](HOST_RESULTS.md), then dismiss the sheet. Confirm that re-slicing refreshes the preview and that opening an unrelated G-code file clears the previous slice warnings. Test cancellation separately.
+3. **0.0.7** — Check 3MF import and select compatible printer, filament and process combinations from at least two manufacturers. Record the applied nozzle, bed, inherited settings and selected names after reloading.
+4. **0.0.8** — Follow the [offline export checks](#offline-export-checks) with touch and Pencil. An unsigned archive alone does not demonstrate installation.
 
 ## Plate workflow
 
