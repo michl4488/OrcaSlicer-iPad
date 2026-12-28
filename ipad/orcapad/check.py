@@ -512,12 +512,18 @@ def check_preset_catalog(client):
         for kind in ("filament", "process"):
             listing = f"engine.entries(kind: .{kind})"
             require(0 <= fragment.find(switch) < fragment.find(listing), f"refresh {kind} after selection")
+    check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
+               ["ipad_orca_select_recipe(", "candidate = std::move(pending.bundle)",
+                "orca_presets_set_bed_type(&pending", "orca_presets_set_value(&pending"])
+    check_text(client.parent / "OrcaBridge/EnginePresets.swift", ["ipad_orca_select_recipe(handle"])
+    check_text(store, ["try engine.selectRecipe(", "requestedPlate ?? memory[selected.machine]"])
     check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }",
                        "remember: Bool = false", "try engine.select(machine: restoring.machine", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
                        "rememberProfile(.filament, name: actual)", "name: name, remember: true) else { return }"])
     check_text(client / "Features/Prepare/PresetCatalog.swift",
                ["entry.origin == .system || entry.origin == .user", "PresetHistory.recording(",
-                "presets.missingInSet(item)", "presets.captureSet(title: item.title) == item",
+                "presets.missingInSet(item)", "presets.matchesSet(item)", "recipe: item.settings",
+                "modified.isSubset(of: SavedProcessSettings.keys)",
                 "presets.modifiedKeys(in:", "presets.filamentCount != 1", "restoring: requested"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["presets.matchCount", "PresetHistory.removing(PresetKey(kind, entry)", "allowsFullSwipe: false",

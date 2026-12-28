@@ -1,0 +1,72 @@
+diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
+--- a/Sources/OrcaBridge/EnginePresets.swift
++++ b/Sources/OrcaBridge/EnginePresets.swift
+@@ -277,4 +277,18 @@
+         }) { return .failure(error) }
+         return .success(())
++    }
++
++    /// Validate the complete selection in a temporary bundle before replacing
++    /// any active profiles. Only the four reviewed process options are accepted.
++    public func selectRecipe(machine: String, filament: String, process: String,
++                             plate: Int32, pattern: String, density: String,
++                             support: String, tower: String) throws {
++        try withLockedHandle { handle in
++            try BridgeResult.consume(
++                ipad_orca_select_recipe(handle, machine, filament, process, plate,
++                                        pattern, density, support, tower),
++                operation: "apply preset set"
++            )
++        }
+     }
+
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -578,5 +578,6 @@
+     /// before re-applying captured values).
+     @discardableResult
+-    func select(kind: PresetKind, name: String, remember: Bool = false, restoring: PresetSelection? = nil) async -> Bool {
++    func select(kind: PresetKind, name: String, remember: Bool = false,
++                restoring: PresetSelection? = nil, recipe: SavedProcessSettings? = nil) async -> Bool {
+         guard let engine, isReady, !isSelecting else {
+             status.report(.presets, "preset selection blocked: presets are busy")
+@@ -585,4 +586,9 @@
+         guard !isEngineBusy else {
+             status.report(.presets, "presets: locked while slicing — available again when the slice finishes")
++            return false
++        }
++        let requestedPlate = recipe?.plateIndex
++        if let recipe, (kind != .machine || restoring == nil || !recipe.valid || requestedPlate == nil) {
++            status.report(.presets, "Check the saved plate and process options.")
+             return false
+         }
+@@ -598,5 +604,10 @@
+                 // selection is still a default preset, then
+                 // update_compatible(Always)).
+-                if let restoring {
++                if let restoring, let recipe, let requestedPlate {
++                    try engine.selectRecipe(machine: restoring.machine, filament: restoring.filament,
++                                            process: restoring.process, plate: requestedPlate,
++                                            pattern: recipe.pattern, density: recipe.density,
++                                            support: recipe.support, tower: recipe.tower)
++                } else if let restoring {
+                     try engine.select(machine: restoring.machine, filament: restoring.filament,
+                                       process: restoring.process).get()
+@@ -625,5 +636,5 @@
+             )
+             let bedType = try BedTypeMemory.apply(
+-                memory[selected.machine], engine: engine
++                requestedPlate ?? memory[selected.machine], engine: engine
+             )
+             // Selection changes invalidate filament and process compatibility, the bed,
+@@ -666,5 +677,8 @@
+             printVolume = volume
+             bedType = bed.0
+-            if bed.stale {
++            if let requestedPlate, requestedPlate == bed.0.current {
++                bedTypeMemory[selected.machine] = requestedPlate
++                BedTypeMemory.store(bedTypeMemory)
++            } else if bed.stale {
+                 bedTypeMemory[selected.machine] = nil
+                 BedTypeMemory.store(bedTypeMemory)

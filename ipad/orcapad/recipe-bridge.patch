@@ -1,0 +1,86 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -602,6 +602,8 @@
+ }
+
+-orca_result orca_presets_select(orca_presets *presets, const char *machine_name,
+-                                const char *filament_name, const char *process_name) {
++static orca_result ipad_orca_select_impl(orca_presets *presets, const char *machine_name,
++                                          const char *filament_name, const char *process_name,
++                                          int32_t plate, const char *pattern, const char *density,
++                                          const char *support, const char *tower) {
+     constexpr const char *operation = "orca_presets_select";
+     if (!presets)
+@@ -651,7 +653,59 @@
+             orcapad_apply_default_bed_type(*candidate);
+
++        // Keep the live bundle intact until the complete single-slot set has
++        // passed the same plate and deserialization checks as individual edits.
++        if (pattern) {
++            candidate->update_compatible(Slic3r::PresetSelectCompatibleType::Never);
++            if (!candidate->filaments.get_selected_preset().is_compatible ||
++                !candidate->prints.get_selected_preset().is_compatible ||
++                candidate->filament_presets.size() != 1 || candidate->filament_presets.front() != filament)
++                return orcapad_fail(ORCA_STATUS_INVALID_CONFIGURATION, operation,
++                                    "The saved profiles are not compatible with this printer.");
++            orca_presets pending;
++            pending.bundle = std::move(candidate);
++            orca_result status = orca_presets_set_bed_type(&pending, plate);
++            if (status.code != ORCA_STATUS_OK) return status;
++            orca_result_dispose(&status);
++            const std::pair<const char *, const char *> fields[] = {
++                {"sparse_infill_pattern", pattern}, {"sparse_infill_density", density},
++                {"enable_support", support}, {"enable_prime_tower", tower}
++            };
++            for (const auto &field : fields) {
++                status = orca_presets_set_value(&pending, 2, field.first, field.second);
++                if (status.code != ORCA_STATUS_OK) return status;
++                orca_result_dispose(&status);
++                const auto *value = pending.bundle->prints.get_edited_preset().config.option(field.first);
++                if (!value || value->serialize() != field.second)
++                    return orcapad_fail(ORCA_STATUS_INVALID_CONFIGURATION, operation,
++                                        "Saved settings no longer match the process schema.");
++            }
++            candidate = std::move(pending.bundle);
++        }
+         presets->bundle.swap(candidate);
+         return orcapad_ok();
+     });
++}
++
++orca_result orca_presets_select(orca_presets *presets, const char *machine_name,
++                                const char *filament_name, const char *process_name) {
++    return ipad_orca_select_impl(presets, machine_name, filament_name, process_name,
++                                 0, nullptr, nullptr, nullptr, nullptr);
++}
++
++orca_result ipad_orca_select_recipe(orca_presets *presets, const char *machine,
++                                    const char *filament, const char *process,
++                                    int32_t plate, const char *pattern, const char *density,
++                                    const char *support, const char *tower) {
++    if (!pattern || !density || !support || !tower)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, "ipad_orca_select_recipe",
++                            "Incomplete saved process settings.");
++    char *end = nullptr;
++    const double percent = std::strtod(density, &end);
++    if (!std::isfinite(percent) || percent < 0 || percent > 100 ||
++        end == density || *end != '%' || end[1] != 0)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, "ipad_orca_select_recipe",
++                            "Invalid saved infill density.");
++    return ipad_orca_select_impl(presets, machine, filament, process, plate,
++                                 pattern, density, support, tower);
+ }
+
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1645,4 +1645,8 @@
+                                 orca_toolpath *out_toolpath);
+ void orca_toolpath_dispose(orca_toolpath *toolpath);
++orca_result ipad_orca_select_recipe(orca_presets *presets, const char *machine,
++                                    const char *filament, const char *process,
++                                    int32_t plate, const char *pattern, const char *density,
++                                    const char *support, const char *tower);
+ orca_result orca_presets_select(orca_presets *presets, const char *machine,
+                                 const char *filament, const char *process);

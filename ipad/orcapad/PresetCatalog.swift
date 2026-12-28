@@ -121,12 +121,53 @@ enum PresetHistory {
     }
 }
 
-/// References only. Resolve against installed, visible entries on every use.
+/// Portable OrcaSlicer serialization. Never store an arbitrary config dump,
+/// a printer start macro or a machine-specific numeric plate index in a set.
+struct SavedProcessSettings: Codable, Equatable, Sendable {
+    let plate: String
+    let pattern: String
+    let density: String
+    let support: String
+    let tower: String
+
+    static let keys: Set<String> = [
+        "sparse_infill_pattern", "sparse_infill_density", "enable_support", "enable_prime_tower"
+    ]
+
+    init?(plate: String, config: [String: String]) {
+        guard let pattern = config["sparse_infill_pattern"], let density = config["sparse_infill_density"],
+              let support = config["enable_support"], let tower = config["enable_prime_tower"] else { return nil }
+        self.plate = plate
+        self.pattern = pattern
+        self.density = density
+        self.support = support
+        self.tower = tower
+        guard valid else { return nil }
+    }
+
+    var valid: Bool {
+        guard !plate.isEmpty, !pattern.isEmpty, plate.utf8.count <= 128, pattern.utf8.count <= 128,
+              (plate + pattern).rangeOfCharacter(from: .controlCharacters) == nil,
+              ["0", "1"].contains(support), ["0", "1"].contains(tower),
+              density.utf8.count <= 24, density.last == "%",
+              density.dropLast().allSatisfy({ "0123456789.".contains($0) }),
+              let percent = Double(density.dropLast()), (0...100).contains(percent) else { return false }
+        return true
+    }
+
+    func ordinal(in values: [String]) -> Int32? {
+        guard valid, let index = values.firstIndex(of: plate), index == values.lastIndex(of: plate) else { return nil }
+        return Int32(exactly: index + 1)
+    }
+}
+
+/// Resolve all profile references against installed, visible entries on every use.
 struct SavedPresetSet: Codable, Equatable, Identifiable {
     let title: String
     let printer: PresetKey
     let filament: PresetKey
     let process: PresetKey
+    var settings: SavedProcessSettings? = nil
     var id: String { title.lowercased() }
     static let storageKey = "ipadOrca.presetSets.v1"
 
@@ -141,12 +182,12 @@ struct SavedPresetSet: Codable, Equatable, Identifiable {
         if data.isEmpty { return [] }
         guard let list = try? JSONDecoder().decode([Self].self, from: data),
               Set(list.map(\.id)).count == list.count,
-              list.allSatisfy({ label($0.title) == $0.title }) else { return nil }
+              list.allSatisfy({ label($0.title) == $0.title && $0.settings?.valid != false }) else { return nil }
         return list
     }
 
     static func inserting(_ item: Self, in data: Data) -> Data? {
-        guard var list = decode(data), label(item.title) == item.title,
+        guard var list = decode(data), label(item.title) == item.title, item.settings?.valid != false,
               !list.contains(where: { $0.id == item.id }) else { return nil }
         list.insert(item, at: 0)
         return try? JSONEncoder().encode(list)
@@ -165,7 +206,8 @@ struct SavedPresetSet: Codable, Equatable, Identifiable {
     }
 
     func includes(_ query: PresetQuery) -> Bool {
-        query.matches(name: [title, printer.name, filament.name, process.name].joined(separator: " "),
+        let options = settings.map { [$0.plate, $0.pattern, $0.density] } ?? []
+        return query.matches(name: ([title, printer.name, filament.name, process.name] + options).joined(separator: " "),
                       vendor: [printer.vendor, filament.vendor, process.vendor].joined(separator: " "))
     }
 }
@@ -173,6 +215,19 @@ struct SavedPresetSet: Codable, Equatable, Identifiable {
 #if os(iOS)
 import SwiftUI
 import OrcaBridge
+
+extension SavedProcessSettings {
+    static var plateValues: [String] {
+        guard case .success(let index) = ConfigSchema.index else { return [] }
+        return index["curr_bed_type"]?.enumValues ?? []
+    }
+
+    var plateIndex: Int32? { ordinal(in: Self.plateValues) }
+
+    var summary: String {
+        "\(plate) · \(density) \(pattern) · Supports \(support == "1" ? "on" : "off") · Prime tower \(tower == "1" ? "on" : "off")"
+    }
+}
 
 extension PresetKey {
     init(_ kind: PresetKind, _ entry: PresetEntry) {
@@ -200,6 +255,19 @@ extension PresetStore {
         return SavedPresetSet.unique(name, among: candidates.map { PresetKey(kind, $0) })
     }
 
+    fileprivate var currentOptions: SavedProcessSettings? {
+        let options = SavedProcessSettings.plateValues
+        guard let bed = bedType, options.count == Int(bed.count) - 1,
+              options.indices.contains(Int(bed.current) - 1), let config = editedConfigs[.process] else { return nil }
+        return SavedProcessSettings(plate: options[Int(bed.current) - 1], config: config)
+    }
+
+    fileprivate func matchesSet(_ item: SavedPresetSet) -> Bool {
+        guard var current = captureSet(title: item.title) else { return false }
+        if item.settings != nil { current.settings = currentOptions }
+        return current == item
+    }
+
     fileprivate func captureSet(title: String) -> SavedPresetSet? {
         guard filamentCount == 1, filamentSlots.first?.presetName == selection.filament,
               let printer = listed(.machine, name: selection.machine),
@@ -215,6 +283,7 @@ extension PresetStore {
         if listed(.machine, name: item.printer.name) != item.printer { missing.append("printer") }
         if listed(.filament, name: item.filament.name) != item.filament { missing.append("filament") }
         if listed(.process, name: item.process.name) != item.process { missing.append("process") }
+        if let recipe = item.settings, recipe.plateIndex == nil { missing.append("plate") }
         return missing
     }
 }
@@ -224,6 +293,7 @@ struct SavedPresetSetsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SavedPresetSet.storageKey) private var data = Data()
     @State private var draft = ""
+    @State private var includeOptions = false
     @State private var query = ""
     @State private var removing: SavedPresetSet?
     @State private var applying: SavedPresetSet?
@@ -232,13 +302,20 @@ struct SavedPresetSetsView: View {
 
     private var presets: PresetStore { environment.presets }
 
-    private var blocked: String? {
+    private func blocked(saving: Bool) -> String? {
         if !presets.isReady || presets.isSelecting || presets.isEngineBusy || environment.document.isBusy {
             return "Wait for the current operation to finish."
         }
         if presets.filamentCount != 1 { return "Preset sets require a single filament slot." }
-        if PresetKind.allCases.contains(where: { !presets.modifiedKeys(in: $0).isEmpty }) {
-            return "Save or discard edited presets before saving or applying a set."
+        let withOptions = saving && includeOptions
+        if withOptions && presets.currentOptions == nil { return "Check the current plate and process." }
+        for kind in PresetKind.allCases {
+            let modified = presets.modifiedKeys(in: kind)
+            if withOptions && kind == .process && modified.isSubset(of: SavedProcessSettings.keys) { continue }
+            if !modified.isEmpty {
+                return withOptions ? "Save other preset edits first." :
+                    "Save or discard edits before applying a set. You can include infill and support options when saving."
+            }
         }
         return nil
     }
@@ -250,17 +327,20 @@ struct SavedPresetSetsView: View {
                     LabeledContent("Printer", value: presets.selection.machine)
                     LabeledContent("Filament", value: presets.selection.filament)
                     LabeledContent("Process", value: presets.selection.process)
-                    if let blocked { Text(blocked).foregroundStyle(.secondary) }
+                    if let options = presets.currentOptions { Text(options.summary).foregroundStyle(.secondary) }
+                    if let reason = blocked(saving: true) { Text(reason).foregroundStyle(.secondary) }
                     if let note { Text(note).accessibilityIdentifier("presets.setFeedback") }
                     if busy { ProgressView("Checking presets…") }
                 } header: { Text("Current selection") }
                 if let list = SavedPresetSet.decode(data) {
                     Section {
                         TextField("Set name", text: $draft)
+                        Toggle("Include plate, infill, supports and prime tower", isOn: $includeOptions)
+                            .disabled(presets.currentOptions == nil && !includeOptions)
                         Button("Save current selection") { perform(nil) }
-                            .disabled(blocked != nil || SavedPresetSet.label(draft) == nil)
+                            .disabled(blocked(saving: true) != nil || SavedPresetSet.label(draft) == nil)
                     } footer: {
-                        Text("Saves three profile references on this device. Edited settings, colors and plate type are not stored. Check the printer’s active plate after switching.")
+                        Text("Saves installed profile names on this device. Optional settings restore plate type, sparse infill pattern and density, and the support and prime tower switches. Colors and other edits are excluded.")
                     }
                     Section("Saved sets") {
                         let filter = PresetQuery(query)
@@ -275,7 +355,7 @@ struct SavedPresetSetsView: View {
                 }
             }
             .disabled(busy)
-            .searchable(text: $query, prompt: "Set, vendor or profile")
+            .searchable(text: $query, prompt: "Profile, vendor, plate or infill")
             .navigationTitle("Preset sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() }.disabled(busy) } }
@@ -285,7 +365,7 @@ struct SavedPresetSetsView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Apply") { perform(item) }
             } message: { item in
-                Text("Use \(item.printer.name), \(item.filament.name) and \(item.process.name)? This can change the plate and invalidate Preview.")
+                Text("Use \(item.printer.name), \(item.filament.name) and \(item.process.name)?\n\(item.settings?.summary ?? "Use the printer’s remembered plate.")\nThis can invalidate Preview.")
             }
             .alert("Remove saved set?", isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
@@ -308,11 +388,13 @@ struct SavedPresetSetsView: View {
         LabeledContent("Printer", value: item.printer.name)
         LabeledContent("Filament", value: item.filament.name)
         LabeledContent("Process", value: item.process.name)
+        if let options = item.settings { Text(options.summary) }
+        if let reason = blocked(saving: false) { Text(reason).foregroundStyle(.secondary) }
         if !missing.isEmpty {
             Text("Unavailable or ambiguous profiles: \(missing.joined(separator: ", ")). Check installed profiles and vendors.")
         }
         Button("Apply set…") { applying = item }
-            .disabled(blocked != nil || !missing.isEmpty || presets.captureSet(title: item.title) == item)
+            .disabled(blocked(saving: false) != nil || !missing.isEmpty || presets.matchesSet(item))
         Button("Remove set…", role: .destructive) { removing = item }
     }
 
@@ -323,7 +405,7 @@ struct SavedPresetSetsView: View {
         Task {
             defer { busy = false }
             await environment.commitPendingEdits()
-            if let blocked { note = blocked; return }
+            if let reason = blocked(saving: item == nil) { note = reason; return }
             if let item {
                 guard SavedPresetSet.decode(data)?.contains(item) == true, presets.missingInSet(item).isEmpty else {
                     note = "The set or installed profiles changed. Review the selection again."
@@ -331,16 +413,21 @@ struct SavedPresetSetsView: View {
                 }
                 let requested = PresetSelection(machine: item.printer.name, filament: item.filament.name,
                                                 process: item.process.name)
-                let accepted = await presets.select(kind: .machine, name: requested.machine, restoring: requested)
-                guard accepted, presets.captureSet(title: item.title) == item else {
+                let accepted = await presets.select(kind: .machine, name: requested.machine, restoring: requested,
+                                                    recipe: item.settings)
+                guard accepted, presets.matchesSet(item) else {
                     note = "Could not confirm the requested combination. Check the current selection before slicing."
                     return
                 }
                 note = "Applied \(item.title). Check the plate before slicing."
             } else {
-                guard let title = SavedPresetSet.label(draft), let saved = presets.captureSet(title: title) else {
+                guard let title = SavedPresetSet.label(draft), var saved = presets.captureSet(title: title) else {
                     note = "Choose compatible, installed profiles with unique names."
                     return
+                }
+                if includeOptions {
+                    guard let options = presets.currentOptions else { note = "Check the plate and process."; return }
+                    saved.settings = options
                 }
                 guard let updated = SavedPresetSet.inserting(saved, in: data) else {
                     note = "Use a different set name. The existing sets are unchanged."

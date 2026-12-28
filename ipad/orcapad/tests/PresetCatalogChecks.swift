@@ -82,3 +82,34 @@ func testPresetSets() {
     precondition(SavedPresetSet.decode(removed) == [])
 }
 testPresetSets()
+
+// Existing v1 sets have no settings field. Save a recipe alongside one and
+// ensure that unrelated options (especially machine G-code) cannot leak in.
+do {
+    let process = PresetKey(kind: 2, origin: 0, vendor: "BBL", name: "0.20mm Standard")
+    let old = SavedPresetSet(title: "Original", printer: a1, filament: pla, process: process)
+    let before = SavedPresetSet.inserting(old, in: Data())!
+    precondition(!String(decoding: before, as: UTF8.self).contains("settings"))
+    let fields = ["sparse_infill_pattern": "gyroid", "sparse_infill_density": "15%",
+                  "enable_support": "0", "enable_prime_tower": "0", "machine_start_gcode": "private"]
+    let plate = "Textured PEI Plate"
+    let settings = SavedProcessSettings(plate: plate, config: fields)!
+    precondition(settings.ordinal(in: ["Cool Plate", plate]) == 2)
+    precondition(settings.ordinal(in: [plate, plate]) == nil && settings.ordinal(in: ["Other"]) == nil)
+    let set = SavedPresetSet(title: "Reference", printer: a1, filament: pla, process: process, settings: settings)
+    let data = SavedPresetSet.inserting(set, in: before)!
+    precondition(SavedPresetSet.decode(data) == [set, old])
+    precondition(set.includes(PresetQuery("Textured gyroid 15%")))
+    let saved = String(decoding: data, as: UTF8.self)
+    precondition(!saved.contains("private") && !saved.contains("machine_start_gcode"))
+    precondition(SavedPresetSet.decode(Data(saved.replacingOccurrences(of: "15%", with: "101%").utf8)) == nil)
+    for (key, value) in [("sparse_infill_density", "nan%"), ("sparse_infill_density", "-1%"),
+                         ("sparse_infill_density", "15"), ("sparse_infill_density", "1.5.0%"),
+                         ("enable_support", "yes"), ("enable_prime_tower", "2"),
+                         ("sparse_infill_pattern", "gyroid\0grid")] {
+        var changed = fields
+        changed[key] = value
+        precondition(SavedProcessSettings(plate: plate, config: changed) == nil)
+    }
+    precondition(SavedProcessSettings(plate: plate, config: [:]) == nil)
+}
