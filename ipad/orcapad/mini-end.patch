@@ -1,0 +1,6 @@
+diff --git a/Sources/OrcaPad/Resources/system/Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json b/Sources/OrcaPad/Resources/system/Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json
+--- a/Sources/OrcaPad/Resources/system/Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json
++++ b/Sources/OrcaPad/Resources/system/Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json
+@@ -106 +106 @@
+-	"machine_end_gcode": ";End G-Code Begin\nM400; wait for moves to finish\nM104 S0; disable hotend\nM140 S0; start bed cooling\nM107; disable fans\nG92 E5; set extruder to 5mm for retract on print end\nG1 X5 Y5 Z158 E0 F10000; move to cooling position, retracting on the way\nG1 E5; re-prime extruder\nM77; stop GLCD timer\nG1 X145 F1000; move extruder out of the way\nG1 Y175 F1000; present finished print\nM84; disable steppers\nG90; absolute positioning\nM117 Print Complete.; print complete message\n;End G-Code End",
++	"machine_end_gcode": ";End G-Code Begin\nM400; wait for moves to finish\nM104 S0; disable hotend\nM140 S0; start bed cooling\nM107; disable fans\nG1 X5 Y5 Z158 F10000; move to cooling position (Orca has already retracted)\nM77; stop GLCD timer\nG1 X145 F1000; move extruder out of the way\nG1 Y175 F1000; present finished print\nM84; disable steppers\nG90; absolute positioning\nM117 Print Complete.; print complete message\n;End G-Code End",

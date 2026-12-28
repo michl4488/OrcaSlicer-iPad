@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Apply the reviewed desktop fixes only to disposable copies of the pinned sources.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+stage="${1:?expected a fresh client stage}"
+pad="$here/upstream"
+engine="$pad/upstream/orcaslicer"
+core="$(git -C "$pad" rev-parse HEAD:upstream/orcaslicer)"
+dest="$stage/upstream/orcaslicer"
+[[ "$stage" = /* && -d "$stage" && ! -e "$dest" && ! -L "$dest" ]]
+[[ "$core" = 74449c731fb5ebcbb13dd950aa2016feef83a76c && "$(git -C "$engine" rev-parse HEAD)" = "$core" ]]
+mkdir -p "$stage/upstream"
+mkdir "$dest"
+git -C "$engine" archive "$core" src version.inc | tar -xf - -C "$dest"
+export GIT_CEILING_DIRECTORIES="$stage"
+(cd "$dest" && git apply --no-index --whitespace=error "$here/desktop-fixes.patch")
+ln -s "$engine/deps_src" "$dest/deps_src"

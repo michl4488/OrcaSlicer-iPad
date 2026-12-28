@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Static checks on the staged iPad Orca client. No engine or network access."""
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -32,9 +33,18 @@ def compare_profiles(system, original):
     if changed:
         raise SystemExit(f"Profile missing or unexpected: {min(changed)}")
     for path in sorted(expected):
-        require((system / path).read_bytes() == (original / path).read_bytes(),
-                f"modified profile: {path}")
-    print(f"All {len(expected)} staged JSON files match the pinned OrcaSlicer profile tree.")
+        source = (original / path).read_bytes()
+        actual = (system / path).read_bytes()
+        if path == Path("Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json"):
+            # Only the reviewed end sequence from OrcaSlicer #18555 is allowed to differ.
+            require(hashlib.sha256(source).hexdigest() ==
+                    "2980f4628bdb59f4711efb3216cdcfd511f2059af2307ac326e9e4c2cee80ece" and
+                    hashlib.sha256(actual).hexdigest() ==
+                    "07a48d5f4a8d945c9e43e93dd55cf28bc4089df2bf8086cff482166150e256d3",
+                    f"unexpected Mini 1 profile or missing end correction: {path}")
+        else:
+            require(actual == source, f"modified profile: {path}")
+    print(f"Verified {len(expected)} staged JSON files against the pin and approved corrections.")
 
 
 def check_profiles(system):
@@ -442,6 +452,11 @@ def check_device_panel(app):
 
 
 def check(stage, pad):
+    engine = stage / "upstream/orcaslicer/src/libslic3r"
+    check_text(engine / "Preset.cpp", ["out.complete = true;\n        out.install = true;"],
+               ["remove_preset_files(", "discard_file"])
+    check_text(engine / "Preset.hpp", forbidden=["discard_file"])
+    check_text(engine / "PrintObject.cpp", ["if (layer_idx > 0)\n                        combine[layer_idx - 1] = num_layers;"])
     bridge = stage / "Bridge"
     check_text(bridge / "engine-cxx/orca_bridge.h",
                ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)", "#define IPAD_ORCA_MAX_PAINT_DABS 128",

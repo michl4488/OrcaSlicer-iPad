@@ -112,6 +112,8 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/bed-bridge.patch"
     git apply --no-index --whitespace=error "$here/bed-viewer.patch"
     git apply --no-index --whitespace=error "$here/bed-export.patch"
+    git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch"
+    bash "$here/stage-engine.sh" "$stage"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -160,8 +162,7 @@ export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
 export ORCAPAD_SLICES=device
 if [ "$mode" = screenshots ]; then export ORCAPAD_SLICES=simulator; fi
 # Build the staged bridge with the pinned engine and the normal dependency cache.
-mkdir -p "$stage/upstream" "$pad/Bridge/cache"
-ln -s "$engine" "$stage/upstream/orcaslicer"
+mkdir -p "$pad/Bridge/cache"
 ln -s "$pad/Bridge/cache" "$stage/Bridge/cache"
 # Populate the same cache build-core checks, before the lengthy OCCT build.
 "$brew_bash" "$here/prefetch.sh" "$stage/Bridge/engine-sources.sh"

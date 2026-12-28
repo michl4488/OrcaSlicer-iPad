@@ -25,7 +25,7 @@ git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcas
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the integration patches, and checks configuration, source paths, credits resources and sample profiles. It also compares every staged profile JSON path and byte against the pinned engine tree. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the integration patches, and checks configuration, source paths, credits resources and sample profiles. It compares every staged profile JSON path and byte against the pinned engine tree. The Mini 1 correction requires exact before and after digests. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -37,6 +37,22 @@ ORCAPAD_HOST_SANITIZE=thread bash ipad/orcapad/build.sh host
 ```
 
 Keep sanitizer logs separate from release timings. These are upstream engine contracts, independent of Apple linking and UI tests.
+
+### Desktop regressions
+
+Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
+
+- [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
+- [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.
+- [#18555 by j2043](https://github.com/OrcaSlicer/OrcaSlicer/commit/47d7c500b669b5899b10a5339d8a50df0db8160f) supplies only the Mini 1 end sequence in [mini-end.patch](mini-end.patch). Keep the bundled vendor version because the rest of the newer catalog was not imported.
+
+With the cached host archive, use the same compiler and library paths as the host contracts. Both desktop test switches compile the two changed translation units before linking the archive. The runner creates disposable profile folders, checks the original slicing pipeline and reads the generated Mini 1 file locally.
+
+```bash
+work=$(mktemp -d)
+bash ipad/orcapad/link-host.sh "$work/fixes" --desktop-fixes
+bash ipad/orcapad/tests/desktop-fixes.sh "$work/fixes"
+```
 
 ### Pencil stroke regression
 

@@ -10,7 +10,13 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 
 [Printer packages](orcapad/README.md#desktop-packages) now support selecting compatible saved user filament and process profiles. The host test exported two of each with one printer for both A1 and MK4. The original importer verified inheritance, flow and infill. The patched importer reopened renamed profiles after restart and rolled back the batch on a process file conflict. Additional checks covered partial selection, optional artwork, incompatible profiles and unsaved edits. Next verify multi-file review, export and sharing on iPad.
 
-Next for 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Desktop regressions](orcapad/README.md#desktop-regressions) on 2026-12-28 used the pinned 2.5.4 sources, the staged offline bridge and cached Linux engine objects. No Apple build or device validation was performed.
+
+- **#17936** The original scan deleted both malformed JSON and its sidecar. With the backport the invalid profile stayed unlisted and all four files of the broken and valid pairs survived two reloads and rejected imports byte for byte. A1 and MK4 package rollback checks passed. **#18509** targets the desktop directory backup. The active migration uses a separate ZIP backup, so the directory change was skipped.
+- **#18279** A bounds-checked copy reproduced index underflow on the first object layer. The staged fix passed 20 layers per case with 0.25 mm layers, two raft layers at 0.20 and 0.25 mm limits, and a no-raft control. Internal infill remained single-layer with no unexpected voids.
+- **#18555** The shipped Mini 1 profile starts with M82 but the offline slice switches to M83 before the end sequence. The original E5 prime was present. The corrected file retains the park move without end extrusion. All 14,949 staged JSON paths were checked, with only the reviewed end setting changed.
+
+Next check #18675 solid infill against Arachne walls, followed by #18530 and #18621. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

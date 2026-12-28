@@ -26,11 +26,10 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles || "${2:-}" == --desktop-fixes ]]; then
     test_source="$here/tests/PaintStrokeChecks.cpp"
     if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
-    # Compile just the staged bridge before the static archive. The linker
-    # then reuses the cached engine without pulling its old bridge member.
+    # Link staged objects first so their unpatched archive members stay unused.
     stage="$(mktemp -d "${TMPDIR:-/tmp}/ipad-paint.XXXXXXXX")"
     trap 'rm -rf "$stage"' EXIT
     pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
@@ -44,8 +43,14 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
         (cd "$stage" && git apply --no-index --whitespace=error "$here/recipe-bridge.patch")
         (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/restore-profiles.patch")
     fi
-    if [[ "$2" == --desktop-profiles ]]; then
+    engine_src=""
+    extra=()
+    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes ]]; then
         test_source="$here/tests/DesktopProfileChecks.cpp"
+        if [[ "$2" == --desktop-fixes ]]; then test_source="$here/tests/DesktopFixChecks.cpp"; fi
+        bash "$here/stage-engine.sh" "$stage"
+        engine_src="$stage/upstream/orcaslicer/src"
+        extra=("$engine_src/libslic3r/Preset.cpp" "$engine_src/libslic3r/PrintObject.cpp")
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
         for patch in recipe-bridge restore-profiles desktop-import bed-bridge bed-export; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
@@ -74,9 +79,14 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     for flag in "${cached[@]}"; do
         case "$flag" in -D*|-I*) flags+=("$flag") ;; esac
     done
+    if [[ -n "$engine_src" ]]; then
+        # Keep all includes in the same tree as the patched translation units.
+        original="$here/upstream/upstream/orcaslicer/src"
+        flags=("${flags[@]/"$original"/"$engine_src"}")
+    fi
     src="$stage/Bridge/engine-cxx"
     "${CXX:-clang++}" -std=c++17 -O0 -Wno-deprecated-declarations -I"$src" "${flags[@]}" \
-        "$src/orca_bridge.cpp" "$test_source" "$archive" "${libs[@]}" -o "$output"
+        "$src/orca_bridge.cpp" "$test_source" "${extra[@]}" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
 "${CXX:-clang++}" -std=c++17 -O2 -DNDEBUG -D__TBB_RESUMABLE_TASKS=0 \
