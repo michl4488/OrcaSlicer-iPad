@@ -1,0 +1,123 @@
+diff --git a/Sources/OrcaPad/Viewer/ToolpathRenderer.swift b/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
+--- a/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
++++ b/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
+@@ -395,13 +395,7 @@
+
+     private func segmentWindow() -> Range<Int>? {
+-        guard !layerFirstSegment.isEmpty,
+-              drawRange.lowerLayer < layerFirstSegment.count,
+-              drawRange.upperLayer < layerFirstSegment.count,
+-              drawRange.lowerLayer <= drawRange.upperLayer else { return nil }
+-        let start = layerFirstSegment[drawRange.lowerLayer]
+-        let end = layerFirstSegment[drawRange.upperLayer] + drawRange.topLayerProgress
+-        let clampedEnd = min(end, extrusionPrefix.count - 1)
+-        guard clampedEnd > start else { return nil }
+-        return start..<clampedEnd
++        PreviewLayerJump.segments(first: layerFirstSegment, total: extrusionPrefix.count - 1,
++                                  lower: drawRange.lowerLayer, upper: drawRange.upperLayer,
++                                  progress: drawRange.topLayerProgress)
+     }
+
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -39,4 +39,5 @@
+     @State private var rate = PreviewPlayback.Rate.normal
+     @State private var reverse = false
++    @State private var playLayers = false
+     @State private var precise = false
+     @State private var playbackRange: ClosedRange<Int>?
+@@ -402,5 +403,5 @@
+         .onChange(of: store.loadedIdentity) { _, _ in stopPlayback() }
+         .onChange(of: store.upperLayer) { _, _ in
+-            stopPlayback()
++            if !playLayers { stopPlayback() }
+             playbackRange = nil
+             moveJumpPresented = false
+@@ -492,4 +493,5 @@
+
+     private func toggleSingleLayer() {
++        stopPlayback()
+         if store.oneLayerMode {
+             store.oneLayerMode = false
+@@ -589,8 +591,40 @@
+     }
+
++    private func playLayerSequence() {
++        let layers = navigationLayers
++        let single = store.oneLayerMode
++        let backwards = reverse
++        let delay = rate.rawValue * 6
++        let identity = store.loadedIdentity
++        guard scenePhase == .active, let first = PreviewLayerJump.frame(
++            at: store.upperLayer, in: layers, reverse: backwards, single: single, starting: true
++        ) else { return }
++        playbackRange = nil
++        store.setLayerRange(lower: first.lowerBound, upper: first.upperBound)
++        store.setTopLayerProgress(store.topLayerSegmentCount)
++        playback = Task { @MainActor in
++            defer { if !Task.isCancelled { playback = nil } }
++            var current = first
++            while let next = PreviewLayerJump.frame(at: current.upperBound, in: layers,
++                                                    reverse: backwards, single: single, starting: false) {
++                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
++                guard !Task.isCancelled, scenePhase == .active, store.loadedIdentity == identity,
++                      navigationLayers == layers, store.oneLayerMode == single,
++                      store.lowerLayer == current.lowerBound, store.upperLayer == current.upperBound,
++                      store.topLayerProgress == store.topLayerSegmentCount else { return }
++                store.setLayerRange(lower: next.lowerBound, upper: next.upperBound)
++                current = next
++            }
++        }
++    }
++
+     // Visual progress through the existing layer segments, not a print-time simulation.
+     private func togglePlayback() {
+         if playback != nil {
+             stopPlayback()
++            return
++        }
++        if playLayers {
++            playLayerSequence()
+             return
+         }
+@@ -625,4 +659,8 @@
+     private var playbackMenu: some View {
+         Menu {
++            Picker("Playback", selection: $playLayers) {
++                Text("Moves in layer").tag(false)
++                Text("Layers on plate").tag(true)
++            }
+             Picker("Playback speed", selection: $rate) {
+                 ForEach(PreviewPlayback.Rate.allCases, id: \.self) { value in
+@@ -631,5 +669,5 @@
+             }
+             Toggle("Reverse", isOn: $reverse)
+-            Toggle("Every move", isOn: $precise)
++            Toggle("Every move", isOn: $precise).disabled(playLayers)
+             Section("Moves \(limits.lowerBound)–\(limits.upperBound)") {
+                 Button("Set start here") { markBoundary(end: false) }
+@@ -645,10 +683,12 @@
+                 .disabled(playbackRange == nil)
+             }
++            .disabled(playLayers)
+         } label: {
+             ChromeToolLabel(symbol: reverse ? "backward.fill" : "forward.fill",
+-                            label: playbackRange == nil ? "Playback" : "Range")
++                            label: playLayers ? "Layers" : (playbackRange == nil ? "Playback" : "Range"))
+         }
+         .disabled(store.topLayerSegmentCount == 0)
+         .accessibilityIdentifier("preview.playbackOptions")
++        .onChange(of: playLayers) { stopPlayback() }
+         .onChange(of: rate) { stopPlayback() }
+         .onChange(of: reverse) { stopPlayback() }
+@@ -886,6 +926,7 @@
+             }
+             .buttonStyle(.plain)
+-            .disabled(store.topLayerSegmentCount == 0)
+-            .accessibilityLabel(playback == nil ? "Play current layer" : "Pause current layer")
++            .disabled(playLayers ? navigationLayers.count < 2 : store.topLayerSegmentCount == 0)
++            .accessibilityLabel(playLayers ? (playback == nil ? "Play layers" : "Pause layers")
++                                : (playback == nil ? "Play current layer" : "Pause current layer"))
+             .accessibilityIdentifier("preview.playLayer")
+             stepButton("backward.end", "Previous move", disabled: store.topLayerProgress == 0) {

@@ -3,6 +3,33 @@
 import Foundation
 
 enum PreviewLayerJump {
+    /// Segment window used by Metal. A stale cursor must never spill into the next layer.
+    static func segments(first: [Int], total: Int, lower: Int, upper: Int, progress: Int) -> Range<Int>? {
+        guard first.indices.contains(lower), first.indices.contains(upper), lower <= upper,
+              first[lower] >= 0, first[upper] >= first[lower], progress >= 0 else { return nil }
+        let limit = upper + 1 < first.count ? first[upper + 1] : total
+        guard limit <= total, limit >= first[upper] else { return nil }
+        let end = first[upper] + min(progress, limit - first[upper])
+        return end > first[lower] ? first[lower]..<end : nil
+    }
+
+    /// Replay from the opposite edge when Play is pressed at the end.
+    /// Once started, stop at the edge without crossing plate boundaries.
+    static func frame(at current: Int, in layers: Range<Int>, reverse: Bool,
+                      single: Bool, starting: Bool) -> ClosedRange<Int>? {
+        guard layers.count > 1, layers.contains(current) else { return nil }
+        let end = reverse ? layers.lowerBound : layers.upperBound - 1
+        let start = reverse ? layers.upperBound - 1 : layers.lowerBound
+        let index: Int
+        if starting {
+            index = current == end ? start : current
+        } else {
+            guard current != end else { return nil }
+            index = current + (reverse ? -1 : 1)
+        }
+        return (single ? index : layers.lowerBound)...index
+    }
+
     static func index(number: String, in layers: Range<Int>) -> Int? {
         guard let value = Int(number.trimmingCharacters(in: .whitespacesAndNewlines)),
               value > 0, layers.contains(value - 1) else { return nil }

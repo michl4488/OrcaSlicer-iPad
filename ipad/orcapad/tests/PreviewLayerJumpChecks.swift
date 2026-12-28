@@ -75,3 +75,46 @@ precondition(details.seconds == 60 && details.moves == 25)
 precondition(details.slowest == 4 && details.busiest == 7)
 precondition(PreviewLayerJump.stats(in: 3...7) { _ in (.nan, 1) } == nil)
 precondition(PreviewLayerJump.stats(in: 3...7) { _ in (1, Int.max) } == nil)
+
+// Captured by PlatePackageChecks from the locally sliced, rotated second plate.
+let csv = try String(contentsOfFile: "tests/CubeLayers.csv", encoding: .utf8)
+let rows = csv.split(separator: "\n").dropFirst().map { $0.split(separator: ",") }
+let offsets = rows.map { Int($0[1])! }
+let counts = rows.map { Int($0[2])! }
+let zs = rows.map { Float($0[0])! }
+let total = counts.reduce(0, +)
+precondition(rows.count == 100 && total == 44012)
+for i in rows.indices {
+    precondition(PreviewLayerJump.nearest(Double(zs[i]), in: rows.indices) { zs[$0] } == i)
+    let only = PreviewLayerJump.segments(first: offsets, total: total, lower: i, upper: i, progress: Int.max)
+    precondition(only == offsets[i]..<(offsets[i] + counts[i]))
+    precondition(PreviewLayerJump.segments(first: offsets, total: total, lower: i, upper: i, progress: 0) == nil)
+}
+for layers in [rows.indices, 23..<77] {
+    for reverse in [true, false] {
+        for single in [true, false] {
+            let order = reverse ? Array(layers.reversed()) : Array(layers)
+            var cursor = order.last!
+            var visited = 0
+            for index in order {
+                let frame = PreviewLayerJump.frame(at: cursor, in: layers, reverse: reverse,
+                                                  single: single, starting: visited == 0)!
+                let low = single ? index : layers.lowerBound
+                precondition(frame == low...index)
+                let visible = PreviewLayerJump.segments(first: offsets, total: total, lower: frame.lowerBound,
+                                                        upper: frame.upperBound, progress: counts[index])
+                precondition(visible == offsets[low]..<(offsets[index] + counts[index]))
+                visited += counts[index]
+                cursor = frame.upperBound
+            }
+            precondition(visited == counts[layers].reduce(0, +))
+            precondition(PreviewLayerJump.frame(at: cursor, in: layers, reverse: reverse,
+                                               single: single, starting: false) == nil)
+        }
+    }
+}
+precondition(PreviewLayerJump.frame(at: 43, in: rows.indices, reverse: false, single: true, starting: true) == 43...43)
+precondition(PreviewLayerJump.frame(at: 0, in: 1..<4, reverse: false, single: false, starting: true) == nil)
+precondition(PreviewLayerJump.segments(first: offsets, total: total, lower: -1, upper: 0, progress: 1) == nil)
+precondition(PreviewLayerJump.segments(first: offsets, total: total, lower: 0, upper: 100, progress: 1) == nil)
+precondition(PreviewLayerJump.segments(first: [0, 3], total: 2, lower: 0, upper: 0, progress: 1) == nil)

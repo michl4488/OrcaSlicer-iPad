@@ -367,6 +367,11 @@ def check_plate_workflow(client):
 
 
 def check_layer_jump(preview):
+    check_text(preview.parents[1] / "Viewer/ToolpathRenderer.swift",
+               ["PreviewLayerJump.segments(first: layerFirstSegment", "progress: drawRange.topLayerProgress"])
+    check_text(preview / "PreviewTabView.swift",
+               ["playLayerSequence()", "PreviewLayerJump.frame(at: current.upperBound", "navigationLayers == layers",
+                "store.oneLayerMode == single", "store.setLayerRange(lower: next.lowerBound, upper: next.upperBound)"])
     check_text(preview / "PreviewTabView.swift",
                ["PreviewLayerJumpView(store: store, showRange: showRange)", "layerJumpPresented = false",
                 "maximum: max(range.count - 1, 0)", "lower: base + lower, upper: base + upper",

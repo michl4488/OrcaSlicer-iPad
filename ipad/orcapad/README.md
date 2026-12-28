@@ -253,6 +253,8 @@ Opening the panel stops playback. A jump uses the existing layer controls and re
 
 On the iPad, test the shortcuts on a cube, a variable-height slice and two plates with overlapping Z values. On the second plate, step five layers across each boundary with Shift and the arrow keys. Drag both handles to the ends, switch plates while in one-layer mode and return to the full stack. Confirm that invalid input and Cancel leave the visible layers unchanged. Re-slice and check that the previous input disappears.
 
+Choose **Playback → Layers on plate** to play the active plate from the current layer. At the end, Play returns to the opposite edge. Use **One layer mode** for individual cross-sections or turn it off to build the stack from the plate. Switch back to **Moves in layer** for the move range controls.
+
 Open **Playback** to choose 0.5×, 1× or 2×, reverse direction or show every move. Speeds control the visual update rate. They do not simulate printer timing. Use **Set start here** and **Set end here** at two positions on one layer. The toolbar now shows **Range**. Press Space to play or pause and Command-Left or Command-Right to seek either boundary. **Use whole layer**, switching layers or restoring a bookmark clears the playback range.
 
 Tap the **moves** counter or press **Command-J** to inspect the top visible layer. **Start** sets the draft position to zero, before its first move. **End** selects its final segment. Enter a move number or choose a move type, then tap **Previous** or **Next**. For **Extrusion**, narrow the search to a line type such as **Outer wall**. Search stops at the layer boundary. The move count includes travel and markers, so the move number can differ from a G-code line number.

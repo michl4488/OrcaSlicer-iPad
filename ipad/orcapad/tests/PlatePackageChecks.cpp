@@ -74,7 +74,7 @@ static void import_second(orca_plater *plater, const char *path)
     check(orca_plater_instance_set(plater, object, instance.id, &instance.transform, "Rotate and move", &revision));
 }
 
-static void inspect_preview(const std::string &path, bool second)
+static void inspect_preview(const std::string &path, bool second, const std::string &index_path)
 {
     orca_gcode *gcode = nullptr;
     check(orca_gcode_load(path.c_str(), &gcode));
@@ -82,11 +82,19 @@ static void inspect_preview(const std::string &path, bool second)
     orca_toolpath paths{};
     check(orca_gcode_toolpath(gcode, &paths));
     require(paths.layer_count && paths.segment_count, "empty extracted preview");
+    std::ofstream index(index_path);
+    index << "z_mm,first_segment,segment_count\n";
+    uint64_t cursor = 0;
     for (uint32_t i = 0; i < paths.layer_count; ++i) {
         const auto &layer = paths.layers[i];
         require(layer.segment_count && uint64_t(layer.first_segment) + layer.segment_count <= paths.segment_count,
                 "unbrowsable layer range");
+        require(layer.first_segment == cursor && std::isfinite(layer.z), "discontinuous layer index");
+        cursor += layer.segment_count;
+        index << layer.z << ',' << layer.first_segment << ',' << layer.segment_count << '\n';
     }
+    index.close();
+    require(index && cursor == paths.segment_count, "incomplete preview index");
     if (second) {
         require(paths.layer_count == 100 && std::abs(paths.layers[99].z - 20) < 0.001, "wrong plate height");
         float lo = 256, hi = 0;
@@ -127,7 +135,7 @@ static void reopen(const std::string &archive, const std::string &folder, const 
     for (auto *preset : presets) delete preset;
     require(loaded && orca && !path.empty(), "failed to reopen the sliced plate");
     match(source, path);
-    inspect_preview(path, second);
+    inspect_preview(path, second, folder + "/layers.csv");
     std::array<int64_t, 256> sizes{};
     const auto target = folder + "/preview.gcode";
     require(ipad_orca_plate_file(archive.c_str(), 0, nullptr, sizes.data(), sizes.size()) == 0 &&
