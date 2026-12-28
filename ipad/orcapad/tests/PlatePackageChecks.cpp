@@ -5,6 +5,9 @@
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -27,9 +30,84 @@ static void require(bool ok, const char *what)
     if (!ok) throw std::runtime_error(what);
 }
 
+static void match(const std::string &source, const std::string &copy)
+{
+    std::ifstream a(source, std::ios::binary), b(copy, std::ios::binary);
+    require(a && b, "missing file");
+    std::array<char, 65536> left{}, right{};
+    do {
+        a.read(left.data(), left.size());
+        b.read(right.data(), right.size());
+        require(a.gcount() == b.gcount() && std::equal(left.begin(), left.begin() + a.gcount(), right.begin()),
+                "reopened toolpath differs from original");
+    } while (a && b);
+    require(a.eof() && b.eof(), "incomplete comparison");
+}
+
+static void import_second(orca_plater *plater, const char *path)
+{
+    orca_object_id object = 0;
+    orca_revision revision = 0;
+    orca_scene_snapshot scene{};
+    check(orca_plater_set_bed(plater, 0, 0, 256, 256, 256, &scene));
+    orca_scene_snapshot_dispose(&scene);
+    // A taller object on plate 1 must not appear in the plate 2 toolpath.
+    check(orca_plater_add_shape_object(plater, ORCA_SHAPE_CUBE, 28, 80, 80, &object, &revision));
+    orca_plate_id second = 0;
+    check(orca_plater_plate_add(plater, &second, &revision));
+    check(orca_plater_plate_select(plater, second, &scene));
+    require(scene.current_plate == 1, "wrong active plate");
+    const auto plate = scene.plates[1];
+    const double x = plate.origin[0] + plate.size[0] / 2, y = plate.origin[1] + plate.size[1] / 2;
+    orca_scene_snapshot_dispose(&scene);
+    uint32_t count = 0;
+    check(orca_plater_import_model(plater, path, x, y, &object, &count, &revision));
+    check(orca_plater_snapshot(plater, &scene));
+    require(count == 1 && scene.object_count == 2 && scene.objects[1].id == object &&
+            scene.objects[1].instance_count == 1 && scene.objects[1].index_count == 36,
+            "expected the repository 20 mm STL cube");
+    auto instance = scene.objects[1].instances[0];
+    require(instance.plate == 1, "import not on second plate");
+    orca_scene_snapshot_dispose(&scene);
+    instance.transform.rotation_z = std::acos(-1.0) / 6;
+    instance.transform.offset_x += 7;
+    check(orca_plater_instance_set(plater, object, instance.id, &instance.transform, "Rotate and move", &revision));
+}
+
+static void inspect_preview(const std::string &path, bool second)
+{
+    orca_gcode *gcode = nullptr;
+    check(orca_gcode_load(path.c_str(), &gcode));
+    std::unique_ptr<orca_gcode, decltype(&orca_gcode_free)> owner(gcode, orca_gcode_free);
+    orca_toolpath paths{};
+    check(orca_gcode_toolpath(gcode, &paths));
+    require(paths.layer_count && paths.segment_count, "empty extracted preview");
+    for (uint32_t i = 0; i < paths.layer_count; ++i) {
+        const auto &layer = paths.layers[i];
+        require(layer.segment_count && uint64_t(layer.first_segment) + layer.segment_count <= paths.segment_count,
+                "unbrowsable layer range");
+    }
+    if (second) {
+        require(paths.layer_count == 100 && std::abs(paths.layers[99].z - 20) < 0.001, "wrong plate height");
+        float lo = 256, hi = 0;
+        for (uint32_t i = 0; i < paths.segment_count; ++i) {
+            const auto &move = paths.segments[i];
+            // As in the bridge layer builder, use actual extrusion positions.
+            // Reprocessed moves need not carry a positive print_z field.
+            if (move.move_type != 10 || move.end[2] < 10 || move.end[2] > 19) continue;
+            lo = std::min(lo, move.end[0]);
+            hi = std::max(hi, move.end[0]);
+        }
+        require(std::abs((lo + hi) / 2 - 135) < 1 && hi - lo > 25 && hi - lo < 28,
+                "plate-relative rotation or translation lost");
+    }
+    std::cout << "Reopened " << paths.layer_count << " layers and " << paths.segment_count << " segments.\n";
+    orca_toolpath_dispose(&paths);
+}
+
 // Reopen with the original 3MF importer and run the toolpath reader on
 // the extracted member. This test only accepts its own local fixture.
-static void reopen(const std::string &archive, const std::string &folder, int64_t bytes)
+static void reopen(const std::string &archive, const std::string &folder, const std::string &source, bool second)
 {
     using namespace Slic3r;
     std::filesystem::create_directories(folder + "/Metadata");
@@ -48,35 +126,39 @@ static void reopen(const std::string &archive, const std::string &folder, int64_
     release_PlateData_list(plates);
     for (auto *preset : presets) delete preset;
     require(loaded && orca && !path.empty(), "failed to reopen the sliced plate");
-    require(std::ifstream(path, std::ios::ate).tellg() == bytes, "extracted byte count");
-
-    orca_gcode *gcode = nullptr;
-    check(orca_gcode_load(path.c_str(), &gcode));
-    std::unique_ptr<orca_gcode, decltype(&orca_gcode_free)> owner(gcode, orca_gcode_free);
-    orca_toolpath paths{};
-    check(orca_gcode_toolpath(gcode, &paths));
-    const auto layers = paths.layer_count, segments = paths.segment_count;
-    orca_toolpath_dispose(&paths);
-    require(layers && segments, "empty extracted preview");
-    std::cout << "Reopened " << layers << " layers and " << segments << " segments.\n";
+    match(source, path);
+    inspect_preview(path, second);
+    std::array<int64_t, 256> sizes{};
+    const auto target = folder + "/preview.gcode";
+    require(ipad_orca_plate_file(archive.c_str(), 0, nullptr, sizes.data(), sizes.size()) == 0 &&
+            sizes[0] == std::ifstream(source, std::ios::ate).tellg() &&
+            std::count(sizes.begin(), sizes.end(), 0) == 255, "wrong plate listing");
+    require(ipad_orca_plate_file(archive.c_str(), 1, target.c_str(), sizes.data(), sizes.size()) == 0,
+            "iPad reader failed");
+    match(source, target);
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 4) return 2;
+    if (argc != 4 && argc != 5) return 2;
+    const bool second = argc == 5;
     try {
         check(orca_engine_set_resources_dir(argv[1]));
         orca_presets *bundle = nullptr;
         check(orca_presets_new(argv[2], &bundle));
         std::unique_ptr<orca_presets, decltype(&orca_presets_free)> presets(bundle, orca_presets_free);
-        check(orca_presets_select(bundle, "Bambu Lab A1 0.4 nozzle", "Bambu PLA Basic @BBL A1",
+        if (second)
+            check(ipad_orca_select_recipe(bundle, "Bambu Lab A1 0.4 nozzle", "Bambu PLA Basic @BBL A1",
+                                           "0.20mm Standard @BBL A1", 4, "gyroid", "15%", "0", "0"));
+        else check(orca_presets_select(bundle, "Bambu Lab A1 0.4 nozzle", "Bambu PLA Basic @BBL A1",
                                   "0.20mm Standard @BBL A1"));
         orca_plater *plater = nullptr;
         check(orca_plater_new(&plater));
         std::unique_ptr<orca_plater, decltype(&orca_plater_free)> owner(plater, orca_plater_free);
         orca_object_id object = 0;
         orca_revision revision = 0;
-        check(orca_plater_add_shape_object(plater, ORCA_SHAPE_CUBE, 8, 100, 100, &object, &revision));
+        if (second) import_second(plater, argv[4]);
+        else check(orca_plater_add_shape_object(plater, ORCA_SHAPE_CUBE, 8, 100, 100, &object, &revision));
         const std::string base = std::string(argv[3]) + "/reviewed";
         const std::string source = base + ".gcode", archive = base + ".gcode.3mf";
         require(!std::ifstream(source) && !std::ifstream(archive), "Use a fresh scratch directory");
@@ -100,17 +182,17 @@ int main(int argc, char **argv)
             return ipad_orca_package_plate(plater, bundle, plate, source.c_str(), length,
                                            archive.c_str(), job, &saved);
         };
-        for (auto r : {package(1, bytes), package(0, bytes - 1)}) {
+        for (auto r : {package(!second, bytes), package(second, bytes - 1)}) {
             require(r.code != ORCA_STATUS_OK, "accepted wrong job data");
             orca_result_dispose(&r);
         }
         require(!std::ifstream(archive), "invalid request wrote an archive");
-        check(package(0, bytes));
+        check(package(second, bytes));
         require(saved.gcode_bytes > 0 && std::ifstream(archive, std::ios::ate).tellg() == saved.gcode_bytes,
                 "archive byte count");
         require(std::ifstream(source, std::ios::ate).tellg() == bytes, "preview changed");
         orca_slice_report_dispose(&saved);
-        reopen(archive, base + "-readback", bytes);
+        reopen(archive, base + "-readback", source, second);
         std::cout << "Plate package and stale input checks passed.\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

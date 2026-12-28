@@ -97,10 +97,10 @@ res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
 mkdir -p "$work/data/system" "$work/data/user/default"
 ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 bash ipad/orcapad/link-host.sh "$work/package" --package
-"$work/package" "$res" "$work/data" "$work"
+"$work/package" "$res" "$work/data" "$work" "$PWD/ipad/Cube.stl"
 ```
 
-The check slices one 8 mm cube, rejects a wrong plate and byte count, packages the original file and opens the result with the OrcaSlicer importer. The toolpath reader must find layers and segments in the extracted G-code.
+The check rotates and moves the repository STL on plate 2. A taller object remains on plate 1. It applies the A1 reference settings, slices once, rejects a wrong plate and byte count, then reads the archive through the original importer and the iPad reader. Both must recover the same bytes. The preview must contain 100 navigable layers with plate-relative extrusion coordinates. Omit the STL argument in a fresh directory for the original 8 mm shape test.
 
 ## Generate the signing project
 

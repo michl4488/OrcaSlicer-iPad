@@ -50,7 +50,8 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     fi
     if [[ "$2" == --package ]]; then
         test_source="$here/tests/PlatePackageChecks.cpp"
-        for patch in thermal package; do
+        cp "$here/PlateArchive.hpp" "$stage/Bridge/engine-cxx/"
+        for patch in thermal package open-plate recipe-bridge; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
         done
     fi

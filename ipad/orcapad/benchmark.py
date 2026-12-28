@@ -23,6 +23,20 @@ def fingerprint(data):
     return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
+def tower_coordinate(value):
+    # OrcaSlicer 2.5.4 GCode.cpp emits the selected plate with three
+    # decimals, then the config serialization. Only normalize a scalar.
+    if not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", value):
+        return value
+    sign = "-" if value.startswith("-") else ""
+    whole, _, fraction = value.lstrip("+-").partition(".")
+    whole = whole.lstrip("0") or "0"
+    fraction = fraction.rstrip("0")
+    if whole == "0" and not fraction:
+        return "0"
+    return sign + whole + ("." + fraction if fraction else "")
+
+
 def inspect_gcode(path, *, audit=None):
     settings = {}
     in_config = complete = version = False
@@ -52,6 +66,8 @@ def inspect_gcode(path, *, audit=None):
                     raise ValueError("Executable content inside config block")
                 if line.startswith("; ") and " = " in line:
                     key, value = line[2:].split(" = ", 1)
+                    if key in {"wipe_tower_x", "wipe_tower_y"}:
+                        value = tower_coordinate(value)
                     if key in settings and settings[key] != value:
                         raise ValueError("Conflicting config entries")
                     settings[key] = value

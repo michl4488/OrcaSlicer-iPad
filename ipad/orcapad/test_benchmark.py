@@ -145,6 +145,22 @@ class OfflineTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inspect_gcode(path)
 
+    def test_serialized_wipe_tower_coordinates(self):
+        path = self.root / "plate.gcode"
+
+        def parse(rows):
+            path.write_text(self.sample().replace("; CONFIG_BLOCK_END", rows + "\n; CONFIG_BLOCK_END"))
+            return inspect_gcode(path)["settings_sha256"]
+
+        plain = "; wipe_tower_x = 15\n; wipe_tower_y = 220"
+        repeated = "; wipe_tower_x = 15.000\n; wipe_tower_y = 220.000\n" + plain
+        self.assertEqual(parse(plain), parse(repeated))
+        for conflict in ["15.001", "15.00000000000000001", "15,20", "nan"]:
+            with self.assertRaises(ValueError):
+                parse(repeated.replace("15.000", conflict))
+        with self.assertRaises(ValueError):
+            parse("; nozzle_diameter = 0.400")
+
     def test_bed_peak(self):
         path = self.root / "temperature.txt"
         for value, review in ((44, False), (45, True), (65, True)):
