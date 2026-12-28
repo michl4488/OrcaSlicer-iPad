@@ -237,6 +237,27 @@ The app checks stored combinations against engine compatibility on startup, fold
 
 ## Offline preset files
 
+### Desktop packages
+
+Use **File → Import → Import desktop presets…** for one or more exported user profiles. Choose JSON, ZIP, `.orca_printer` or `.orca_filament` in Files. File coordination reads the selected snapshots, including provider-backed URLs. Allow up to 32 files, 16 MiB per archive, 2 MiB per profile, 128 profiles and a 32 MiB batch budget. The importer reads JSON in memory without unpacking arbitrary files. Export without custom bed assets for now.
+
+Review the profile type, source file, parent and declared printer restrictions. Name conflicts start at **Skip**. Use **Rename** to keep both or explicitly **Replace** an inactive local user profile. Active, system and dependent parent profiles cannot be replaced. Save edits first. **Review** checks duplicate targets and dependencies. **Import** runs OrcaSlicer's `PresetBundle::import_json_presets` on staged copies before publishing user presets to the default offline folder. The app keeps the current selection. Reselect the imported profiles and use [Compare installed profiles](#compare-installed-profiles) to check inherited values before slicing.
+
+For a focused Linux check, reuse the cached engine and the resource path from [Check printer changes](#check-printer-changes-without-slicing). Use a fresh test directory without real user profiles.
+
+```bash
+work=$(mktemp -d)
+res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+mkdir -p "$work/data/system" "$work/data/user/default"
+ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+bash ipad/orcapad/link-host.sh "$work/import" --desktop-profiles
+"$work/import" "$res" "$work/data"
+```
+
+The host test uses engine-written process presets and generated desktop-format archives. Verify separate exports from desktop OrcaSlicer 2.5.4 on iPad. Include an iCloud-only file, cancel before confirmation, test a name conflict, restart and compare both manufacturers. The test does not cover interruption by a process crash during file publication.
+
+### Saved sets and individual files
+
 Under **File → Import → Preset sets…**, save the three installed profiles for one filament slot. Enable **Include plate, infill, supports and prime tower** to capture plate type, sparse infill density and pattern, and the two switches. Other edits must be saved or discarded first. Old sets still use the printer’s remembered plate. Verify that an unsupported plate or incompatible profile leaves the active set intact. After applying a set, check the working process and plate before slicing.
 
 Use **File → Import** or **Presets and configs** in Prepare. Save edited settings before importing. The app asks before replacing unsaved settings with a standalone preset or INI.

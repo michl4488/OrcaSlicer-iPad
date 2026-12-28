@@ -6,6 +6,8 @@
 
 The next relevant scheduled run has an independent arm64 Simulator job. Check its capture step and [artifact](orcapad/README.md#nightly-simulator-evidence) even if the device job passes. Compare real PNGs with [the concept](docs/ui-preview.png) before recording UI findings. Local checks covered runtime selection, missing or invalid captures, shell and Swift syntax and the unchanged archive trigger. No simulator has run here.
 
+[Desktop profile import](orcapad/README.md#desktop-packages) now reviews multiple selections and runs the original JSON importer in a staged bundle. Linux bridge checks covered A1 and MK4 profiles, inherited settings, filament flow, replacement, protected profiles, duplicate names, invalid archives, missing parents and rollback after a sidecar collision. The test reopened fresh preset bundles. [All 31 Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52296523106) passed, including Swift conflict and dependency planning. It used engine-generated and constructed inputs, with no independent desktop app or iCloud test. Next compare real desktop packages after restarting the app. Custom bed assets remain unsupported.
+
 Next for 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
