@@ -384,6 +384,8 @@ def check_move_jump(preview):
                 "CalibrationNumber.parse(input)", "PreviewMoves.length(from: segment.start",
                 "MoveIntervalView(store: store", "identity == store.loadedIdentity", "await Task.yield()",
                 "summary.append(", "store.setTopLayerProgress(target)", "preview.measureRange",
+                "@ViewBuilder\n    private func details(_ segment: ToolpathSegment) -> some View",
+                'Section("Selected move")', 'Text("Engine estimates")',
                 "measurement(.actualSpeed, segment)", "measurement(.actualVolumetricRate, segment)",
                 "measurement(.fanSpeed, segment)", "measurement(.acceleration, segment)"],
                ["store.setLayerRange(", "store.toggleRole(", "store.showSeams ="])

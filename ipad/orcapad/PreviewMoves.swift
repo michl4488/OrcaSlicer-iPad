@@ -695,6 +695,7 @@ struct PreviewMovesView: View {
             value: value.isFinite ? String(format: "%.3f", value) + " " + mode.unit : "Unavailable")
     }
 
+    @ViewBuilder
     private func details(_ segment: ToolpathSegment) -> some View {
         Section("Selected move") {
             LabeledContent("Move type", value: title(segment.moveType))
