@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-28 · Offline editing and toolpath review
+
+- The [unsigned Xcode job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52211483740/job/161456658722) stopped at PreviewMoves.swift line 698. The [fix](https://github.com/michl4488/OrcaSlicer-iPad/commit/2a6ab578b67c370a1c1a4906b4f3130e11f2d19d) uses ViewBuilder for the move and estimate sections. Staged Swift syntax and targeted integration checks passed. Xcode confirmation is pending.
+- [Archive preview and comparison](orcapad/README.md#compare-toolpaths) now support individual plates. Host checks covered an exported archive, corrupt data, sparse and duplicate plate IDs, settings differences and resynchronization at layer boundaries.
+- [Grid copies](orcapad/README.md#check-model-edits-without-slicing), [preset sets](orcapad/README.md#offline-preset-files) and [paint changes](orcapad/README.md#pencil-tools) passed targeted bridge tests with the cached Linux engine. These covered transformed spacing, collisions, undo, A1 and MK4 settings, rejected switches, split facets and multipart swaps. [Linux regression checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52247492418) passed 26 tests.
+- Next, verify the automatic archive, then sign and launch on iPad. Inspect a rotated STL in Metal, edit paint, slice locally, open the move inspector, export both formats and compare the reopened toolpaths. No physical evidence for 0.0.6 yet.
+
 ## 2026-12-28 · Sliced 3MF export
 
 - [Current plate export](https://github.com/michl4488/OrcaSlicer-iPad/commit/105eb2ebdb3b7c0e3cfe29327ba38f5e357341d9) packages the reviewed G-code, original slice summary, warnings and available thumbnail using OrcaSlicer's writer. Both formats use the same export checks and saved-file verification.

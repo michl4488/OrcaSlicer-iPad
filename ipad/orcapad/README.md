@@ -65,7 +65,18 @@ ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 
 The check selects the saved A1 combination, switches to a Prusa MK4 and returns to the A1. At each step it requires the corresponding PLA and 0.20 mm Standard profiles to be compatible and the other printer’s pair to be incompatible.
 
+The following checks reuse the same cache and resources for saved settings and grid placement.
+
+```bash
+bash ipad/orcapad/link-host.sh "$work/recipe" --recipe
+"$work/recipe" "$res" "$work/data"
+bash ipad/orcapad/link-host.sh "$work/grid" --grid
+"$work/grid" "$res" "$work/data"
+```
+
 ### Check model edits without slicing
+
+Use **Grid copies…** from the canvas context menu or Objects. Choose rows, columns, gaps and directions, or center the grid on the current plate. The original counts as one cell. Check up to 100 positions, including a rotated part, a locked plate and another part in the way. Clearance checks use bounding boxes. Allow additional room for brims, supports and printhead travel.
 
 Using the same `work` data folder and `res` directory as the printer check, link [ModelEditChecks.cpp](tests/ModelEditChecks.cpp) with the staged bridge and existing Linux host archive.
 
@@ -210,7 +221,7 @@ On the iPad, edit the active preset and tap its selected row again. The edit sho
 
 ## Offline preset files
 
-Under **File → Import → Preset sets…**, save a named printer, filament and process combination for one filament slot. The set references installed profiles. It does not capture overrides, colors or the plate. Switch to a different printer, apply the set, then verify all three engine selections and the active bed. Test an edited preset, a missing profile and a second slot. None should allow the set to overwrite the selection.
+Under **File → Import → Preset sets…**, save the three installed profiles for one filament slot. Enable **Include plate, infill, supports and prime tower** to capture plate type, sparse infill density and pattern, and the two switches. Other edits must be saved or discarded first. Old sets still use the printer’s remembered plate. Verify that an unsupported plate or incompatible profile leaves the active set intact. After applying a set, check the working process and plate before slicing.
 
 Use **File → Import** or **Presets and configs** in Prepare. Save edited settings before importing. The app asks before replacing unsaved settings with a standalone preset or INI.
 
@@ -221,6 +232,8 @@ Use **File → Import** or **Presets and configs** in Prepare. Save edited setti
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 to check folder discovery. On iPad, test with the sidebar collapsed, cancel a replacement and verify that edits survive. Import a trusted bundle outside the app container, then save, reopen and check the inherited settings. After slicing, change the plate type or a filament slot. Confirm that G-code export stays disabled until a fresh successful slice passes all warning checks.
 
 ## Navigate the preview
+
+Open plain G-code or a **.gcode.3mf** from Files or **Preview → Open**. For a multi-plate archive, select a plate, switch plates from the file bar, then tap **Last slice**. Check that the project and profiles are unchanged. The reader limits archives to 2 GiB and each toolpath to 512 MiB. It verifies the extracted plate CRC and checks the MD5 sidecar when present. These integrity checks do not establish print safety.
 
 In Preview, tap **Layer** or press **Command-L**. Choose **First**, **Middle** or **Last** on the current plate, or enter a one-based layer number in the displayed range. For a combined slice, use **Plates** to switch plates. Layer numbers follow the combined slider. After selecting a plate, both slider handles, keyboard arrows and VoiceOver steps stay on that plate. Choose **Plates → All plates** to restore the full slider.
 
@@ -250,6 +263,8 @@ On the iPad, start playback and open the move counter. Check that playback stops
 
 ### Compare toolpaths
 
+Choose **Compare** on a single plate and select a plain or packaged reference. Inspect mismatched or missing settings, then choose **Compare by layer**. Sections align by Z marker order. The report keeps the first 100 changed sections and counts all differences. A jump requires matching preview and marker counts and matching local Z. Check a changed startup command, an extra move on one layer and a reference with fewer layers. Command differences alone cannot establish geometric equivalence.
+
 - In the Preview toolbar, open **Line type → Show only** and choose a role such as **Outer wall** or **Support**. You can also press and hold a line in the **Line Type** legend, use a secondary click or choose the VoiceOver action. A normal tap still toggles just that row. **Show all line types** clears the extrusion filter. Travel, markers and the color scheme have independent controls.
 - Tap **Bookmarks** or press **Command-B**. Enter an optional name and tap **Add bookmark**. Reopen the list and tap a position to restore its plate selection, layer range, one-layer mode, move, scheme and visibility filters. The camera stays in place. Swipe to delete a position or tap **Edit**. Bookmarks belong to the current preview session and clear when another toolpath loads.
 
@@ -266,6 +281,8 @@ Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Sw
 On the iPad, start loading a large toolpath, then slice a small, visibly different model while Preview is still loading. Return to Preview and compare the file name, layer count, colors, warnings and export availability with the newest slice. Repeat with a combined plate preview, then explicitly open a local G-code file. Returning to the tab must preserve that file until a new slice arrives. An older read failure must never replace a newer result. Check that the next valid file loads after an error.
 
 ## Pencil tools
+
+In support, seam or color painting, tap the two arrows beside the eraser. Use **Replace**, **Swap** or **Erase** on the current part or all printable parts. Inspect linked instances and verify that Undo restores the original boundaries on every affected part. Other paint layers should stay unchanged.
 
 In **Brushes → Pencil stroke** or the Pencil radius menu, try a straight line and each angle guide. Drag across one part and lift. The dashed guide follows the screen plane. The last active pressure sets one radius for the line. Check undo, erasing and all three paint layers. A missed surface sample or an overlong line must leave the entire stroke unapplied. Fill tools still use taps. Select **Freehand** to return to continuous pressure changes.
 
@@ -358,7 +375,7 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 ## Offline export checks
 
-- In **Export G-code**, use **Compare with desktop G-code…** with an uncompressed reference file. Inspect the first differing command and layer marker, then compare preset labels. This ignores comments in the command stream. It does not require an exact file match.
+- In **Export G-code**, use **Compare with desktop G-code…** with a plain file or a plate from a sliced 3MF. Check commands, layer markers and settings as in [Preview](#compare-toolpaths).
 - After **Save to Files…**, tap **Verify saved file…** and select the exported copy again under **On My iPad**. This second check requires every byte to match. Test a truncated copy and a same-size edit. Only a complete match should appear as a verified copy in Device check. The tester still records the manual observation separately.
 - To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode --desktop desktop.gcode`. Use the same input model and the pinned 2.5.4 reference settings. The command only reads files. Exit 0 indicates matching normalized commands, motion, layer heights, material and settings without a detected thermal or 1000C001 flag. Exit 1 requires review. Exit 2 indicates invalid inputs. Check the original engine warnings separately. Their absence in the files cannot establish safety. No result validates all printer limits.
 
@@ -375,7 +392,7 @@ The generated G-code stays in temporary app storage for Preview. Save a copy to 
 
 After slicing one plate, use **File → Export → Plate sliced file (.gcode.3mf)…** or select **Sliced 3MF** in the **Export G-code** review. Check the source plate, presets and warning list, then choose **Save to Files…**. The archive contains one plate numbered 1, even when the source plate has another index. It uses the existing toolpaths without slicing again. Choose **Generic 3MF** for model geometry.
 
-On the iPad, test the second plate of a multi-plate project. Confirm both formats become unavailable after a preset change or a blocking warning. Reopen the saved archive via **Verify saved file…** and compare it with the exported snapshot. Open the same file in desktop OrcaSlicer and check the layer count, filament and bed settings. The desktop comparison button in iPad Orca still expects plain G-code.
+On the iPad, test the second plate of a multi-plate project. Confirm both formats become unavailable after a preset change or a blocking warning. Reopen the saved archive via **Verify saved file…** and compare it with the exported snapshot. Open the same file in desktop OrcaSlicer and check the layer count, filament and bed settings. Compare the same plate in iPad Orca with the desktop export.
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
 
