@@ -31,7 +31,7 @@ Planned follow-up to 0.0.7. The existing [preset importer](orcapad/README.md#off
 
 ## Existing prototype
 
-The prototype imports STL models and previews individual layers, walls, solid surfaces, internal bridges and Gyroid infill. It estimates material use and travel. **The app cannot yet export printable G-code.**
+The prototype imports STL models and previews individual layers, walls, solid surfaces, internal bridges and Gyroid infill. It estimates material use and travel. 
 
 The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues. The [desktop comparison](validation/DESKTOP.md) measures a cube, pyramid, step and hollow part against OrcaSlicer. Those measurements cover selected geometry and material estimates. Physical print quality remains unverified.
 
