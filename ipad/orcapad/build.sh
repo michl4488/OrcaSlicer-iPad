@@ -41,7 +41,7 @@ if [ "$mode" != check ]; then
     case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
     export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
     [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
-    export BUILD_NUMBER=5 MARKETING_VERSION=0.0.5
+    export BUILD_NUMBER=6 MARKETING_VERSION=0.0.6
     ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
     export ORCAPAD_SOURCE_REF
     git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before project generation"

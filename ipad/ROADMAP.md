@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.5 (build 5) — original engine linked for iPadOS arm64**
+**Current version · 0.0.6 (build 6) — local slicing and layer navigation verified on the host**
 
 **Next print milestone · 0.1.0 — first successful print from an iPad-generated file**
 

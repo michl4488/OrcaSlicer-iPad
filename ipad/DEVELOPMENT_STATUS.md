@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## 0.0.6 · Build 6
+
+The pinned Linux engine sliced a rotated Cube.stl on plate 2 with the A1 reference settings. [PlatePackageChecks](orcapad/tests/PlatePackageChecks.cpp) verified 100 contiguous layers and 44,012 segments after archive readback. [Swift regression checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52282515362) replayed the captured index in both directions, as stacks and single layers, including a restricted range. They covered every layer and the segment bounds used by Metal. No GPU or physical iPad was involved.
+
+Next, verify saved profile compatibility across vendors. Xcode compilation, signing and interactive device checks remain open.
+
 ## 0.0.5 · Build 5
 
 The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51905800954) demonstrated Swift/C++ integration (0.0.4) and device linking (0.0.5) under the previous version number. The [Xcode 26.6 job on e322f5fb](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51928048495/job/160550475180) verified the unsigned 0.0.5 (5) archive with iOS 17.0 minimum. The separate geometry prototype stays at 0.0.3.
