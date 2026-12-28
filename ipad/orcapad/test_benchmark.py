@@ -65,6 +65,9 @@ class OfflineTests(unittest.TestCase):
     def test_plate_workflow(self):
         self.run_swift_checks("PlateWorkflow.swift", "PlateWorkflowChecks.swift")
 
+    def test_bed_artwork(self):
+        self.run_swift_checks("BedArtwork.swift", "BedArtworkChecks.swift")
+
     def test_desktop_profile_plan(self):
         self.run_swift_checks("DesktopProfiles.swift", "DesktopProfileChecks.swift")
 

@@ -1,0 +1,199 @@
+diff --git a/Sources/OrcaPad/Viewer/CoordinateMapper.swift b/Sources/OrcaPad/Viewer/CoordinateMapper.swift
+--- a/Sources/OrcaPad/Viewer/CoordinateMapper.swift
++++ b/Sources/OrcaPad/Viewer/CoordinateMapper.swift
+@@ -12,4 +12,5 @@
+ /// the polygon, never assumed — mapping the engine y-axis to viewer -z.
+ struct EngineBed: Equatable, Sendable {
++    var art = BedArtPaths()
+     var minX: Float
+     var minY: Float
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -43,4 +43,10 @@
+     /// the exports all use it.
+     var currentBed: EngineBed {
++        var bed = plateBounds
++        bed.art = BedArtPaths(presets.editedConfigs[.machine] ?? [:])
++        return bed
++    }
++
++    private var plateBounds: EngineBed {
+         let base = presets.printVolume.map(EngineBed.init) ?? EngineBed.fallback
+         guard let plate = document.currentPlate else { return base }
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -337,5 +337,7 @@
+
+     private var bed: EngineBed {
+-        environment.presets.printVolume.map(EngineBed.init) ?? EngineBed.fallback
++        var result = environment.presets.printVolume.map(EngineBed.init) ?? EngineBed.fallback
++        result.art = BedArtPaths(environment.presets.editedConfigs[.machine] ?? [:])
++        return result
+     }
+
+diff --git a/Sources/OrcaPad/Viewer/MetalCanvas.swift b/Sources/OrcaPad/Viewer/MetalCanvas.swift
+--- a/Sources/OrcaPad/Viewer/MetalCanvas.swift
++++ b/Sources/OrcaPad/Viewer/MetalCanvas.swift
+@@ -224,4 +224,5 @@
+         coordinator.renderer?.setAssemblyOverrides(scene.assemblyExplode)
+         let needsSceneApply =
++            scene.bed != coordinator.lastBed ||
+             scene.snapshot.documentID != coordinator.lastDocumentID ||
+             scene.snapshot.revision != coordinator.lastDocumentRevision ||
+@@ -242,4 +243,5 @@
+                     selectedVolumeID: scene.selectedVolumeID
+                 )
++                coordinator.lastBed = scene.bed
+                 coordinator.lastDocumentID = scene.snapshot.documentID
+                 coordinator.lastDocumentRevision = scene.snapshot.revision
+@@ -315,4 +317,5 @@
+         }
+
++        var lastBed: EngineBed?
+         var lastDocumentID: DocumentID?
+         var lastDocumentRevision: DocumentRevision?
+diff --git a/Sources/OrcaPad/Viewer/Renderer.swift b/Sources/OrcaPad/Viewer/Renderer.swift
+--- a/Sources/OrcaPad/Viewer/Renderer.swift
++++ b/Sources/OrcaPad/Viewer/Renderer.swift
+@@ -133,4 +133,5 @@
+     private var gridVB: MTLBuffer!
+     private var gridVertexCount: Int = 0
++    private let artwork: BedArtwork
+     private var plateSurface: [VertexPC] = []
+     /// Outlines of the non-current plates (ABI v27): dimmed rectangles in
+@@ -1008,4 +1009,5 @@
+         self.device = device
+         self.onStatus = onStatus
++        artwork = BedArtwork(view: view, device: device, report: onStatus)
+         super.init()
+
+@@ -1168,4 +1170,5 @@
+
+     private func buildScene(for bed: EngineBed) {
++        artwork.load(bed.art)
+         let grid = Geometry.bedGrid(for: bed, palette: palette)
+         gridVertexCount = grid.count
+@@ -2098,5 +2101,5 @@
+         // The plate itself, under everything; seen from below it is
+         // transparent, as on desktop.
+-        if camera.pitch > 0, !plateSurface.isEmpty {
++        if camera.pitch > 0, !artwork.hasModel, !plateSurface.isEmpty {
+             encoder.setRenderPipelineState(linePipeline)
+             encoder.setDepthStencilState(overlayDepthState)
+@@ -2108,4 +2111,10 @@
+             encoder.drawPrimitives(
+                 type: .triangle, vertexStart: 0, vertexCount: plateSurface.count)
++        }
++
++        if camera.pitch > 0 {
++            encoder.setCullMode(.none)
++            encoder.setDepthStencilState(depthState)
++            artwork.draw(encoder, matrix: viewProj, size: bed.size)
+         }
+
+diff --git a/Sources/OrcaPad/Viewer/ToolpathRenderer.swift b/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
+--- a/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
++++ b/Sources/OrcaPad/Viewer/ToolpathRenderer.swift
+@@ -100,4 +100,5 @@
+     var palette = BedPalette.dark
+     private var bedVB: MTLBuffer?
++    private let artwork: BedArtwork
+     private var plateSurface: [VertexPC] = []
+     private var bedVertexCount = 0
+@@ -127,4 +128,5 @@
+         self.device = device
+         self.onStatus = onStatus
++        artwork = BedArtwork(view: view, device: device, report: onStatus)
+         super.init()
+         guard let queue = device.makeCommandQueue() else {
+@@ -170,4 +172,5 @@
+         guard key != appliedKey else { return }
+         appliedKey = key
++        artwork.load(key.bed.art)
+
+         let grid = Geometry.bedGrid(for: key.bed, palette: palette)
+@@ -419,8 +422,13 @@
+
+         // Transparent from below, as on desktop.
+-        if camera.pitch > 0, !plateSurface.isEmpty {
++        if camera.pitch > 0, !artwork.hasModel, !plateSurface.isEmpty {
+             encoder.setVertexBytes(
+                 plateSurface, length: MemoryLayout<VertexPC>.stride * plateSurface.count, index: 0)
+             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: plateSurface.count)
++        }
++        if camera.pitch > 0, let bed = appliedKey?.bed {
++            artwork.draw(encoder, matrix: viewProj, size: bed.size)
++            encoder.setRenderPipelineState(flatPipeline)
++            encoder.setVertexBytes(&uniforms, length: MemoryLayout<LineUniforms>.stride, index: 1)
+         }
+         if let bedVB, bedVertexCount > 0 {
+diff --git a/Sources/OrcaPad/Features/Prepare/BedShapeSheet.swift b/Sources/OrcaPad/Features/Prepare/BedShapeSheet.swift
+--- a/Sources/OrcaPad/Features/Prepare/BedShapeSheet.swift
++++ b/Sources/OrcaPad/Features/Prepare/BedShapeSheet.swift
+@@ -44,5 +44,5 @@
+     private static let ellipsePoints = 32
+
+-    private static let textureTypes: [UTType] = [.image]
++    private static let textureTypes: [UTType] = [.png, .svg]
+     /// Desktop bed custom model: an STL placed on the bed view.
+     private static let modelTypes: [UTType] =
+@@ -98,5 +98,5 @@
+                     Text("Custom bed art")
+                 } footer: {
+-                    Text("Optional bed image / STL shown by the engine's bed rendering. Picked files are copied into Application Support/BedArt.")
++                    Text("Choose a PNG or SVG texture and an STL model for Prepare and Preview. These files do not change the printable area.")
+                 }
+                 Section {
+@@ -278,9 +278,9 @@
+
+     private func pickTexture(_ result: Result<URL, any Error>) {
+-        pickBedArt(result) { texturePath = $0 }
++        pickBedArt(result, extensions: ["png", "svg"]) { texturePath = $0 }
+     }
+
+     private func pickModel(_ result: Result<URL, any Error>) {
+-        pickBedArt(result) { modelPath = $0 }
++        pickBedArt(result, extensions: ["stl"]) { modelPath = $0 }
+     }
+
+@@ -290,4 +290,5 @@
+     private func pickBedArt(
+         _ result: Result<URL, any Error>,
++        extensions: [String],
+         assign: (String) -> Void
+     ) {
+@@ -295,4 +296,5 @@
+         case .success(let url):
+             do {
++                guard extensions.contains(url.pathExtension.lowercased()) else { throw CocoaError(.fileReadUnsupportedScheme) }
+                 assign(try Self.copyBedArt(url).path)
+             } catch {
+@@ -312,6 +314,5 @@
+     /// Copies a picked bed-art file into `Application Support/BedArt/` and
+     /// returns its path (desktop semantics: the option stores the file
+-    /// path; OrcaPad stores container paths). A same-named file is replaced
+-    /// — the option holds exactly one active file per kind.
++    /// path). A new selection cannot overwrite another printer's artwork.
+     private static func copyBedArt(_ source: URL) throws -> URL {
+         let secured = source.startAccessingSecurityScopedResource()
+@@ -319,13 +320,15 @@
+             if secured { source.stopAccessingSecurityScopedResource() }
+         }
++        let info = try source.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
++        let limit = (source.pathExtension.lowercased() == "svg" ? 2 : 16) * 1024 * 1024
++        guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
++              (1...limit).contains(size) else { throw CocoaError(.fileReadCorruptFile) }
+         let manager = FileManager.default
+         let directory = manager.urls(
+             for: .applicationSupportDirectory, in: .userDomainMask
+         )[0].appendingPathComponent("BedArt", isDirectory: true)
++            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+         let destination = directory.appendingPathComponent(source.lastPathComponent)
+-        if manager.fileExists(atPath: destination.path) {
+-            try manager.removeItem(at: destination)
+-        }
+         try manager.copyItem(at: source, to: destination)
+         return destination

@@ -110,6 +110,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/profile-comparison.patch"
     git apply --no-index --whitespace=error "$here/desktop-import.patch"
     git apply --no-index --whitespace=error "$here/bed-bridge.patch"
+    git apply --no-index --whitespace=error "$here/bed-viewer.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -142,7 +143,7 @@ PYTHON
     cp "$here/PaintChange.swift" "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/DesktopProfiles.swift" "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/GridCopies.swift" "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/
-    cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
+    cp "$here/BedArtwork.swift" "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins
     bash -n Distribution/build-sideload.sh

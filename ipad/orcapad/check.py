@@ -568,6 +568,14 @@ def check_preset_catalog(client):
 
 
 def check_preset_files(client):
+    check_text(client / "Viewer/MetalCanvas.swift", ["scene.bed != coordinator.lastBed"])
+    for renderer in ("Renderer", "ToolpathRenderer"):
+        check_text(client / f"Viewer/{renderer}.swift", ["artwork.load(", "artwork.draw("])
+    for entry in ("App/AppEnvironment.swift", "Features/Preview/PreviewTabView.swift"):
+        check_text(client / entry, [".art = BedArtPaths("])
+    check_text(client / "Viewer/BedArtwork.swift", ["DesktopBedFiles.triangles(", "DesktopBedFiles.texture(",
+                                                    "CGImageSourceCreateThumbnailAtIndex", "paths == next"])
+
     for path in ("App/FileMenu.swift", "Features/Prepare/PrepareTabView.swift"):
         check_text(client / path, ["PresetImportCommands()", "PresetExportCommands()"])
     check_text(client / "App/RootView.swift", [".modifier(PresetFilePicker())"])
