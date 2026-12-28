@@ -71,6 +71,22 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_grid(client):
+    bridge = client.parents[1] / "Bridge/engine-cxx"
+    check_text(bridge / "orca_bridge.cpp", ['#include "GridCopies.hpp"'])
+    check_text(bridge / "orca_bridge.h", ["ipad_orca_grid_copies("])
+    check_text(bridge / "GridCopies.hpp", ["get_bed_excluded_regions(config)", "object->add_instance(*seed)",
+                                           "OrcapadMutation mutation", "mutation.commit()"])
+    check_text(client.parent / "OrcaBridge/EnginePlater.swift", ["ipad_orca_grid_copies(handle, presetHandle"])
+    check_text(client / "Stores/DocumentStore.swift", ["scene?.sceneRevision == target.revision",
+                                                      "try plater.apply(command, presets: presets)"])
+    check_text(client / "Features/Plate/PlateTabView.swift",
+               ["GridCopiesSheet(target: target)", "presentGrid(object, instanceID: instanceID)",
+                "presentGrid(object, instanceID: selected?"])
+    check_text(client / "Features/Plate/GridCopies.swift",
+               ["await document.gridCopies", "environment.presets.configRevision == target.config"])
+
+
 def check_comparison(client):
     check_text(client / "Features/Preview/PreviewTabView.swift",
                ["PreviewComparisonSheet(store: store", "showRange(index...index)", "comparison = ComparisonSession()"])
@@ -432,6 +448,7 @@ def check(stage, pad):
     check_plate_package(client)
     check_plate_files(client)
     check_comparison(client)
+    check_grid(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")

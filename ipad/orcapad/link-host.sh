@@ -26,7 +26,7 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --package ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --package ]]; then
     test_source="$here/tests/PaintStrokeChecks.cpp"
     if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
     # Compile just the staged bridge before the static archive. The linker
@@ -36,6 +36,11 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --package ]]; t
     pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
     git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
     (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
+    if [[ "$2" == --grid ]]; then
+        test_source="$here/tests/GridChecks.cpp"
+        (cd "$stage" && git apply --no-index --whitespace=error "$here/grid-bridge.patch")
+        cp "$here/GridCopies.hpp" "$stage/Bridge/engine-cxx/"
+    fi
     if [[ "$2" == --package ]]; then
         test_source="$here/tests/PlatePackageChecks.cpp"
         for patch in thermal package; do

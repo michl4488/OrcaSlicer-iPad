@@ -1,0 +1,105 @@
+diff --git a/Sources/OrcaBridge/EnginePlater.swift b/Sources/OrcaBridge/EnginePlater.swift
+--- a/Sources/OrcaBridge/EnginePlater.swift
++++ b/Sources/OrcaBridge/EnginePlater.swift
+@@ -101,4 +101,6 @@
+         case setPrintable(objectID: ObjectID, instanceID: InstanceID?, printable: Bool)
+         case setInstanceCount(objectID: ObjectID, count: Int)
++        case gridCopies(objectID: ObjectID, instanceID: InstanceID, columns: Int, rows: Int,
++                        gaps: SIMD2<Double>, center: Bool)
+         case cloneObject(objectID: ObjectID, count: Int)
+         case instanceToObject(objectID: ObjectID, instanceID: InstanceID)
+@@ -1083,4 +1085,12 @@
+                 )
+
++            case .gridCopies(let objectID, let instanceID, let columns, let rows, let gaps, let center):
++                try BridgeResult.consume(
++                    ipad_orca_grid_copies(handle, presetHandle, objectID.rawValue, instanceID.rawValue,
++                                          Int32(clamping: columns), Int32(clamping: rows),
++                                          gaps.x, gaps.y, center ? 1 : 0, &mutationRevision),
++                    operation: "grid copies"
++                )
++
+             case .setInstanceCount(let objectID, let count):
+                 try BridgeResult.consume(
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -1123,4 +1123,26 @@
+             operation: autoDrop ? "auto drop" : "keep floating"
+         )
++    }
++
++    func gridCopies(_ target: GridTarget, columns: Int, rows: Int, gaps: SIMD2<Double>,
++                    center: Bool, presets: EnginePresets) async -> String? {
++        guard let plater, !isBusy, scene?.sceneRevision == target.revision,
++              currentPlate?.id == target.plate else { return "The plate changed or is busy." }
++        let command = EnginePlater.Mutation.gridCopies(
++            objectID: target.objectID, instanceID: target.instanceID,
++            columns: columns, rows: rows, gaps: gaps, center: center)
++        isMutating = true
++        let result = await BackgroundWork.run(operation: "grid copies") {
++            try plater.apply(command, presets: presets)
++        }
++        isMutating = false
++        switch result {
++        case .success(let change):
++            install(change.snapshot)
++            frameRequest += 1
++            return nil
++        case .failure(let failure):
++            return failure.plainText
++        }
+     }
+
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -35,4 +35,5 @@
+     @State private var heightRangesTarget: HeightRangesTarget?
+     @State private var countTarget: CountPrompt?
++    @State private var gridTarget: GridTarget?
+     @State private var countText = ""
+     @State private var renameText = ""
+@@ -1225,4 +1226,7 @@
+             Button("Cancel", role: .cancel) { countTarget = nil }
+         }
++        .sheet(item: gated($gridTarget, active)) { target in
++            GridCopiesSheet(target: target)
++        }
+         .sheet(item: gated($settingsTarget, active)) { target in
+             ObjectSettingsSheet(
+@@ -1363,4 +1367,7 @@
+                 countText = "1"
+                 countTarget = CountPrompt(kind: .clones, objectID: object.id)
++            },
++            CanvasMenuItem(title: "Grid copies…", symbol: "square.grid.3x3") {
++                presentGrid(object, instanceID: instanceID)
+             },
+             CanvasMenuItem(title: "Fill bed with copies", symbol: "square.stack.3d.up.fill") {
+@@ -2251,4 +2258,14 @@
+     }
+
++    private func presentGrid(_ object: SceneObject, instanceID: InstanceID?) {
++        guard let scene = document.scene, let plate = document.currentPlate,
++              let source = instanceID ?? object.instances.first(where: {
++                  $0.plate == plate.index && $0.printable
++              })?.id ?? object.instances.first?.id else { return }
++        gridTarget = GridTarget(objectID: object.id, instanceID: source,
++                                revision: scene.sceneRevision, plate: plate.id,
++                                config: environment.presets.configRevision)
++    }
++
+     /// Runs a count prompt (desktop "Set number of instances" / Clone).
+     private func runCount(_ target: CountPrompt, arrange: Bool) {
+@@ -2350,4 +2367,11 @@
+                       systemImage: printable ? "checkmark.square" : "square")
+             }
++            Button {
++                let selected = document.selection
++                presentGrid(object, instanceID: selected?.objectID == object.id ? selected?.instanceID : nil)
++            } label: {
++                Label("Grid copies…", systemImage: "square.grid.3x3")
++            }
++            .disabled(document.isBusy || object.instances.isEmpty)
+             Button {
+                 countText = "\(object.instances.count)"

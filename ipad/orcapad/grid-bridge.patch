@@ -1,0 +1,24 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -6902,4 +6902,6 @@
+     });
+ }
++
++#include "GridCopies.hpp"
+
+ orca_result orca_plater_set_instance_count(orca_plater *plater, orca_object_id object_id,
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -959,4 +959,10 @@
+                                       orca_instance_id instance_id, uint8_t printable,
+                                       orca_revision *out_revision);
++/// Add linked instances with signed grid directions. One undo step.
++orca_result ipad_orca_grid_copies(orca_plater *plater, orca_presets *presets,
++                                  orca_object_id object_id, orca_instance_id instance_id,
++                                  int32_t columns, int32_t rows, double gap_x, double gap_y,
++                                  uint8_t center, orca_revision *out_revision);
++
+ /// Desktop "Set number of instances": adds (offset copies of the last
+ /// instance) or removes trailing instances; count 1..1000. One undo step.

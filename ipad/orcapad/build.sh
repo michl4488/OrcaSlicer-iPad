@@ -92,6 +92,8 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/package.patch"
     git apply --no-index --whitespace=error "$here/open-plate.patch"
     git apply --no-index --whitespace=error "$here/compare.patch"
+    git apply --no-index --whitespace=error "$here/grid-bridge.patch"
+    git apply --no-index --whitespace=error "$here/grid-ui.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -110,13 +112,13 @@ info.setdefault("UTImportedTypeDeclarations", []).append({
 })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
 PYTHON
-    cp "$here/PlateArchive.hpp" Bridge/engine-cxx/
+    cp "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
-    cp "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/
+    cp "$here/GridCopies.swift" "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/
     cp "$here/GcodeExport.swift" "$here/PreviewLoadQueue.swift" Sources/OrcaPad/Services/
     rm -rf Sources/OrcaPad/Resources/Plugins
