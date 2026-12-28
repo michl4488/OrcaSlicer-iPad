@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Compare existing A1 files only. No slicer, printer, network or output file."""
 import argparse
+from hashlib import md5
 import json
 from pathlib import Path
+import re
 import sys
+from xml.etree import ElementTree as ET
+import zipfile
+import zlib
 
 from benchmark import inspect_gcode
 
@@ -15,13 +20,106 @@ def snapshot(path):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def compare_exports(ipad, desktop):
+def plate_report(archive, index, info):
+    name = "Metadata/slice_info.config"
+    info["report"] = "unavailable"
+    if name not in archive.namelist():
+        return
+    if archive.getinfo(name).file_size > 2 * 1024 * 1024:
+        raise ValueError("Oversized plate report")
+    xml = archive.read(name).decode("utf-8")
+    if "\0" in xml or "<!DOCTYPE" in xml or "<!ENTITY" in xml:
+        raise ValueError("Unsupported plate report")
+    root = ET.fromstring(xml)
+    if root.tag != "config":
+        raise ValueError("Unknown plate report")
+    seen = set()
+    for plate in root.findall("plate"):
+        numbers = plate.findall("metadata[@key='index']")
+        if len(numbers) != 1 or not re.fullmatch(r"[1-9][0-9]{0,2}", numbers[0].get("value", "")):
+            raise ValueError("Invalid plate metadata index")
+        number = int(numbers[0].get("value"))
+        if number in seen or number > 256:
+            raise ValueError("Ambiguous plate report")
+        seen.add(number)
+        if number != index:
+            continue
+        outside = plate.findall("metadata[@key='outside']")
+        bounds = outside[0].get("value") if len(outside) == 1 else None
+        warnings = plate.findall(".//warning")
+        info.update(report="present", outside={"true": True, "false": False}.get(bounds),
+                    warning_count=len(warnings))
+        if any(w.get("error_code", "").upper() == "1000C001" for w in warnings):
+            info["warning_marker"] = True
+
+
+def checked_lines(source, size, expected):
+    digest = md5(usedforsecurity=False) if expected is not None else None
+    count = 0
+    while raw := source.readline(1048577):
+        count += len(raw)
+        if len(raw) > 1048576 or count > size:
+            raise ValueError("Oversized G-code line or stream")
+        if digest:
+            digest.update(raw)
+        yield raw.decode("utf-8")
+    if count != size or (digest and digest.hexdigest() != expected):
+        raise ValueError("Incomplete G-code or invalid plate checksum")
+
+
+def inspect_input(path, index, info):
+    if not path.name.lower().endswith(".gcode.3mf"):
+        if index is not None:
+            raise ValueError("Plate selection requires a sliced 3MF")
+        return inspect_gcode(path, audit=info)
+    if path.stat().st_size > 2 * 1024**3:
+        raise ValueError("Archive too large")
+    with zipfile.ZipFile(path) as archive:
+        members = archive.infolist()
+        if len(members) > 16384:
+            raise ValueError("Archive directory too large")
+        plates = {}
+        names = set()
+        for member in members:
+            name = member.filename
+            match = re.fullmatch(r"Metadata/plate_([1-9][0-9]*)\.gcode(\.md5)?", name)
+            if not match and name != "Metadata/slice_info.config":
+                continue
+            if (name != member.orig_filename or name in names or member.flag_bits & 1 or
+                    member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
+                raise ValueError("Duplicate or unsupported archive member")
+            names.add(name)
+            if match:
+                if len(match[1]) > 3 or int(match[1]) > 256:
+                    raise ValueError("Invalid plate number")
+                if not match[2]:
+                    if not 0 < member.file_size <= 512 * 1024**2:
+                        raise ValueError("Invalid plate size")
+                    plates[int(match[1])] = member
+        if index is None and len(plates) == 1:
+            index = next(iter(plates))
+        if index not in plates:
+            raise ValueError("Choose one of the available plates")
+        member = plates[index]
+        sidecar = member.filename + ".md5"
+        expected = None
+        if sidecar in names:
+            if archive.getinfo(sidecar).file_size != 32:
+                raise ValueError("Invalid plate checksum length")
+            expected = archive.read(sidecar).decode("ascii").lower()
+        info.update(plate=index, checksum_present=expected is not None)
+        plate_report(archive, index, info)
+        with archive.open(member) as stream:
+            return inspect_gcode(path, audit=info, lines=checked_lines(stream, member.file_size, expected))
+
+
+def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
     files = (ipad, desktop)
     before = [snapshot(path) for path in files]
     if before[0][:2] == before[1][:2]:
         raise ValueError("Choose distinct iPad and desktop files")
     details = [{}, {}]
-    rows = [inspect_gcode(path, audit=info) for path, info in zip(files, details)]
+    rows = [inspect_input(ipad, ipad_plate, details[0]), inspect_input(desktop, desktop_plate, details[1])]
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -44,7 +142,11 @@ def compare_exports(ipad, desktop):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-    flagged = any(row["thermal_review"] or row["warning_marker"] for row in review.values())
+        for key in ("plate", "report", "outside", "warning_count", "checksum_present"):
+            if key in detail:
+                review[platform][key] = detail[key]
+    flagged = any(row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
+                  ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
                 inputs=review, printer_limits_verified=False)
@@ -54,12 +156,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipad", required=True, type=Path)
     parser.add_argument("--desktop", required=True, type=Path)
+    parser.add_argument("--ipad-plate", type=int, help="One-based archive plate, required for multiple plates")
+    parser.add_argument("--desktop-plate", type=int, help="One-based archive plate, required for multiple plates")
     args = parser.parse_args(argv)
     try:
-        result = compare_exports(args.ipad, args.desktop)
-    except (OSError, ValueError, OverflowError):
+        result = compare_exports(args.ipad, args.desktop, ipad_plate=args.ipad_plate, desktop_plate=args.desktop_plate)
+    except (OSError, ValueError, OverflowError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
+            NotImplementedError):
         print("Cannot compare. Check for distinct, complete OrcaSlicer 2.5.4 A1 reference files, "
-              "matching required profiles and valid temperature settings.", file=sys.stderr)
+              "valid profiles and temperatures, archive integrity and plate numbers.", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, allow_nan=False))
     return 0 if result["comparison"] == "matched" else 1

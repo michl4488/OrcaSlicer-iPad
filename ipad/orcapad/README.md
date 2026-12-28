@@ -182,6 +182,8 @@ If registration fails, check the team and use a unique bundle ID in the app targ
 
 ### Record a device test
 
+For a current single-plate slice, change the upper layer in Preview. After each save, select **Verify saved file…** and choose the matching copy in Files. **Preview verified copy** opens the identical private snapshot. The workflow and device checklist track plain and archived files separately for this job. Successful readback and navigation only enable the relevant manual observations. They never record a pass automatically.
+
 After provisioning, test offline. Keep printer connections and print jobs disabled. After the model check, open **File → About iPad Orca → Device check**. Mark only what you observed. A GPU name and the scene triangle count alone cannot establish that rendering worked. Simulator sessions cannot record physical passes.
 
 Use **Copy report** before leaving the screen or changing the scene. Paste into a local note within ten minutes and add the iPad model, test fixture and any failure steps manually. The form lists memory, active logical CPUs, thermal state and Low Power Mode as session context. These values do not measure slicing performance. A current slice adds the engine's byte count, estimated print time, warning totals and export eligibility. Record Pencil, pointer, keyboard, offline slicing, layer navigation and Files checks separately. Leave untested accessories blank. Filtering observations never trims the copied report. Reset clears all observations after confirmation. A new scene, settings revision, slice or change to export eligibility also resets the checklist, as does leaving the view. The copy stays on the local clipboard until it expires or is replaced. The app sends no report and changes no version.
@@ -232,6 +234,8 @@ Use **File → Import** or **Presets and configs** in Prepare. Save edited setti
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preset_files -v` with Swift 6 to check folder discovery. On iPad, test with the sidebar collapsed, cancel a replacement and verify that edits survive. Import a trusted bundle outside the app container, then save, reopen and check the inherited settings. After slicing, change the plate type or a filament slot. Confirm that G-code export stays disabled until a fresh successful slice passes all warning checks.
 
 ## Navigate the preview
+
+Tap the plate report beside the archive name to inspect estimated time, weight, filament usage, bounds and warning codes. A comparison reference has its own report. Missing, damaged or ambiguous reports are marked unavailable. These details come from the file and cannot authorize an export.
 
 Open plain G-code or a **.gcode.3mf** from Files or **Preview → Open**. For a multi-plate archive, select a plate, switch plates from the file bar, then tap **Last slice**. Check that the project and profiles are unchanged. The reader limits archives to 2 GiB and each toolpath to 512 MiB. It verifies the extracted plate CRC and checks the MD5 sidecar when present. These integrity checks do not establish print safety.
 
@@ -377,7 +381,8 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 - In **Export G-code**, use **Compare with desktop G-code…** with a plain file or a plate from a sliced 3MF. Check commands, layer markers and settings as in [Preview](#compare-toolpaths).
 - After **Save to Files…**, tap **Verify saved file…** and select the exported copy again under **On My iPad**. This second check requires every byte to match. Test a truncated copy and a same-size edit. Only a complete match should appear as a verified copy in Device check. The tester still records the manual observation separately.
-- To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode --desktop desktop.gcode`. Use the same input model and the pinned 2.5.4 reference settings. The command only reads files. Exit 0 indicates matching normalized commands, motion, layer heights, material and settings without a detected thermal or 1000C001 flag. Exit 1 requires review. Exit 2 indicates invalid inputs. Check the original engine warnings separately. Their absence in the files cannot establish safety. No result validates all printer limits.
+- To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode.3mf --desktop desktop.gcode`. Both sides accept plain G-code or sliced 3MF. Supply `--ipad-plate 2` or `--desktop-plate 3` for multi-plate inputs using the actual archive numbers. The tool reads the selected member without writing files. Use the same model, transforms, settings and pinned 2.5.4 engine on both systems.
+- Exit 0 means matching normalized commands, motion, layer heights, material and settings without a detected review flag. Exit 1 requests review for differences, thermal flags, recorded warnings, missing archive reports or uncertain plate bounds. Exit 2 indicates invalid inputs. A match does not establish safety. Review the original warnings and printer limits separately.
 
 The generated G-code stays in temporary app storage for Preview. Save a copy to **On My iPad** explicitly before leaving the session. Older files already in Documents are untouched.
 

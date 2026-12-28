@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Offline regression tests. No slicer, printer or network required."""
 from contextlib import redirect_stdout
+from hashlib import md5
 from io import StringIO
+import zipfile
 import json
 from pathlib import Path
 import shutil
@@ -194,6 +196,72 @@ class OfflineTests(unittest.TestCase):
             if key == "layer_heights":
                 self.assertEqual(report["first_different_layer"], 1)
         self.assertEqual(ipad.read_text(), sample)
+
+    def test_compare_sliced_3mf(self):
+        machine = self.root / "private.gcode.3mf"
+        plain = self.root / "desktop.gcode"
+        plain.write_text(self.sample())
+        first = self.sample().encode()
+        third = self.sample().replace("G1 X1", "G1 X2").encode()
+        report = ('<config><plate><metadata key="index" value="3"/><metadata key="outside" value="true"/>'
+                  '<warning error_code="1000C001" msg="private"/></plate>'
+                  '<plate><metadata key="outside" value="false"/><metadata key="index" value="1"/></plate></config>')
+        with zipfile.ZipFile(machine, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("Metadata/plate_1.gcode", first)
+            z.writestr("Metadata/plate_1.gcode.md5", md5(first, usedforsecurity=False).hexdigest().upper())
+            z.writestr("Metadata/plate_3.gcode", third)
+            z.writestr("Metadata/slice_info.config", report)
+            z.writestr("../never.gcode", b"invalid")
+        with self.assertRaises(ValueError):
+            compare_exports(machine, plain)
+        with self.assertRaises(ValueError):
+            compare_exports(machine, plain, ipad_plate=2)
+        with self.assertRaises(ValueError):
+            compare_exports(machine, plain, ipad_plate=1, desktop_plate=1)
+        result = compare_exports(machine, plain, ipad_plate=1)
+        self.assertEqual(result["comparison"], "matched")
+        self.assertTrue(result["inputs"]["ipad"]["checksum_present"])
+        self.assertFalse(result["inputs"]["ipad"]["warning_marker"])
+        with redirect_stdout(StringIO()) as output:
+            result = check_files(["--ipad", str(plain), "--desktop", str(machine), "--desktop-plate", "3"])
+        self.assertEqual(result, 1)
+        self.assertNotIn("private", output.getvalue())
+        parsed = json.loads(output.getvalue())
+        self.assertIn("motions", parsed["differences"])
+        self.assertTrue(parsed["inputs"]["desktop"]["warning_marker"])
+        self.assertTrue(parsed["inputs"]["desktop"]["outside"])
+        self.assertEqual(set(self.root.iterdir()), {machine, plain})
+
+    def test_archive_review_and_integrity(self):
+        path = self.root / "plate.gcode.3mf"
+        plain = self.root / "reference.gcode"
+        content = self.sample().encode()
+        plain.write_bytes(content)
+        member = "Metadata/plate_2.gcode"
+        header = '<plate><metadata key="index" value="2"/><metadata key="outside" value="false"/>'
+        for info in (None, "<config>" + header + '<warning error_code="other"/></plate></config>'):
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr(member, content)
+                if info:
+                    z.writestr("Metadata/slice_info.config", info)
+            report = compare_exports(path, plain)
+            self.assertEqual(report["comparison"], "review")
+            self.assertFalse(report["differences"])
+            self.assertEqual(report["inputs"]["ipad"]["plate"], 2)
+        for key, value in [(member + ".md5", "0" * 32),
+                           ("Metadata/slice_info.config", "<config>" + (header + "</plate>") * 2 + "</config>"),
+                           ("Metadata/slice_info.config", "<!DOCTYPE config><config/>"),
+                           ("Metadata/plate_257.gcode", content)]:
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr(member, content)
+                z.writestr(key, value)
+            with self.assertRaises(ValueError):
+                compare_exports(path, plain)
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(member, content)
+        path.write_bytes(path.read_bytes().replace(b"G1 X1", b"G1 X2"))
+        with self.assertRaises(zipfile.BadZipFile):
+            compare_exports(path, plain)
 
     def test_reference_warnings(self):
         paths = [self.root / name for name in ("ipad.gcode", "desktop.gcode")]

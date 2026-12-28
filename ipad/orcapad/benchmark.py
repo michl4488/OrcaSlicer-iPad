@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Run only local Release executables, one fresh process per measurement."""
 import argparse
+from contextlib import nullcontext
 from hashlib import sha256
 import json
 import math
@@ -37,7 +38,7 @@ def tower_coordinate(value):
     return sign + whole + ("." + fraction if fraction else "")
 
 
-def inspect_gcode(path, *, audit=None):
+def inspect_gcode(path, *, audit=None, lines=None):
     settings = {}
     in_config = complete = version = False
     material = 0.0
@@ -46,7 +47,7 @@ def inspect_gcode(path, *, audit=None):
     commands = sha256()
     moves = 0
     bed_max = 0
-    with path.open(encoding="utf-8") as stream:
+    with (path.open(encoding="utf-8") if lines is None else nullcontext(lines)) as stream:
         for raw in stream:
             line = raw.strip()
             if "\x00" in line:
