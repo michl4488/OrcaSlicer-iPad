@@ -474,6 +474,8 @@ def check_engine(stage):
                "std::adjacent_find(new_points.begin(), last_point", "wall_order->placed, wall_order->next"],
                ["pre_fan_enabled && cur_fan_enabled"])
     check_text(engine / "GCode/SeamPlacer.cpp", ["!follows_direction && !turns_before_outer_wall"])
+    check_text(engine / "BeltGCode.cpp", ["this->origin() - plate_origin", "this->set_origin(plate_origin +"])
+    check_text(engine / "PrintObjectSlice.cpp", ["shift_without_plate_offset() - this->center_offset()"])
 
 
 def check(stage, pad):

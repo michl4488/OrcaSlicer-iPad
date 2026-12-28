@@ -26,17 +26,19 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
+engine_test=false
 case "${2:-}" in
     --stroke) test_source=PaintStrokeChecks ;;
     --edits) test_source=ModelEditChecks ;;
     --grid) test_source=GridChecks ;;
     --recipe) test_source=RecipeChecks ;;
     --package) test_source=PlatePackageChecks ;;
-    --desktop-profiles) test_source=DesktopProfileChecks ;;
-    --desktop-fixes) test_source=DesktopFixChecks ;;
-    --geometry) test_source=GeometryChecks ;;
-    --output) test_source=OutputChecks ;;
-    --support) test_source=SupportChecks ;;
+    --desktop-profiles) engine_test=true; test_source=DesktopProfileChecks ;;
+    --desktop-fixes) engine_test=true; test_source=DesktopFixChecks ;;
+    --geometry) engine_test=true; test_source=GeometryChecks ;;
+    --output) engine_test=true; test_source=OutputChecks ;;
+    --support) engine_test=true; test_source=SupportChecks ;;
+    --belt) engine_test=true; test_source=BeltChecks ;;
     *) test_source="" ;;
 esac
 if [[ -n "$test_source" ]]; then
@@ -56,7 +58,7 @@ if [[ -n "$test_source" ]]; then
     fi
     engine_src=""
     extra=()
-    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes || "$2" == --geometry || "$2" == --output || "$2" == --support ]]; then
+    if [[ "$engine_test" == true ]]; then
         bash "$here/stage-engine.sh" "$stage"
         engine_src="$stage/upstream/orcaslicer/src"
         core="$engine_src/libslic3r"
@@ -64,8 +66,11 @@ if [[ -n "$test_source" ]]; then
         if [[ "$2" != --desktop-profiles ]]; then
             extra+=("$core/LayerRegion.cpp" "$core/PerimeterGenerator.cpp" "$core/Arachne/SkeletalTrapezoidation.cpp")
         fi
-        if [[ "$2" == --output || "$2" == --desktop-fixes || "$2" == --support ]]; then
+        if [[ "$2" != --desktop-profiles && "$2" != --geometry ]]; then
             extra+=("$core/GCode.cpp" "$core/GCode/GCodeProcessor.cpp" "$core/GCode/SeamPlacer.cpp")
+        fi
+        if [[ "$2" == --belt ]]; then
+            extra+=("$core/BeltGCode.cpp" "$core/PrintObjectSlice.cpp")
         fi
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
         for patch in recipe-bridge restore-profiles desktop-import bed-bridge bed-export; do
