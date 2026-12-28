@@ -6,6 +6,8 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrinterBedAssets.hpp"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -215,6 +217,14 @@ int main(int argc, char **argv)
             orca_owned_string data{};
             check(ipad_orca_bed_mesh(path.c_str(), &data));
             require(data.length == 12 * 9 * sizeof(float), "Cube mesh");
+            float lo = 1e6f, hi = -1e6f;
+            for (size_t i = sizeof(float); i < data.length; i += 3 * sizeof(float)) {
+                float y;
+                std::memcpy(&y, data.data + i, sizeof(y));
+                lo = std::min(lo, y);
+                hi = std::max(hi, y);
+            }
+            require(hi < -0.1f && hi - lo > 19.99f && hi - lo < 20.01f, "Bed overlaps the print or changed scale");
             orca_owned_string_dispose(&data);
             if (a1) {
                 uint32_t w, h;

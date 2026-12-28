@@ -133,6 +133,9 @@ orca_result ipad_orca_bed_mesh(const char *path, orca_owned_string *out)
         require(path && out, "Missing bed model.");
         Slic3r::TriangleMesh mesh;
         read_model(path, mesh);
+        // Keep the desktop offset for correctly positioned beds. A raised custom
+        // STL must never obscure the texture, grid or the first toolpath layer.
+        const float offset = std::max(0.45f, float(mesh.bounding_box().max.z()) + 0.2f);
         const size_t length = mesh.its.indices.size() * 9 * sizeof(float);
         auto *data = static_cast<float *>(std::malloc(length));
         if (!data) throw std::bad_alloc();
@@ -140,7 +143,7 @@ orca_result ipad_orca_bed_mesh(const char *path, orca_owned_string *out)
         for (const auto &triangle : mesh.its.indices)
             for (int j = 0; j < 3; ++j) {
                 const auto &v = mesh.its.vertices[triangle[j]];
-                *p++ = v.x(); *p++ = v.z() - 0.45f; *p++ = -v.y();
+                *p++ = v.x(); *p++ = v.z() - offset; *p++ = -v.y();
             }
         out->data = reinterpret_cast<char *>(data);
         out->length = length;
