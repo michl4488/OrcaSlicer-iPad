@@ -13,6 +13,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [stroke.patch](stroke.patch) adds an iPad Orca batch entry point to the staged ABI 45 bridge (2026-12-27). Its shared sphere painter uses the original TriangleSelector and native undo history. The device build packages the matching header and library. Both dependency checkouts keep their original tracked sources.
 - [workflow.patch](workflow.patch) and [session.patch](session.patch) adapt the original client on 2026-12-27. They connect plate actions, preview requests, document identity and session recovery. Apply them last in the order used by [build.sh](build.sh).
 - [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command, add read-only inspection of bed commands and forward desktop plate checks for local export.
+- [package.patch](package.patch) follows the thermal patch (2026-12-28). The completed plate job retains the summary and thumbnail for the original OrcaSlicer 3MF writer. The bridge checks the embedded G-code against the reviewed source in bounded chunks.
 
 ## Prepare a clean checkout
 
@@ -74,6 +75,21 @@ bash ipad/orcapad/link-host.sh "$work/edits" --edits
 ```
 
 The test uses the A1 reference presets and an in-memory 20 mm cube. It checks a 2 mm band at half height, uniform reset, complete undo and redo of the edited profile, a two-axis offset and 125% uniform scaling. The staged [bridge patch](stroke.patch) captures the previous profile before writing computed, manual and reset values. The slicing algorithms are unchanged.
+
+### Check a sliced plate archive
+
+Use the same cached Linux engine archive, compiler paths and resources as the printer check. The helper links the patched bridge and [plate package test](tests/PlatePackageChecks.cpp) with the existing engine. This small offline fixture generates diagnostic files in the new temporary directory. Do not send them to a printer.
+
+```sh
+work=$(mktemp -d)
+res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+mkdir -p "$work/data/system" "$work/data/user/default"
+ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+bash ipad/orcapad/link-host.sh "$work/package" --package
+"$work/package" "$res" "$work/data" "$work"
+```
+
+The check slices one 8 mm cube, rejects a wrong plate and byte count, packages the original file and opens the result with the OrcaSlicer importer. The toolpath reader must find layers and segments in the extracted G-code.
 
 ## Generate the signing project
 
@@ -353,7 +369,13 @@ The generated G-code stays in temporary app storage for Preview. Save a copy to 
 - On a separate warning-free single plate, open **Export G-code**. Check the plate number, byte count, estimated time and slice presets. Review any warnings on other eligible slices. Enter a file name without path separators. Confirm the displayed name ends in a single .gcode extension.
 - Choose **Save to Files…**. The app checks a private copy against the source in blocks of up to 64 KiB and rechecks the job before opening Files. Cancel once and retry. A successful picker callback means Files accepted the copy. It does not certify the saved G-code or the print. Compare the file size, layers, commands, temperatures and motion limits against the desktop reference. No printer connection is needed.
 - Change a model or preset, switch plates, and repeat while slicing. An old preview must never export a different job. Check an uncommitted field edit as well. Re-slice before exporting.
-- Slice all plates for preview only. The combined file contains multiple plate sections. Sliced 3MF export re-slices without returning the same warning report and is unavailable in this offline build. Generic 3MF and STL export remain available.
+- Slice all plates for preview only. Both local G-code formats require a current single-plate result.
+
+### Export a sliced 3MF
+
+After slicing one plate, use **File → Export → Plate sliced file (.gcode.3mf)…** or select **Sliced 3MF** in the **Export G-code** review. Check the source plate, presets and warning list, then choose **Save to Files…**. The archive contains one plate numbered 1, even when the source plate has another index. It uses the existing toolpaths without slicing again. Choose **Generic 3MF** for model geometry.
+
+On the iPad, test the second plate of a multi-plate project. Confirm both formats become unavailable after a preset change or a blocking warning. Reopen the saved archive via **Verify saved file…** and compare it with the exported snapshot. Open the same file in desktop OrcaSlicer and check the layer count, filament and bed settings. The desktop comparison button in iPad Orca still expects plain G-code.
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
 

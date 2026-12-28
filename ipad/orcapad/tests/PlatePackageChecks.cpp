@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // iPad Orca. Focused offline checks using a cached OrcaPad host archive.
 #include "orca_bridge.h"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Print.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -20,6 +25,40 @@ static void check(orca_result result)
 static void require(bool ok, const char *what)
 {
     if (!ok) throw std::runtime_error(what);
+}
+
+// Reopen with the original 3MF importer and run the toolpath reader on
+// the extracted member. This test only accepts its own local fixture.
+static void reopen(const std::string &archive, const std::string &folder, int64_t bytes)
+{
+    using namespace Slic3r;
+    std::filesystem::create_directories(folder + "/Metadata");
+    Model model;
+    model.set_backup_path(folder);
+    PlateDataPtrs plates;
+    std::vector<Preset *> presets;
+    DynamicPrintConfig config;
+    ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::Enable);
+    Semver version;
+    bool bbl = false, orca = false;
+    const bool loaded = load_bbs_3mf(archive.c_str(), &config, &substitutions, &model, &plates,
+        &presets, &bbl, &orca, &version, nullptr, LoadStrategy::LoadModel | LoadStrategy::LoadConfig |
+        LoadStrategy::LoadAuxiliary | LoadStrategy::Silence);
+    const auto path = plates.size() == 1 ? plates.front()->gcode_file : std::string();
+    release_PlateData_list(plates);
+    for (auto *preset : presets) delete preset;
+    require(loaded && orca && !path.empty(), "failed to reopen the sliced plate");
+    require(std::ifstream(path, std::ios::ate).tellg() == bytes, "extracted byte count");
+
+    orca_gcode *gcode = nullptr;
+    check(orca_gcode_load(path.c_str(), &gcode));
+    std::unique_ptr<orca_gcode, decltype(&orca_gcode_free)> owner(gcode, orca_gcode_free);
+    orca_toolpath paths{};
+    check(orca_gcode_toolpath(gcode, &paths));
+    const auto layers = paths.layer_count, segments = paths.segment_count;
+    orca_toolpath_dispose(&paths);
+    require(layers && segments, "empty extracted preview");
+    std::cout << "Reopened " << layers << " layers and " << segments << " segments.\n";
 }
 
 int main(int argc, char **argv)
@@ -71,6 +110,7 @@ int main(int argc, char **argv)
                 "archive byte count");
         require(std::ifstream(source, std::ios::ate).tellg() == bytes, "preview changed");
         orca_slice_report_dispose(&saved);
+        reopen(archive, base + "-readback", bytes);
         std::cout << "Plate package and stale input checks passed.\n";
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

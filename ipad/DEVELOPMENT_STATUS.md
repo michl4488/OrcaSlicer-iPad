@@ -11,6 +11,12 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-28 · Sliced 3MF export
+
+- [Current plate export](https://github.com/michl4488/OrcaSlicer-iPad/commit/105eb2ebdb3b7c0e3cfe29327ba38f5e357341d9) packages the reviewed G-code, original slice summary, warnings and available thumbnail using OrcaSlicer's writer. Both formats use the same export checks and saved-file verification.
+- [Linux regressions](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52197314100) passed all 25 tests. The [cached-engine check](orcapad/README.md#check-a-sliced-plate-archive) reopened the 8 mm A1 cube as one plate with 40 layers and 6,242 segments. The 164,771 embedded bytes matched the source. ZIP integrity, G-code checksum, thumbnail, PLA slot and 1000C001 retention passed. The offline fixture did not involve a printer.
+- Next, [verify Files and desktop preview](orcapad/README.md#export-a-sliced-3mf) on a signed iPad, including a non-first plate. Swift syntax passed on the staged changes. Xcode compilation and physical use remain open at 0.0.5 (5).
+
 ## 2026-12-28 · Local export with 1000C001
 
 - [Local file export](https://github.com/michl4488/OrcaSlicer-iPad/commit/a946f58d70e5b8c6ce1e358728689dbe973b0855) follows the [pinned desktop checks](orcapad/README.md#inspect-a-bed-temperature-warning) for the bed warning. Review keeps the original message, ID and temperature details. Other critical warnings still block the copy, including mixed results. Engine severity, profiles, host diagnostics and generated commands are unchanged.
