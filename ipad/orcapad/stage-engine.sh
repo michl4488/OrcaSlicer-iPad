@@ -14,5 +14,6 @@ mkdir -p "$stage/upstream"
 mkdir "$dest"
 git -C "$engine" archive "$core" src version.inc | tar -xf - -C "$dest"
 export GIT_CEILING_DIRECTORIES="$stage"
-(cd "$dest" && git apply --no-index --whitespace=error "$here/desktop-fixes.patch")
+(cd "$dest" && git apply --no-index --whitespace=error "$here/desktop-fixes.patch" &&
+    git apply --no-index --whitespace=error "$here/geometry-fixes.patch")
 ln -s "$engine/deps_src" "$dest/deps_src"

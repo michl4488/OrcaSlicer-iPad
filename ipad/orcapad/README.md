@@ -40,16 +40,21 @@ Keep sanitizer logs separate from release timings. These are upstream engine con
 
 ### Desktop regressions
 
-Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
+Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch) and [geometry-fixes.patch](geometry-fixes.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
 
 - [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
 - [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.
 - [#18555 by j2043](https://github.com/OrcaSlicer/OrcaSlicer/commit/47d7c500b669b5899b10a5339d8a50df0db8160f) supplies only the Mini 1 end sequence in [mini-end.patch](mini-end.patch). Keep the bundled vendor version because the rest of the newer catalog was not imported.
+- [#18675 by ZimengXiong](https://github.com/OrcaSlicer/OrcaSlicer/commit/07a536bc23763bc1cf8b17f714aa0ae3cb6399dc) keeps the orientation of even Arachne wall lines so neighboring holes stay clear.
+- [#18530 by kisslorand](https://github.com/OrcaSlicer/OrcaSlicer/commit/c3dcbbfa9153b5770747e4c78291a113e12c2e76) filters exposed tops before distributing them to modifier regions. Pass the fill boundary explicitly in 2.5.4 and retain its global spiral mode guard. This pin has no per-range spiral mode.
+- [#18621 by RF47 and andrewleek](https://github.com/OrcaSlicer/OrcaSlicer/commit/8d1f7b8ea95c3294a77e7827cdf95d067dcf0cd8) considers anchors under the walls of the same island before adding overhang perimeters.
 
-With the cached host archive, use the same compiler and library paths as the host contracts. Both desktop test switches compile the two changed translation units before linking the archive. The runner creates disposable profile folders, checks the original slicing pipeline and reads the generated Mini 1 file locally.
+[GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry and desktop regression commands compile the five staged engine translation units and link them ahead of the archive. The runner creates disposable profile folders, checks the original slicing pipeline and reads the generated Mini 1 file locally.
 
 ```bash
 work=$(mktemp -d)
+bash ipad/orcapad/link-host.sh "$work/geometry" --geometry
+"$work/geometry"
 bash ipad/orcapad/link-host.sh "$work/fixes" --desktop-fixes
 bash ipad/orcapad/tests/desktop-fixes.sh "$work/fixes"
 ```

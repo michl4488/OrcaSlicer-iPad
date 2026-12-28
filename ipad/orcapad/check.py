@@ -451,12 +451,23 @@ def check_device_panel(app):
                ["UIDevice.current.name", "identifierForVendor", "UserDefaults", "ShareLink(", "URLSession"])
 
 
-def check(stage, pad):
+def check_engine(stage):
     engine = stage / "upstream/orcaslicer/src/libslic3r"
     check_text(engine / "Preset.cpp", ["out.complete = true;\n        out.install = true;"],
                ["remove_preset_files(", "discard_file"])
     check_text(engine / "Preset.hpp", forbidden=["discard_file"])
     check_text(engine / "PrintObject.cpp", ["if (layer_idx > 0)\n                        combine[layer_idx - 1] = num_layers;"])
+    check_text(engine / "Arachne/SkeletalTrapezoidation.cpp", ["&& is_odd"],
+               ["Reversing even wall line causes"])
+    check_text(engine / "PrintObject.cpp", ["std::move(region_tops[idx_layer][region_id])"])
+    check_text(engine / "LayerRegion.cpp", ["union_ex(src, intersection_ex(closed, fill_boundaries))"])
+    check_text(engine / "PerimeterGenerator.cpp", ["apply_extra_perimeters(infill_exp, surface.expolygon)",
+               "apply_extra_perimeters(result.infill, all_surfaces[surface_idx].expolygon)",
+               "detect_bridging_direction(hanging, lower_slices_below_walls)"])
+
+
+def check(stage, pad):
+    check_engine(stage)
     bridge = stage / "Bridge"
     check_text(bridge / "engine-cxx/orca_bridge.h",
                ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)", "#define IPAD_ORCA_MAX_PAINT_DABS 128",

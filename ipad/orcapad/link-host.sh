@@ -26,7 +26,7 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles || "${2:-}" == --desktop-fixes ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles || "${2:-}" == --desktop-fixes || "${2:-}" == --geometry ]]; then
     test_source="$here/tests/PaintStrokeChecks.cpp"
     if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
     # Link staged objects first so their unpatched archive members stay unused.
@@ -45,12 +45,17 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     fi
     engine_src=""
     extra=()
-    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes ]]; then
+    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes || "$2" == --geometry ]]; then
         test_source="$here/tests/DesktopProfileChecks.cpp"
         if [[ "$2" == --desktop-fixes ]]; then test_source="$here/tests/DesktopFixChecks.cpp"; fi
+        if [[ "$2" == --geometry ]]; then test_source="$here/tests/GeometryChecks.cpp"; fi
         bash "$here/stage-engine.sh" "$stage"
         engine_src="$stage/upstream/orcaslicer/src"
-        extra=("$engine_src/libslic3r/Preset.cpp" "$engine_src/libslic3r/PrintObject.cpp")
+        core="$engine_src/libslic3r"
+        extra=("$core/Preset.cpp" "$core/PrintObject.cpp")
+        if [[ "$2" != --desktop-profiles ]]; then
+            extra+=("$core/LayerRegion.cpp" "$core/PerimeterGenerator.cpp" "$core/Arachne/SkeletalTrapezoidation.cpp")
+        fi
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
         for patch in recipe-bridge restore-profiles desktop-import bed-bridge bed-export; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")

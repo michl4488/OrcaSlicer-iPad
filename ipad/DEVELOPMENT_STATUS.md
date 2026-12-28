@@ -16,7 +16,13 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 - **#18279** A bounds-checked copy reproduced index underflow on the first object layer. The staged fix passed 20 layers per case with 0.25 mm layers, two raft layers at 0.20 and 0.25 mm limits, and a no-raft control. Internal infill remained single-layer with no unexpected voids.
 - **#18555** The shipped Mini 1 profile starts with M82 but the offline slice switches to M83 before the end sequence. The original E5 prime was present. The corrected file retains the park move without end extrusion. All 14,949 staged JSON paths were checked, with only the reviewed end setting changed.
 
-Next check #18675 solid infill against Arachne walls, followed by #18530 and #18621. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Geometry regressions](orcapad/tests/GeometryChecks.cpp) on 2026-12-28 used the same Linux archive with the affected translation units linked first. The pinned engine with the preceding fixes passed 30 of 48 cases. After the three backports all 47 contour, fill and bridge cases plus the separate wall overlap test passed. The staged engine files matched the tested sources. Apple compilation and device checks remain open.
+
+- **#18675** The Arachne inner contour now excludes all three hole centers and retains the solid quadrant.
+- **#18530** Seven failures cleared across eleven cases. Curved modifier boundaries preserve top lines, a 0.15 mm strip without top shells stays clear and less than 1 mm of the tested inner wall centerline intersects top extrusion.
+- **#18621** Ten failures cleared across 36 Classic and Arachne cases. Spans over thin walls produced more than 100 mm of bridge paths per test deck. Unsupported ledges and corners remained unbridged.
+
+Next check #18658 with M73 disabled across multiple pauses, then #18599 fan commands and #18593 staggered seams. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
