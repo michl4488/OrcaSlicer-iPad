@@ -40,6 +40,8 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 
 [Belt boundaries](orcapad/tests/BeltLimitChecks.cpp) on 2026-12-28 reproduced four false area errors in twelve small Linux exports. After the targeted #17435 backport, all ten edge selections and twelve exports passed, including finite beds, reversed axes and closed sides. The IR3 V2 maps belt travel to Z and retains both XY checks. [Bridge snapshots](orcapad/tests/PlateRowChecks.cpp) reproduced a 3 m strip on plate 4 being assigned to plate 2. The patched bridge kept it on plate 4 and passed column, selection, lock, gap and off-bed controls. The strip used the IR3 V2 dimensions and was not sliced. The host checks reused cached engine objects.
 
+The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-warning) defaults to showing the warning. It applies to local slices across profiles. Prepare, Preview, the plate workflow, export and new status counts use the same setting. Engine reports and export eligibility remain unchanged. The staged Swift files passed syntax and integration checks. Verify the toggle, sheet dismissal, relaunch and restore on iPad.
+
 Next compare native modifier painting (#18078) and G-code navigation (#17171) against the active client. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

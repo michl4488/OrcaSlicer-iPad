@@ -1,0 +1,100 @@
+diff --git a/Sources/OrcaPad/App/PreferencesScreen.swift b/Sources/OrcaPad/App/PreferencesScreen.swift
+--- a/Sources/OrcaPad/App/PreferencesScreen.swift
++++ b/Sources/OrcaPad/App/PreferencesScreen.swift
+@@ -15,4 +15,5 @@
+
+     // General
++    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
+     @AppStorage("units.inches") private var measureInches = false
+     @AppStorage(AppTheme.key) private var theme = AppTheme.system
+@@ -66,4 +67,6 @@
+             Toggle("Show tips at launch", isOn: $tipsEnabled)
+             Toggle("Auto-slice after changes", isOn: $autoSlice)
++            Toggle("Hide bed temperature warning (1000C001)", isOn: $hideBedWarning)
++                .accessibilityIdentifier("preferences.hideBedWarning")
+         } header: {
+             Text("General")
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -10,4 +10,5 @@
+ /// Simple/Advanced/Expert filter, and the Slice action in the toolbar.
+ struct PrepareTabView: View {
++    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
+     @Environment(AppEnvironment.self) private var environment
+     @Environment(\.openURL) private var openURL
+@@ -1172,5 +1173,5 @@
+                 Text(reason).font(.callout.weight(.medium))
+             }
+-            SliceWarningsList(warnings: outcome.result.warnings)
++            SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)
+             BedReviewButton(outcome: outcome).id(outcome.jobID)
+         }
+@@ -1231,7 +1232,10 @@
+     let warnings: [SliceWarning]
+
+-    init(warnings: [SliceWarning]) {
++    init(warnings: [SliceWarning], hideBedWarning: Bool) {
+         // Desktop shows no text for "not_generate_timelapse" (Plater.cpp).
+-        self.warnings = warnings.filter { $0.level == .critical || $0.code != "not_generate_timelapse" }
++        self.warnings = warnings.filter {
++            ($0.level == .critical || $0.code != "not_generate_timelapse") &&
++                BedWarningDisplay.shows($0.localExportWarning, hidden: hideBedWarning)
++        }
+     }
+
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -104,5 +104,5 @@
+                                 .accessibilityIdentifier("preview.staleSlice")
+                         }
+-                        PreviewWarnings(list: SliceWarningsList(warnings: outcome.result.warnings), outcome: outcome)
++                        PreviewWarnings(outcome: outcome)
+                             .id(outcome.jobID)
+                     }
+@@ -1541,10 +1541,12 @@
+ /// after the automatic switch from Prepare to Preview.
+ private struct PreviewWarnings: View {
+-    let list: SliceWarningsList
++    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
+     let outcome: CompletedSlice
+     @State private var presented = false
+
+     var body: some View {
+-        if !list.warnings.isEmpty {
++        let list = SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)
++        // Keep the presenting sheet alive when its last warning is hidden from the detail sheet.
++        if !list.warnings.isEmpty || presented {
+             let blocked = list.warnings.contains { $0.localExportWarning == .blocking }
+             Button {
+diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
+--- a/Sources/OrcaPad/Services/SliceService.swift
++++ b/Sources/OrcaPad/Services/SliceService.swift
+@@ -361,6 +361,5 @@
+             let minutes = Int(sliceResult.timeEstimateSeconds / 60)
+             let kilobytes = sliceResult.gcodeBytes / 1024
+-            let warningNote = sliceResult.warnings.isEmpty
+-                ? "" : " · \(sliceResult.warnings.count) warning(s)"
++            let warningNote = sliceResult.warningNote
+             status.report(
+                 .slice,
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -650,6 +650,5 @@
+                 lastExport = target
+                 let minutes = Int(sliceResult.timeEstimateSeconds / 60)
+-                let warningNote = sliceResult.warnings.isEmpty
+-                    ? "" : " \u{00b7} \(sliceResult.warnings.count) warning(s)"
++                let warningNote = sliceResult.warningNote
+                 status.report(
+                     .document,
+@@ -771,6 +770,5 @@
+                 lastExport = target
+                 let minutes = Int(sliceResult.timeEstimateSeconds / 60)
+-                let warningNote = sliceResult.warnings.isEmpty
+-                    ? "" : " \u{00b7} \(sliceResult.warnings.count) warning(s)"
++                let warningNote = sliceResult.warningNote
+                 status.report(
+                     .document,

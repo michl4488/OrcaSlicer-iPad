@@ -85,6 +85,7 @@ extension AppEnvironment {
 /// Route through RootView only after the sheet has closed, so Files, Objects
 /// and Export do not compete for the same presentation.
 struct PlateWorkflowView: View {
+    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var changing = false
@@ -206,7 +207,7 @@ struct PlateWorkflowView: View {
                 LabeledContent("Estimated print time", value:
                     String(format: "%.1f min", outcome.result.timeEstimateSeconds / 60))
                 LabeledContent("G-code", value: "\(outcome.result.gcodeBytes) bytes")
-                SliceWarningsList(warnings: outcome.result.warnings)
+                SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)
                 BedReviewButton(outcome: outcome).id(outcome.jobID)
                 action("Show sliced layers", "square.3.layers.3d", .preview(outcome.jobID))
                     .accessibilityIdentifier("workflow.preview")

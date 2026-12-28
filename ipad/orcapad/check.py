@@ -161,7 +161,7 @@ def check_local_export(client):
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["warning.localExportWarning == .blocking", "warning.message"])
     check_text(client / "App/DeviceCheck.swift",
-               ["slice.critical == slice.bedCritical && slice.blocker == nil",
+               ["guard slice.critical == slice.bedCritical, slice.blocker == nil else { return false }",
                 "blocker: environment.exportBlocker(for: outcome)"])
 
 
@@ -170,9 +170,20 @@ def check_bed_review(client):
                ["bed_temperature_too_high_than_filament", '"1000C001"', "environment.canPrintPlate",
                 "environment.slicing.lastOutcome?.jobID == outcome.jobID", "GcodeComparison.inspectBed(",
                 "BedReview.slots(warnings.map", "report.assessment(for: slot)", "worker.cancel()", "slice.inspectBed"])
+    storage = "@AppStorage(BedWarningDisplay.key) private var hideBedWarning = false"
+    check_text(client / "App/PreferencesScreen.swift", [storage, "preferences.hideBedWarning"])
+    check_text(client / "Services/GcodeExport.swift",
+               [storage, "slice.hideBedWarning", "hasBedReview && !hideBedWarning",
+                "BedWarningDisplay.statusNote(warnings.map("])
+    check_text(client / "Features/Preview/PreviewTabView.swift", ["if !list.warnings.isEmpty || presented"])
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["BedWarningDisplay.shows($0.localExportWarning, hidden: hideBedWarning)"])
+    for path in ["Services/SliceService.swift", "Stores/DocumentStore.swift"]:
+        check_text(client / path, ["let warningNote = sliceResult.warningNote"], ["sliceResult.warnings.count"])
     for path in ["App/PlateWorkflow.swift", "Features/Preview/PreviewTabView.swift",
-                 "Features/Prepare/PrepareTabView.swift"]:
-        check_text(client / path, ["BedReviewButton(outcome: outcome)"])
+                 "Features/Prepare/PrepareTabView.swift", "Services/GcodeExport.swift"]:
+        check_text(client / path, [storage, "BedReviewButton(outcome: outcome)",
+                                   "SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)"])
 
 
 def check_measured_scale(client):
@@ -368,7 +379,7 @@ def check_plate_workflow(client):
     check_text(app / "PlateWorkflow.swift",
                ["record(plate: instance.plate, included: instance.printable)", "presets.hasListedMachine",
                 "PlateTypeRow(state: bed)", "await document.selectPlate(plate.id)",
-                "SliceWarningsList(warnings: outcome.result.warnings)", "environment.exportBlocker(for: outcome)",
+                "SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)", "environment.exportBlocker(for: outcome)",
                 ".disabled(blocker != nil)", "environment.plateChecks.forJob(outcome.jobID)",
                 "if checks.plain", "if checks.archive"],
                ["ShareLink(", "printHost", "GcodeCopy.prepare("])
@@ -540,7 +551,7 @@ def check(stage, pad):
     check_text(client / "Services/GcodeExport.swift",
                ["await commitPendingEdits()", "canPrintPlate", "slicing.lastOutcome?.jobID == outcome.jobID",
                 "GcodeExport.matchesReport(",
-                "SliceWarningsList(warnings: outcome.result.warnings)", "GcodeCopy.prepare(",
+                "SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)", "GcodeCopy.prepare(",
                 "GcodeExport.filename(name)", "environment.gcodeExport?.id == request.id",
                 "SavedGcodeReview(snapshot: submitted", "copy.checkSaved(url)", "matches: result == .match",
                 "ToolpathOpen(url: snapshot.url, retainedCopy: snapshot)",
@@ -553,13 +564,13 @@ def check(stage, pad):
     check_text(client / "Services/SliceService.swift", ["input.plater.slice("])
     check_text(client / "Features/Preview/PreviewTabView.swift",
                ["LayerRangeSlider(", "store.upperLayer", r'store.loadedIdentity == "slice:\(outcome.jobID)"',
-                "SliceWarningsList(warnings: outcome.result.warnings)", "preview.sliceWarnings",
+                "SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)", "preview.sliceWarnings",
                 r'identity: "external:\(UUID().uuidString)"', 'store.loadedIdentity?.hasPrefix("external:")',
                 "GcodeExportButton(outcome: outcome)", "store.loadedURL == outcome.outputURL"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["bed_temperature_too_high_than_filament", "not_support_traditional_timelapse",
                 "GcodeExportButton(outcome: outcome)",
-                'warnings.filter { $0.level == .critical ||'], ["ShareLink(item: outcome.outputURL)"])
+                '($0.level == .critical || $0.code != "not_generate_timelapse") &&'], ["ShareLink(item: outcome.outputURL)"])
     resources = client / "Resources"
     require(not (resources / "Plugins").exists(), "unexpected plugin resources")
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:

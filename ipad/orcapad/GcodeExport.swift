@@ -19,6 +19,22 @@ enum LocalExportWarning: Equatable {
     }
 }
 
+/// A device-local display choice. Keep the original result for export checks,
+/// diagnostics and archived reports, even when every visible warning is hidden.
+enum BedWarningDisplay {
+    static let key = "slice.hideBedWarning1000C001"
+
+    static func shows(_ warning: LocalExportWarning, hidden: Bool) -> Bool {
+        !hidden || warning != .bedTemperature
+    }
+
+    static func statusNote(_ warnings: [LocalExportWarning], defaults: UserDefaults = .standard) -> String {
+        let hidden = defaults.bool(forKey: key)
+        let count = warnings.filter { shows($0, hidden: hidden) }.count
+        return count == 0 ? "" : " · \(count) warning(s)"
+    }
+}
+
 enum GcodeFormat: String, Sendable {
     case plain = ".gcode"
     case sliced3mf = ".gcode.3mf"
@@ -627,6 +643,12 @@ extension SliceWarning {
     }
 }
 
+extension SliceResult {
+    var warningNote: String {
+        BedWarningDisplay.statusNote(warnings.map(\.localExportWarning))
+    }
+}
+
 extension AppEnvironment {
     func exportBlocker(for outcome: CompletedSlice) -> String? {
         GcodeExport.blocker(
@@ -672,6 +694,7 @@ struct GcodeExportButton<Label: View>: View {
 }
 
 struct BedReviewButton: View {
+    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
     @Environment(AppEnvironment.self) private var environment
     let outcome: CompletedSlice
     @State private var presented = false
@@ -717,7 +740,7 @@ struct BedReviewButton: View {
                         }
                     }
                 }
-            } else {
+            } else if !hideBedWarning {
                 Text("Slice one plate to inspect its bed temperatures.")
             }
         }
@@ -725,6 +748,7 @@ struct BedReviewButton: View {
 }
 
 private struct BedReviewDetails: View {
+    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
     @Environment(AppEnvironment.self) private var environment
     let outcome: CompletedSlice
     let plate: Int
@@ -743,6 +767,12 @@ private struct BedReviewDetails: View {
                           systemImage: "exclamationmark.triangle")
                 }
                 Text("High bed temperatures can increase the risk of a nozzle clog in an enclosed printer. On an open printer, check the plate and material settings. Use the manufacturer’s ventilation guidance for enclosed printers.")
+            }
+            Section {
+                Toggle("Don’t show this warning again", isOn: $hideBedWarning)
+                    .accessibilityIdentifier("slice.hideBedWarning")
+            } footer: {
+                Text("Hides 1000C001 for all locally sliced profiles on this iPad. You can show it again in Preferences → General. Temperature settings and safety checks stay active.")
             }
             if let report {
                 Section("Filaments flagged by the engine") {
@@ -1110,6 +1140,7 @@ private struct SavedGcodeReview: View {
 }
 
 struct GcodeExportReview: View {
+    @AppStorage(BedWarningDisplay.key) private var hideBedWarning = false
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     let request: GcodeExport
@@ -1227,12 +1258,13 @@ struct GcodeExportReview: View {
                 LabeledContent("Process", value: selection.process)
             }
         }
-        let list = SliceWarningsList(warnings: outcome.result.warnings)
-        if !list.warnings.isEmpty {
-            Section("Slicing warnings") {
+        let list = SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)
+        let hasBedReview = outcome.result.warnings.contains { $0.localExportWarning == .bedTemperature }
+        if !list.warnings.isEmpty || hasBedReview {
+            Section(list.warnings.isEmpty ? "Bed temperatures" : "Slicing warnings") {
                 list
                 BedReviewButton(outcome: outcome)
-                if outcome.result.warnings.contains(where: { $0.localExportWarning == .bedTemperature }),
+                if hasBedReview && !hideBedWarning,
                    environment.exportBlocker(for: outcome) == nil {
                     Text("Saving a local copy keeps the original bed settings. Check the clogging risk before printing.")
                         .font(.footnote)

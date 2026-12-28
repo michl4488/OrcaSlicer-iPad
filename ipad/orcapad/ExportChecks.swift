@@ -26,6 +26,24 @@ struct ExportChecks {
             critical("not_support_traditional_timelapse", "1000C003")
         ]
         precondition(blockers.allSatisfy { $0 == .blocking })
+        let suite = "ipad-orca-warning-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let mixed = [bed, tip, bed] + blockers
+        precondition(BedWarningDisplay.statusNote([bed], defaults: defaults) == " · 1 warning(s)")
+        defaults.set(true, forKey: BedWarningDisplay.key)
+        let reopened = UserDefaults(suiteName: suite)!
+        let hidden = reopened.bool(forKey: BedWarningDisplay.key)
+        precondition(hidden && BedWarningDisplay.statusNote([bed, bed], defaults: reopened).isEmpty)
+        let visible = mixed.filter { BedWarningDisplay.shows($0, hidden: hidden) }
+        precondition(visible == [tip] + blockers)
+        precondition(BedWarningDisplay.statusNote(mixed, defaults: reopened) ==
+                     BedWarningDisplay.statusNote(visible, defaults: reopened))
+        precondition(GcodeExport.blocker(current: true, singlePlate: true, warnings: mixed, bytes: 42) != nil)
+        reopened.set(false, forKey: BedWarningDisplay.key)
+        precondition(BedWarningDisplay.statusNote([bed], defaults: defaults) == " · 1 warning(s)")
+        precondition(mixed.allSatisfy { BedWarningDisplay.shows($0, hidden: false) })
+        print("Bed warning display passed default, hide, reopen, mixed warning and restore checks.")
         let allowed: [[LocalExportWarning]] = [[], [tip], [bed], [bed, tip], [bed, bed]]
         let denied = blockers.flatMap { [[$0], [bed, $0], [$0, bed]] }
         var cases = 0
