@@ -101,6 +101,8 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/slice-info.patch"
     git apply --no-index --whitespace=error "$here/readback.patch"
     git apply --no-index --whitespace=error "$here/layer-playback.patch"
+    git apply --no-index --whitespace=error "$here/restore-profiles.patch"
+    git apply --no-index --whitespace=error "$here/profile-comparison.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path

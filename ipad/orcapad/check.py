@@ -534,18 +534,23 @@ def check_preset_catalog(client):
     source = store.read_text()
     load = source.split("func load(account", 1)[1].split("return PresetLoadPayload", 1)[0]
     select = source.split("func select(kind:", 1)[1].split("return true", 1)[0]
-    for fragment, switch in [(load, "try engine.select("), (select, "try engine.selectMachine(")]:
+    for fragment, switch in [(load, "try engine.restoreSelection("), (select, "try engine.selectMachine(")]:
         for kind in ("filament", "process"):
             listing = f"engine.entries(kind: .{kind})"
             require(0 <= fragment.find(switch) < fragment.find(listing), f"refresh {kind} after selection")
     check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
                ["ipad_orca_select_recipe(", "candidate = std::move(pending.bundle)",
                 "orca_presets_set_bed_type(&pending", "orca_presets_set_value(&pending"])
-    check_text(client.parent / "OrcaBridge/EnginePresets.swift", ["ipad_orca_select_recipe(handle"])
+    check_text(client.parent / "OrcaBridge/EnginePresets.swift", ["ipad_orca_select_recipe(handle", "ipad_orca_restore_presets(handle"])
+    require(source.count("try engine.restoreSelection(machine: stored.machine") == 2,
+            "check stored combinations on launch and folder changes")
     check_text(store, ["try engine.selectRecipe(", "requestedPlate ?? memory[selected.machine]"])
     check_text(store, ["filaments = refreshedFilaments", "guard !installed.isEmpty else { return source }",
-                       "remember: Bool = false", "try engine.select(machine: restoring.machine", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
+                       "remember: Bool = false", "try engine.restoreSelection(machine: restoring.machine", "if remember { rememberProfile(kind, name: selectedName(for: kind)) }",
                        "rememberProfile(.filament, name: actual)", "name: name, remember: true) else { return }"])
+    check_text(client / "Features/Prepare/ResolvedConfigView.swift",
+               ["ProfileComparisonView(reference: reference, current: current)", "presets.profileReference = current",
+                "capturedRevision == presets.configRevision", "await next.load(presets: presets)"])
     check_text(client / "Features/Prepare/PresetCatalog.swift",
                ["entry.origin == .system || entry.origin == .user", "PresetHistory.recording(",
                 "presets.missingInSet(item)", "presets.matchesSet(item)", "recipe: item.settings",

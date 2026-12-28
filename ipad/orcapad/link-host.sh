@@ -42,6 +42,7 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     if [[ "$2" == --recipe ]]; then
         test_source="$here/tests/RecipeChecks.cpp"
         (cd "$stage" && git apply --no-index --whitespace=error "$here/recipe-bridge.patch")
+        (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/restore-profiles.patch")
     fi
     if [[ "$2" == --grid ]]; then
         test_source="$here/tests/GridChecks.cpp"
@@ -51,7 +52,7 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     if [[ "$2" == --package ]]; then
         test_source="$here/tests/PlatePackageChecks.cpp"
         cp "$here/PlateArchive.hpp" "$stage/Bridge/engine-cxx/"
-        for patch in thermal package open-plate recipe-bridge; do
+        for patch in thermal package open-plate recipe-bridge restore-profiles; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
         done
     fi

@@ -223,6 +223,12 @@ Use **All presets** to filter by favorites, recent selections or origin. Combine
 
 On the iPad, edit the active preset and tap its selected row again. The edit should remain. Cancel a switch to another preset, then complete a switch and inspect **Recently used**. Change printer, check hidden incompatible entries, compare profiles and restart. Confirm the order, favorite stars and current selection.
 
+### Compare installed profiles
+
+Open **Resolved configuration** in Prepare or Preset sets. Choose **Use as comparison reference**, switch to another printer or set, then reopen the panel and select **Compare**. Filter by option name or either value. Turn off **Differences only** to include matching settings. The reference stays in memory until cleared or the session ends. The list includes inherited print settings and excludes connection details and macros.
+
+The app checks stored combinations against engine compatibility on startup, folder changes and set selection. Missing or incompatible profiles cannot replace the active set during selection. The host recipe test verifies A1 and MK4 profile names, build volume, temperatures, plate type and process settings after loading fresh bundles.
+
 ## Offline preset files
 
 Under **File → Import → Preset sets…**, save the three installed profiles for one filament slot. Enable **Include plate, infill, supports and prime tower** to capture plate type, sparse infill density and pattern, and the two switches. Other edits must be saved or discarded first. Old sets still use the printer’s remembered plate. Verify that an unsupported plate or incompatible profile leaves the active set intact. After applying a set, check the working process and plate before slicing.

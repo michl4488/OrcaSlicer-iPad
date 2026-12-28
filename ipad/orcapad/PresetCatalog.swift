@@ -212,9 +212,92 @@ struct SavedPresetSet: Codable, Equatable, Identifiable {
     }
 }
 
+/// Session-only values from the resolved engine configuration. Keep the
+/// comparison limited to print options, excluding account data and macros.
+struct ProfileReference: Equatable {
+    let printer: String
+    let filament: String
+    let process: String
+    private(set) var values = [String: String]()
+
+    static let keys = [
+        "printer_model", "printer_variant", "nozzle_diameter", "printable_area", "printable_height",
+        "bed_exclude_area", "curr_bed_type", "gcode_flavor", "filament_type", "filament_diameter",
+        "filament_flow_ratio", "filament_max_volumetric_speed", "nozzle_temperature_initial_layer",
+        "nozzle_temperature", "cool_plate_temp", "eng_plate_temp", "hot_plate_temp", "textured_plate_temp",
+        "cool_plate_temp_initial_layer", "eng_plate_temp_initial_layer", "hot_plate_temp_initial_layer",
+        "textured_plate_temp_initial_layer", "fan_min_speed", "fan_max_speed", "layer_height",
+        "initial_layer_print_height", "line_width", "wall_loops", "top_shell_layers", "bottom_shell_layers",
+        "sparse_infill_pattern", "sparse_infill_density", "enable_support", "enable_prime_tower",
+        "outer_wall_speed", "inner_wall_speed", "sparse_infill_speed", "travel_speed", "default_acceleration",
+        "machine_max_speed_x", "machine_max_speed_y", "machine_max_speed_z", "machine_max_speed_e"
+    ]
+
+    init(printer: String, filament: String, process: String, resolved: [String: String]) {
+        self.printer = printer
+        self.filament = filament
+        self.process = process
+        for key in Self.keys { values[key] = resolved[key] }
+    }
+
+    func rows(comparedTo reference: Self, changesOnly: Bool, search: String) -> [String] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self.keys.filter { key in
+            let old = reference.values[key], new = values[key]
+            guard old != nil || new != nil, !changesOnly || old != new else { return false }
+            return term.isEmpty || [key, key.replacingOccurrences(of: "_", with: " "), old, new]
+                .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(term) }
+        }
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 import OrcaBridge
+
+struct ProfileComparisonView: View {
+    let reference: ProfileReference
+    let current: ProfileReference
+    @State private var changesOnly = true
+    @State private var search = ""
+
+    var body: some View {
+        let keys = current.rows(comparedTo: reference, changesOnly: changesOnly, search: search)
+        List {
+            Section("Reference → Current") {
+                pair("Printer", reference.printer, current.printer)
+                pair("Filament", reference.filament, current.filament)
+                pair("Process", reference.process, current.process)
+                Toggle("Differences only", isOn: $changesOnly)
+            }
+            Section {
+                if keys.isEmpty {
+                    Text(search.isEmpty ? "No differences in the reviewed options." : "No matching options.")
+                }
+                ForEach(keys, id: \.self) { key in
+                    pair(key, reference.values[key], current.values[key])
+                }
+            } header: {
+                Text("Resolved print options (\(keys.count))")
+            } footer: {
+                Text("Values include inherited settings. Plate temperatures are listed by plate type. Check the selected plate before slicing. Only selected print options are compared.")
+            }
+        }
+        .navigationTitle("Compare profiles")
+        .searchable(text: $search, prompt: "Option or value")
+    }
+
+    private func pair(_ title: String, _ old: String?, _ new: String?) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.subheadline.weight(.semibold))
+            if old != new {
+                LabeledContent("Reference", value: old ?? "Not present").foregroundStyle(.secondary)
+            }
+            LabeledContent(old == new ? "Both" : "Current", value: new ?? "Not present")
+        }
+        .textSelection(.enabled)
+    }
+}
 
 extension SavedProcessSettings {
     static var plateValues: [String] {
@@ -328,6 +411,8 @@ struct SavedPresetSetsView: View {
                     LabeledContent("Filament", value: presets.selection.filament)
                     LabeledContent("Process", value: presets.selection.process)
                     if let options = presets.currentOptions { Text(options.summary).foregroundStyle(.secondary) }
+                    NavigationLink("Resolved configuration", destination: ResolvedConfigView(presets: presets))
+                        .disabled(!presets.isReady || presets.isEngineBusy || presets.isSelecting)
                     if let reason = blocked(saving: true) { Text(reason).foregroundStyle(.secondary) }
                     if let note { Text(note).accessibilityIdentifier("presets.setFeedback") }
                     if busy { ProgressView("Checking presets…") }

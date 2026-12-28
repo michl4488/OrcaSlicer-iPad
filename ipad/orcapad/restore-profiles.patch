@@ -1,0 +1,114 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -605,5 +605,6 @@
+                                           const char *filament_name, const char *process_name,
+                                           int32_t plate, const char *pattern, const char *density,
+-                                          const char *support, const char *tower) {
++                                          const char *support, const char *tower,
++                                          bool restoring) {
+     constexpr const char *operation = "orca_presets_select";
+     if (!presets)
+@@ -655,11 +656,14 @@
+         // Keep the live bundle intact until the complete single-slot set has
+         // passed the same plate and deserialization checks as individual edits.
+-        if (pattern) {
++        if (restoring) {
+             candidate->update_compatible(Slic3r::PresetSelectCompatibleType::Never);
+             if (!candidate->filaments.get_selected_preset().is_compatible ||
+                 !candidate->prints.get_selected_preset().is_compatible ||
+-                candidate->filament_presets.size() != 1 || candidate->filament_presets.front() != filament)
++                candidate->filament_presets.empty() || candidate->filament_presets.front() != filament ||
++                (pattern && candidate->filament_presets.size() != 1))
+                 return orcapad_fail(ORCA_STATUS_INVALID_CONFIGURATION, operation,
+                                     "The saved profiles are not compatible with this printer.");
++        }
++        if (pattern) {
+             orca_presets pending;
+             pending.bundle = std::move(candidate);
+@@ -690,5 +694,13 @@
+                                 const char *filament_name, const char *process_name) {
+     return ipad_orca_select_impl(presets, machine_name, filament_name, process_name,
+-                                 0, nullptr, nullptr, nullptr, nullptr);
++                                 0, nullptr, nullptr, nullptr, nullptr, false);
++}
++
++// Restoring a saved combination never implies consent to an incompatible
++// process or filament, even after a profile update. Keep manual selection separate.
++orca_result ipad_orca_restore_presets(orca_presets *presets, const char *machine,
++                                       const char *filament, const char *process) {
++    return ipad_orca_select_impl(presets, machine, filament, process,
++                                 0, nullptr, nullptr, nullptr, nullptr, true);
+ }
+
+@@ -707,5 +719,5 @@
+                             "Invalid saved infill density.");
+     return ipad_orca_select_impl(presets, machine, filament, process, plate,
+-                                 pattern, density, support, tower);
++                                 pattern, density, support, tower, true);
+ }
+
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1651,4 +1651,6 @@
+                                 orca_toolpath *out_toolpath);
+ void orca_toolpath_dispose(orca_toolpath *toolpath);
++orca_result ipad_orca_restore_presets(orca_presets *presets, const char *machine,
++                                       const char *filament, const char *process);
+ orca_result ipad_orca_select_recipe(orca_presets *presets, const char *machine,
+                                     const char *filament, const char *process,
+diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
+--- a/Sources/OrcaBridge/EnginePresets.swift
++++ b/Sources/OrcaBridge/EnginePresets.swift
+@@ -289,4 +289,14 @@
+                                         pattern, density, support, tower),
+                 operation: "apply preset set"
++            )
++        }
++    }
++
++    /// Read stored names through the same compatibility gate as saved recipes.
++    public func restoreSelection(machine: String, filament: String, process: String) throws {
++        try withLockedHandle { handle in
++            try BridgeResult.consume(
++                ipad_orca_restore_presets(handle, machine, filament, process),
++                operation: "restore compatible profiles"
+             )
+         }
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -249,9 +249,6 @@
+             if stored.isComplete {
+                 do {
+-                    try engine.select(
+-                        machine: stored.machine,
+-                        filament: stored.filament,
+-                        process: stored.process
+-                    ).get()
++                    try engine.restoreSelection(machine: stored.machine, filament: stored.filament,
++                                                process: stored.process)
+                     selected = PresetSelection(
+                         machine: try engine.current(kind: .machine).get(),
+@@ -460,9 +457,6 @@
+             if stored.isComplete {
+                 do {
+-                    try engine.select(
+-                        machine: stored.machine,
+-                        filament: stored.filament,
+-                        process: stored.process
+-                    ).get()
++                    try engine.restoreSelection(machine: stored.machine, filament: stored.filament,
++                                                process: stored.process)
+                     reselected = true
+                 } catch let error as BridgeError
+@@ -610,6 +604,6 @@
+                                             support: recipe.support, tower: recipe.tower)
+                 } else if let restoring {
+-                    try engine.select(machine: restoring.machine, filament: restoring.filament,
+-                                      process: restoring.process).get()
++                    try engine.restoreSelection(machine: restoring.machine, filament: restoring.filament,
++                                                process: restoring.process)
+                 } else {
+                     try engine.selectMachine(name).get()

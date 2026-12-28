@@ -113,3 +113,30 @@ do {
     }
     precondition(SavedProcessSettings(plate: plate, config: [:]) == nil)
 }
+
+// Captured values from the resolved A1/MK4 host checks. Only the reviewed
+// options may survive a change of printer within this session.
+do {
+    let a1 = ProfileReference(printer: printer, filament: "Bambu PLA Basic @BBL A1",
+                              process: "0.20mm Standard @BBL A1", resolved: [
+        "nozzle_diameter": "0.4", "printable_height": "256", "layer_height": "0.2",
+        "textured_plate_temp": "65", "sparse_infill_pattern": "gyroid",
+        "machine_start_gcode": "private", "print_host": "private"
+    ])
+    let mk4 = ProfileReference(printer: "Prusa MK4 0.4 nozzle", filament: "Generic PLA @Prusa MK4",
+                               process: "0.20mm Standard @MK4", resolved: [
+        "nozzle_diameter": "0.4", "printable_height": "220", "layer_height": "0.2",
+        "textured_plate_temp": "60", "sparse_infill_pattern": "crosshatch"
+    ])
+    precondition(a1.values.count == 5 && !a1.values.values.contains("private"))
+    precondition(mk4.rows(comparedTo: a1, changesOnly: true, search: "") ==
+                 ["printable_height", "textured_plate_temp", "sparse_infill_pattern"])
+    precondition(mk4.rows(comparedTo: a1, changesOnly: true, search: " GYROID ") == ["sparse_infill_pattern"])
+    precondition(mk4.rows(comparedTo: a1, changesOnly: false, search: "layer height") == ["layer_height"])
+    precondition(mk4.rows(comparedTo: a1, changesOnly: true, search: "60") == ["textured_plate_temp"])
+    precondition(mk4.rows(comparedTo: mk4, changesOnly: true, search: "").isEmpty)
+    let empty = ProfileReference(printer: "", filament: "", process: "", resolved: [:])
+    precondition(a1.rows(comparedTo: empty, changesOnly: true, search: "").count == 5)
+    precondition(empty.rows(comparedTo: mk4, changesOnly: true, search: "").count == 5)
+    precondition(Set(ProfileReference.keys).count == ProfileReference.keys.count)
+}

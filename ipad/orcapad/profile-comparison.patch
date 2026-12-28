@@ -1,0 +1,75 @@
+diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
+--- a/Sources/OrcaPad/Stores/PresetStore.swift
++++ b/Sources/OrcaPad/Stores/PresetStore.swift
+@@ -149,4 +149,6 @@
+     /// G-code still belongs to what is on screen.
+     private(set) var configRevision = 0
++    // A read-only session reference never changes the active slice.
++    var profileReference: ProfileReference?
+     /// Advances when every queued edit has been answered.
+     private(set) var editsSettled = 0
+diff --git a/Sources/OrcaPad/Features/Prepare/ResolvedConfigView.swift b/Sources/OrcaPad/Features/Prepare/ResolvedConfigView.swift
+--- a/Sources/OrcaPad/Features/Prepare/ResolvedConfigView.swift
++++ b/Sources/OrcaPad/Features/Prepare/ResolvedConfigView.swift
+@@ -11,4 +11,5 @@
+
+     @State private var service = ResolvedConfigService()
++    @State private var capturedRevision: Int?
+     @State private var search = ""
+     @State private var nonDefaultsOnly = false
+@@ -26,10 +27,18 @@
+                 )
+             case .ready:
+-                list
++                if capturedRevision == presets.configRevision { list }
++                else { ProgressView("Refreshing settings…") }
+             }
+         }
+         .navigationTitle("Resolved Config")
+         .navigationBarTitleDisplayMode(.inline)
+-        .task { await service.load(presets: presets) }
++        .task(id: presets.configRevision) {
++            let revision = presets.configRevision
++            let next = ResolvedConfigService()
++            service = next
++            await next.load(presets: presets)
++            guard !Task.isCancelled, revision == presets.configRevision else { return }
++            capturedRevision = revision
++        }
+     }
+
+@@ -56,4 +65,5 @@
+         List {
+             summarySection
++            comparisonSection
+             ForEach(sections) { section in
+                 Section(section.category) {
+@@ -73,4 +83,28 @@
+                 .padding(.vertical, 8)
+                 .background(.ultraThinMaterial)
++        }
++    }
++
++    private var comparisonSection: some View {
++        let current = ProfileReference(printer: presets.selection.machine, filament: presets.selection.filament,
++                                       process: presets.selection.process,
++                                       resolved: Dictionary(service.rows.map { ($0.key, $0.value) },
++                                                            uniquingKeysWith: { first, _ in first }))
++        return Section {
++            if let reference = presets.profileReference {
++                NavigationLink {
++                    ProfileComparisonView(reference: reference, current: current)
++                } label: {
++                    Label("Compare with \(reference.printer)", systemImage: "square.split.2x1")
++                }
++                Button("Clear reference", role: .destructive) { presets.profileReference = nil }
++            } else {
++                Button("Use as comparison reference") { presets.profileReference = current }
++                    .disabled(current.values.isEmpty)
++            }
++        } header: {
++            Text("Profile comparison")
++        } footer: {
++            Text("Keep a reference in memory, switch profiles, then reopen Resolved configuration to compare print settings.")
+         }
+     }
