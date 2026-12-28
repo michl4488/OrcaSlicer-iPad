@@ -140,9 +140,184 @@ enum RelativeTransform: String, Identifiable {
     }
 }
 
+/// Distances supplied by OrcaPad's MeasureContext are in the unscaled mesh.
+/// A nonuniform transform can turn circles into ellipses and change nearest
+/// points. Only a picked edge still has two unambiguous endpoints in that case.
+struct MeasureReference: Equatable, Identifiable {
+    let title: String
+    let millimetres: Double
+    var id: String { title }
+
+    init?(_ title: String, length: Double) {
+        guard length.isFinite, length > 0 else { return nil }
+        self.title = title
+        millimetres = length
+    }
+
+    static func edge(_ title: String, vector: SIMD3<Double>) -> Self? {
+        Self(title, length: hypot(hypot(vector.x, vector.y), vector.z))
+    }
+
+    func target(_ value: Double, inches: Bool, scale: SIMD3<Double>) -> SIMD3<Double>? {
+        let mm = inches ? value * 25.4 : value
+        guard let factor = RelativeTransform.correction(measured: millimetres, target: mm) else { return nil }
+        return RelativeTransform.scaled(scale, by: factor)
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 import OrcaBridge
+import simd
+
+/// Snapshot the measured instance rather than borrowing the current selection.
+struct MeasureTarget: Identifiable {
+    let id: UUID
+    let revision: SceneRevision
+    let objectID: ObjectID
+    let instanceID: InstanceID
+    let name: String
+    let transform: InstanceTransform
+    let size: SIMD3<Double>
+    let references: [MeasureReference]
+
+    @MainActor
+    func matches(_ document: DocumentStore) -> Bool {
+        guard let scene = document.scene else { return false }
+        return scene.sceneRevision == revision && document.measureSession == id &&
+            document.measureObjectID == objectID && document.measureInstanceID == instanceID &&
+            scene.instance(objectID: objectID, instanceID: instanceID)?.transform == transform &&
+            !document.hiddenObjectIDs.contains(objectID) && !document.isBusy && !document.measurePicking
+    }
+}
+
+extension DocumentStore {
+    var measuredInstance: SceneInstance? {
+        guard let measureObjectID, let measureInstanceID else { return nil }
+        return scene?.instance(objectID: measureObjectID, instanceID: measureInstanceID)
+    }
+
+    var measurementScale: Double? {
+        guard let transform = measuredInstance?.transform, transform.isUniformlyScaled else { return nil }
+        return transform.scaleX
+    }
+
+    var measureTarget: MeasureTarget? {
+        guard let scene, let measureObjectID, let object = scene.object(id: measureObjectID),
+              let instance = measuredInstance, let index = object.instances.firstIndex(where: { $0.id == instance.id })
+        else { return nil }
+        var references = [MeasureReference]()
+        if let result = measureResult, result.hasDistance, let scale = measurementScale,
+           let ref = MeasureReference("Measured distance", length: result.distance * scale) {
+            references.append(ref)
+        }
+        for (slot, feature) in measureFeatures.enumerated() {
+            guard let feature else { continue }
+            let label = slot == 0 ? "A" : "B"
+            if feature.kind == .edge {
+                let v = instance.matrix * SIMD4<Double>(feature.pointB - feature.pointA, 0)
+                if let ref = MeasureReference.edge("Edge " + label, vector: SIMD3(v.x, v.y, v.z)) {
+                    references.append(ref)
+                }
+            } else if feature.kind == .circle, let scale = measurementScale,
+                      let ref = MeasureReference("Diameter " + label, length: feature.radius * 2 * scale) {
+                references.append(ref)
+            }
+        }
+        guard !references.isEmpty else { return nil }
+        return MeasureTarget(id: measureSession, revision: scene.sceneRevision,
+            objectID: measureObjectID, instanceID: instance.id, name: "\(object.name) · Instance \(index + 1)",
+            transform: instance.transform, size: SIMD3<Double>(object.mesh.bounds.size), references: references)
+    }
+}
+
+@MainActor
+struct MeasureScaleSheet: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    let target: MeasureTarget
+    @State private var choice = 0
+    @State private var desired = ""
+    @State private var inches: Bool
+
+    init(target: MeasureTarget, inches: Bool) {
+        self.target = target
+        _inches = State(initialValue: inches)
+    }
+
+    private var reference: MeasureReference { target.references[choice] }
+    private var unit: String { inches ? "in" : "mm" }
+    private var result: SIMD3<Double>? {
+        guard let input = TransformEntry.value(desired) else { return nil }
+        return reference.target(input, inches: inches, scale: target.transform.scale)
+    }
+
+    private func dimensions(_ scale: SIMD3<Double>) -> String {
+        let v = target.size * scale / (inches ? 25.4 : 1)
+        return String(format: "%.3f × %.3f × %.3f", v.x, v.y, v.z) + " " + unit
+    }
+
+    var body: some View {
+        let document = environment.document
+        NavigationStack {
+            Form {
+                Section("Measured instance") {
+                    Text(target.name)
+                    Picker("Reference", selection: $choice) {
+                        ForEach(target.references.indices, id: \.self) { i in
+                            Text(target.references[i].title).tag(i)
+                        }
+                    }
+                    .onChange(of: choice) { desired = "" }
+                    Picker("Units", selection: $inches) {
+                        Text("mm").tag(false)
+                        Text("in").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: inches) { desired = "" }
+                    LabeledContent("Current", value: String(format: "%.4f", reference.millimetres / (inches ? 25.4 : 1)) + " " + unit)
+                    LabeledContent("Target (\(unit))") {
+                        TextField("Length", text: $desired)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("measure.targetLength")
+                    }
+                }
+                Section {
+                    LabeledContent("Before", value: dimensions(target.transform.scale))
+                    if let result {
+                        LabeledContent("After", value: dimensions(result))
+                        LabeledContent("Factor", value: String(format: "%.3f%%", 100 * result.x / target.transform.scaleX))
+                    } else {
+                        Text("Enter a different positive length. Each axis must remain within 1% to 10,000% of its original scale.")
+                    }
+                    if !target.matches(document) {
+                        Text("The measured part changed or is busy. Close this sheet and measure again.")
+                    }
+                } header: {
+                    Text("Local size before rotation")
+                } footer: {
+                    Text("Scales only the measured instance, keeping its proportions. Check placement on the plate after scaling.")
+                }
+            }
+            .navigationTitle("Scale to measurement")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") {
+                        guard let result, target.matches(document) else { return }
+                        dismiss()
+                        Task { await document.scaleMeasurement(target, scale: result) }
+                    }
+                    .disabled(result == nil || !target.matches(document))
+                    .accessibilityIdentifier("measure.applyScale")
+                }
+            }
+        }
+    }
+}
 
 struct RelativeTransformEditor: View {
     let kind: RelativeTransform

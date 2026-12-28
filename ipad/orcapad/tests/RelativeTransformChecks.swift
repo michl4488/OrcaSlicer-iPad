@@ -81,3 +81,24 @@ for bad in [Double.nan, .infinity, -2, 0] {
     precondition(RelativeTransform.correction(measured: 25, target: bad) == nil)
     precondition(RelativeTransform.resized(axes, mesh: rawSize, targets: [40, bad, nil]) == nil)
 }
+
+// Distances come from the engine in mm. Edges use the instance's transformed vector.
+func checkMeasurementScale() {
+    let edge = MeasureReference.edge("A", vector: SIMD3(-3, 0, 4))!
+    precondition(edge.millimetres == 5)
+    let scale = SIMD3<Double>(0.5, 2, 1)
+    let resized = edge.target(10, inches: false, scale: scale)
+    precondition(resized == SIMD3(1, 4, 2))
+    let circle = MeasureReference("Diameter", length: 12.7)!
+    precondition(circle.target(1, inches: true, scale: scale) == resized)
+    precondition(circle.target(0.5, inches: true, scale: scale) == nil)
+    precondition(edge.target(251, inches: false, scale: scale) == nil)
+    precondition(edge.target(0.09, inches: false, scale: scale) == nil)
+    precondition(MeasureReference.edge("A", vector: .zero) == nil)
+    precondition(MeasureReference.edge("B", vector: SIMD3(.nan, 2, 3)) == nil)
+    for bad in [Double.nan, .infinity, -1, 0] {
+        precondition(MeasureReference("Invalid", length: bad) == nil)
+        precondition(edge.target(bad, inches: false, scale: scale) == nil)
+    }
+}
+checkMeasurementScale()

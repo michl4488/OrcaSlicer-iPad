@@ -1,0 +1,229 @@
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -1844,6 +1844,8 @@
+     /// is invalidated on any change — see `install`).
+     private var measureMeshRevision: UInt64?
+-    private var measureRevision: DocumentRevision?
+-    private var isBuildingMeasure = false
++    private var measureRevision: SceneRevision?
++    private(set) var measureInstanceID: InstanceID?
++    private(set) var measureSession = UUID()
++    private(set) var measurePicking = false
+
+     /// Whether a measure session is active (panel + overlay visibility).
+@@ -1858,14 +1860,19 @@
+     /// after a complete pair (desktop pair semantics).
+     func handleMeasureTap(
+-        objectID: ObjectID, triangleIndex: Int32, objectPoint: SIMD3<Double>
++        objectID: ObjectID, instanceID: InstanceID, triangleIndex: Int32, objectPoint: SIMD3<Double>
+     ) async {
+-        guard !isBuildingMeasure else { return }
+-        // A different object starts a fresh session (desktop keeps one
+-        // measuring per mesh).
+-        if measureObjectID != objectID { clearMeasure() }
++        guard !measurePicking, !isBusy,
++              scene?.instance(objectID: objectID, instanceID: instanceID) != nil else { return }
++        measurePicking = true
++        defer { measurePicking = false }
++        if measureObjectID != objectID || measureInstanceID != instanceID { clearMeasure() }
++        measureSession = UUID()
++        let session = measureSession
++        measureInstanceID = instanceID
+         guard let context = await ensureMeasureContext(objectID: objectID) else { return }
+         let pickResult = await BackgroundWork.run(operation: "measure pick") {
+             try context.pick(faceIndex: triangleIndex, point: objectPoint)
+         }
++        guard session == measureSession else { return }
+         switch pickResult {
+         case .failure(let failure):
+@@ -1886,4 +1893,5 @@
+                     try context.between(a, feature)
+                 }
++                guard session == measureSession else { return }
+                 switch between {
+                 case .success(let measurement):
+@@ -1908,12 +1916,10 @@
+     ) async -> EnginePlater.MeasureContext? {
+         if let measureContext, measureObjectID == objectID { return measureContext }
+-        clearMeasure()
++        let session = measureSession
+         guard let plater, let object = scene?.object(id: objectID), !isBusy else {
+             status.report(.document, "measure blocked: document is busy or object missing")
+             return nil
+         }
+-        isBuildingMeasure = true
+-        defer { isBuildingMeasure = false }
+-        let revisionAtRequest = scene?.revision
++        let revisionAtRequest = scene?.sceneRevision
+         status.report(.document, "measure: analyzing \(object.name)…")
+         let result = await BackgroundWork.run(operation: "build measure context") {
+@@ -1922,5 +1928,5 @@
+         switch result {
+         case .success(let context):
+-            guard scene?.revision == revisionAtRequest,
++            guard session == measureSession, scene?.sceneRevision == revisionAtRequest,
+                   scene?.object(id: objectID)?.mesh.revision == object.mesh.revision
+             else {
+@@ -1943,4 +1949,6 @@
+     /// deinit disposes the engine side) — the panel's Clear button.
+     func clearMeasure() {
++        measureSession = UUID()
++        measureInstanceID = nil
+         measureContext = nil
+         measureObjectID = nil
+@@ -1954,8 +1962,9 @@
+     /// is the units-formatted distance (the panel owns units).
+     func measureOverlay(labelText: String?) -> Renderer.MeasureOverlay? {
+-        guard let measureObjectID else { return nil }
++        guard let measureObjectID, let measureInstanceID else { return nil }
+         let result = measureResult
+         return Renderer.MeasureOverlay(
+             objectID: measureObjectID,
++            instanceID: measureInstanceID,
+             features: measureFeatures,
+             from: result?.hasDistance == true ? result?.from : nil,
+@@ -3148,9 +3157,26 @@
+     }
+
++    func scaleMeasurement(_ target: MeasureTarget, scale: SIMD3<Double>) async {
++        guard target.matches(self), (0..<3).allSatisfy({ (0.01...100).contains(scale[$0]) }) else {
++            status.report(.document, "Measurement changed. Pick the feature again.")
++            return
++        }
++        var updated = target.transform
++        updated.scaleX = scale.x
++        updated.scaleY = scale.y
++        updated.scaleZ = scale.z
++        guard updated.isValid, updated != target.transform else { return }
++        _ = await applyMutation(
++            .setTransform(objectID: target.objectID, instanceID: target.instanceID,
++                          transform: updated, label: "Scale to measurement"),
++            operation: "scale to measurement")
++    }
++
+     /// Assembly actions from the Measure panel (desktop gizmo assemble):
+     /// 0 set parallel, 1 center coincident, 2/3 reverse rotation — applied
+     /// to the SELECTED instance using the two picked measure features.
+     func assembleAction(_ action: Int32) async {
+-        guard let selection,
++        guard let selection, selection.objectID == measureObjectID,
++              selection.instanceID == measureInstanceID, !measurePicking,
+               let a = measureFeatures[0],
+               let b = measureFeatures[1] else { return }
+@@ -3655,5 +3681,5 @@
+             let meshStillCurrent = authoritativeScene.object(id: measureObjectID)?
+                 .mesh.revision == measureMeshRevision
+-            if authoritativeScene.revision != measureRevision || !meshStillCurrent {
++            if authoritativeScene.sceneRevision != measureRevision || !meshStillCurrent {
+                 clearMeasure()
+             }
+diff --git a/Sources/OrcaPad/Features/Plate/MeasurePanel.swift b/Sources/OrcaPad/Features/Plate/MeasurePanel.swift
+--- a/Sources/OrcaPad/Features/Plate/MeasurePanel.swift
++++ b/Sources/OrcaPad/Features/Plate/MeasurePanel.swift
+@@ -15,4 +15,7 @@
+     let result: EnginePlater.FeatureMeasurement?
+     let onClear: () -> Void
++    @Environment(AppEnvironment.self) private var environment
++    @State private var scaleTarget: MeasureTarget?
++    private var factor: Double? { environment.document.measurementScale }
+     /// Assembly actions (desktop gizmo assemble, ABI v42): visible when
+     /// both slots hold a point or plane feature and an instance is
+@@ -68,4 +71,19 @@
+                 .lineLimit(1)
+                 .minimumScaleFactor(0.6)
++            }
++            if let target = environment.document.measureTarget {
++                Button {
++                    scaleTarget = target
++                } label: {
++                    Label("Scale to measurement…", systemImage: "arrow.up.left.and.arrow.down.right")
++                        .frame(maxWidth: .infinity, minHeight: 44)
++                }
++                .buttonStyle(.bordered)
++                .disabled(!target.matches(environment.document))
++                .accessibilityIdentifier("measure.scale")
++            }
++            if factor == nil {
++                Text("Mesh values before scaling. Pick an edge to resize a nonuniform instance.")
++                    .font(.caption)
+             }
+             // Assembly (desktop GLGizmoAssembly actions): applies the two
+@@ -107,4 +125,7 @@
+         .background(DesktopTheme.overlayBackground, in: RoundedRectangle(cornerRadius: 14))
+         .padding(.horizontal, 12)
++        .sheet(item: $scaleTarget) { target in
++            MeasureScaleSheet(target: target, inches: inches)
++        }
+     }
+
+@@ -131,5 +152,6 @@
+
+     /// mm/in formatting (the 3D label uses the same conversion).
+-    private func length(_ millimetres: Double) -> String {
++    private func length(_ raw: Double) -> String {
++        let millimetres = raw * (factor ?? 1)
+         if inches {
+             return String(format: "%.3f in", millimetres / 25.4)
+@@ -138,5 +160,6 @@
+     }
+
+-    private func areaText(_ squareMillimetres: Double) -> String {
++    private func areaText(_ raw: Double) -> String {
++        let squareMillimetres = raw * (factor ?? 1) * (factor ?? 1)
+         if inches {
+             return String(format: "%.2f in²", squareMillimetres / 645.16)
+@@ -172,5 +195,5 @@
+     func handleMeasureTap(_ pick: Renderer.FacePick) async {
+         await handleMeasureTap(
+-            objectID: pick.objectID,
++            objectID: pick.objectID, instanceID: pick.instanceID,
+             triangleIndex: pick.triangleIndex,
+             objectPoint: pick.objectPoint
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -1577,4 +1577,7 @@
+     private var showsAssemblyActions: Bool {
+         document.selection != nil
++            && document.selection?.objectID == document.measureObjectID
++            && document.selection?.instanceID == document.measureInstanceID
++            && !document.measurePicking
+             && document.measureFeatures.count == 2
+             && document.measureFeatures.allSatisfy { feature in
+@@ -1890,8 +1893,10 @@
+     private var measureLabelText: String? {
+         guard let result = document.measureResult, result.hasDistance else { return nil }
++        let label = document.measurementScale == nil ? "Mesh · " : ""
++        let distance = result.distance * (document.measurementScale ?? 1)
+         if measureInches {
+-            return String(format: "%.3f in", result.distance / 25.4)
+-        }
+-        return String(format: "%.2f mm", result.distance)
++            return label + String(format: "%.3f in", distance / 25.4)
++        }
++        return label + String(format: "%.2f mm", distance)
+     }
+
+diff --git a/Sources/OrcaPad/Viewer/Renderer.swift b/Sources/OrcaPad/Viewer/Renderer.swift
+--- a/Sources/OrcaPad/Viewer/Renderer.swift
++++ b/Sources/OrcaPad/Viewer/Renderer.swift
+@@ -225,8 +225,9 @@
+     /// positions are OBJECT space — the renderer transforms them through
+     /// the object's SELECTED instance matrix (features are per OBJECT, not
+-    /// per instance; multi-instance objects draw on the selected instance
++    /// per instance; multi-instance objects draw on the measured instance
+     /// only, like the desktop gizmo).
+     struct MeasureOverlay {
+         let objectID: ObjectID
++        let instanceID: InstanceID
+         /// Slot A / slot B (nil until picked).
+         let features: [EnginePlater.SurfaceFeature?]
+@@ -2637,6 +2638,5 @@
+         guard let obj = objects.first(where: { $0.objectID == overlay.objectID }),
+               !hiddenObjectIDs.contains(overlay.objectID),
+-              let inst = obj.instances.first(where: { $0.instanceID == primaryInstanceID })
+-                  ?? obj.instances.first
++              let inst = obj.instances.first(where: { $0.instanceID == overlay.instanceID })
+         else { return nil }
+         let model = inst.model

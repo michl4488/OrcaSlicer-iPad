@@ -71,7 +71,24 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_measured_scale(client):
+    plate = client / "Features/Plate"
+    check_text(plate / "MeasurePanel.swift",
+               ["instanceID: pick.instanceID", "MeasureScaleSheet(target: target", "measure.scale"])
+    check_text(plate / "RelativeTransform.swift",
+               ["instance.matrix * SIMD4<Double>", "feature.radius * 2 * scale",
+                "transform.isUniformlyScaled", "scene.sceneRevision == revision",
+                "document.measureSession == id", "reference.target(input", "document.scaleMeasurement("])
+    check_text(client / "Stores/DocumentStore.swift",
+               ["measureInstanceID != instanceID", "guard !measurePicking",
+                "guard session == measureSession, scene?.sceneRevision == revisionAtRequest",
+                ".setTransform(objectID: target.objectID, instanceID: target.instanceID",
+                "selection.instanceID == measureInstanceID"])
+    check_text(client / "Viewer/Renderer.swift", ["$0.instanceID == overlay.instanceID"])
+
+
 def check_transform_entry(client):
+    check_measured_scale(client)
     plate = client / "Features/Plate"
     check_text(plate / "PlateTabView.swift",
                ["TransformEntry.degrees(relativeDegrees)", "TransformEntry.value(draft, within: minimum...maximum)",
