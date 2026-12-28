@@ -71,6 +71,26 @@ def check_swift(stage):
     print(f"Parsed {len(sources)} Swift files for arm64 iOS 17 (syntax only).")
 
 
+def check_plate_package(client):
+    bridge = client.parents[1] / "Bridge/engine-cxx"
+    check_text(bridge / "orca_bridge.h", ["ipad_orca_package_plate("])
+    check_text(bridge / "orca_bridge.cpp", [
+        "summary->parse_filament_info(&processor_result)", "summary->gcode_file != gcode",
+        "if (!reviewed) {", "data->gcode_file = reviewed->gcode_file",
+        "ipad_orca_verify_plate(path", "mz_zip_reader_extract_to_callback",
+        "SaveStrategy::WithGcode", "full_config_secure()", "SaveStrategy::SkipAuxiliary"])
+    check_text(client.parent / "OrcaBridge/EnginePlater.swift",
+               ["func packagePlate(", "ipad_orca_package_plate(plater, bundle"])
+    check_text(client / "Services/SliceService.swift",
+               ["let packageJob = plateSections.isEmpty ? activeJob : nil", "packageJob: packageJob"])
+    check_text(client / "App/FileMenu.swift", ["GcodeExportButton(outcome: outcome, format: .sliced3mf)"])
+    check_text(client / "Services/GcodeExport.swift", [
+        "slice.exportFormat", "GcodeExport.filename(name, format: format)", "outcome.packageJob",
+        "document.finishSlicing()", "presets.withExclusiveSession", "input.plater.packagePlate(",
+        "input.snapshot.sceneRevision == outcome.sourceRevision", "environment.gcodeExport?.id == request.id"],
+        ["exportGcode3mfPlate(", "exportGcode3mfCurrentPlate("])
+
+
 def check_local_export(client):
     check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
                ["processor_result.toolpath_outside", "processor_result.gcode_check_result.error_code != 0",
@@ -387,6 +407,7 @@ def check(stage, pad):
     check_touch(client)
     check_bed_review(client)
     check_local_export(client)
+    check_plate_package(client)
     check_plate_workflow(client)
     check_session_revision(client)
     check_layer_jump(client / "Features/Preview")

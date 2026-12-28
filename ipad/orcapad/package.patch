@@ -1,0 +1,307 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1748,4 +1748,9 @@
+     orca_slice_report *out_report);
+
++/// iPad Orca. Package only the completed single-plate job. No new slice.
++orca_result ipad_orca_package_plate(orca_plater *plater, orca_presets *presets,
++                                    int32_t plate_index, const char *gcode, int64_t bytes,
++                                    const char *path, orca_slice_job *job, orca_slice_report *out_report);
++
+ /// Desktop "Export sliced 3MF" (Plater::export_gcode_3mf, ABI v33): slices
+ /// every non-empty plate (slice-all core) and embeds each plate's G-code
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -4,4 +4,5 @@
+ #include "orca_bridge.h"
+ #include "orca_calibration.hpp"
++#include <miniz.h>
+
+ #include "libslic3r/MeshRepair.hpp"
+@@ -8280,4 +8281,6 @@
+     uint32_t thumbnail_size = 0;
+     std::vector<uint8_t> thumbnail_rgba; // top-down
++    std::shared_ptr<Slic3r::PlateData> reviewed_plate;
++    int64_t reviewed_bytes = 0;
+ };
+
+@@ -8589,4 +8592,9 @@
+     return orcapad_guard(operation, [&]() -> orca_result {
+         OrcapadJobRegistration registration(job, print);
++        if (job) {
++            std::lock_guard<std::mutex> lock(job->mutex);
++            job->reviewed_plate.reset();
++            job->reviewed_bytes = 0;
++        }
+         if (print.canceled())
+             return orcapad_fail(ORCA_STATUS_CANCELLED, operation,
+@@ -8691,4 +8699,31 @@
+             }
+
++            // iPad Orca, 2026-12-28. Preserve the desktop plate summary and
++            // thumbnail with this job, never the full processor move list.
++            const auto &volumes = processor_result.print_statistics.total_volumes_per_extruder;
++            if (job && !accumulate && std::all_of(volumes.begin(), volumes.end(), [&](const auto &item) {
++                    const auto id = static_cast<size_t>(item.first);
++                    return id < processor_result.filament_diameters.size() &&
++                           id < processor_result.filament_densities.size();
++                })) {
++                auto summary = std::make_shared<Slic3r::PlateData>();
++                summary->plate_index = print.get_plate_index();
++                summary->gcode_file = final_path;
++                summary->gcode_prediction = std::to_string(static_cast<int64_t>(
++                    processor_result.print_statistics.modes.front().time));
++                summary->first_layer_time = std::to_string(processor_result.initial_layer_time);
++                summary->gcode_weight = std::to_string(print.print_statistics().total_weight);
++                summary->is_support_used = print.is_support_used();
++                summary->is_label_object_enabled = processor_result.label_object_enabled;
++                summary->warnings = processor_result.warnings;
++                summary->parse_filament_info(&processor_result);
++                summary->filament_change_sequence = std::move(processor_result.filament_change_sequence);
++                summary->nozzle_change_sequence = std::move(processor_result.nozzle_change_sequence);
++                summary->optimal_assignment = std::move(processor_result.optimal_assignment);
++                summary->limit_filament_maps = std::move(processor_result.limit_filament_maps);
++                std::lock_guard<std::mutex> lock(job->mutex);
++                job->reviewed_plate = std::move(summary);
++                job->reviewed_bytes = file_status.st_size;
++            }
+             if (accumulate) {
+                 // slice-all: fold this plate into the aggregate; the final
+@@ -9215,4 +9250,44 @@
+ }
+
++// Stream the archived toolpaths back against the reviewed file. A successful
++// writer return alone cannot detect an omitted or partially read plate.
++static bool ipad_orca_verify_plate(const char *path, const char *gcode, int64_t bytes) {
++    mz_zip_archive zip{};
++    if (!mz_zip_reader_init_file(&zip, path, 0)) return false;
++    struct Close {
++        mz_zip_archive *zip;
++        ~Close() { mz_zip_reader_end(zip); }
++    } close{&zip};
++    for (const char *name : {"[Content_Types].xml", "3D/3dmodel.model",
++                             "Metadata/model_settings.config", "Metadata/slice_info.config",
++                             "Metadata/project_settings.config", "Metadata/plate_1.gcode.md5"}) {
++        const int id = mz_zip_reader_locate_file(&zip, name, nullptr, 0);
++        mz_zip_archive_file_stat info{};
++        if (id < 0 || !mz_zip_reader_file_stat(&zip, id, &info) || !info.m_uncomp_size)
++            return false;
++    }
++    const int id = mz_zip_reader_locate_file(&zip, "Metadata/plate_1.gcode", nullptr, 0);
++    if (id < 0) return false;
++    struct Readback {
++        std::ifstream input;
++        mz_uint64 offset = 0;
++    } check{std::ifstream(gcode, std::ios::binary)};
++    const auto compare = [](void *ctx, mz_uint64 offset, const void *buf, size_t count) -> size_t {
++        auto &source = *static_cast<Readback *>(ctx);
++        if (offset != source.offset) return 0;
++        char chunk[16384];
++        for (size_t pos = 0; pos < count;) {
++            const size_t n = std::min(sizeof(chunk), count - pos);
++            if (!source.input.read(chunk, n) || std::memcmp(chunk, static_cast<const char *>(buf) + pos, n))
++                return 0;
++            pos += n;
++        }
++        source.offset += count;
++        return count;
++    };
++    return mz_zip_reader_extract_to_callback(&zip, id, compare, &check, 0) &&
++           check.offset == static_cast<mz_uint64>(bytes) && check.input.peek() == EOF && !check.input.bad();
++}
++
+ /// Desktop "Export sliced 3MF" (Plater::export_gcode_3mf, ABI v33): slices
+ /// every non-empty plate (the slice-all core) and embeds each plate's
+@@ -9228,5 +9303,7 @@
+                                                 void *ctx,
+                                                 orca_slice_job *job,
+-                                                orca_slice_report *out_report) {
++                                                orca_slice_report *out_report,
++                                                const Slic3r::PlateData *reviewed = nullptr,
++                                                int64_t reviewed_bytes = 0) {
+     constexpr const char *operation = "orca_plater_export_gcode_3mf";
+     if (!plater)
+@@ -9290,8 +9367,10 @@
+                          label, ctx);
+             }
+-            const orca_result sliced = orcapad_slice_plate(
+-                *plater, presets, plate_index, position, targets.size(),
+-                base, progress, ctx, job, aggregate, operation);
+-            if (sliced.code != ORCA_STATUS_OK) return sliced;
++            if (!reviewed) {
++                const orca_result sliced = orcapad_slice_plate(
++                    *plater, presets, plate_index, position, targets.size(),
++                    base, progress, ctx, job, aggregate, operation);
++                if (sliced.code != ORCA_STATUS_OK) return sliced;
++            }
+
+             auto *data = new Slic3r::PlateData();
+@@ -9301,7 +9380,26 @@
+             data->config = plate.config;
+             data->plate_name = plate.name;
+-            data->gcode_file =
+-                base + ".plate" + std::to_string(plate_index) + ".tmp";
+-            temps.push_back(data->gcode_file);
++            if (reviewed) {
++                // A standalone archive has one plate. Keep the source index
++                // for membership, and align archive, thumbnail and metadata IDs.
++                data->plate_index = 0;
++                data->gcode_file = reviewed->gcode_file;
++                data->gcode_prediction = reviewed->gcode_prediction;
++                data->first_layer_time = reviewed->first_layer_time;
++                data->gcode_weight = reviewed->gcode_weight;
++                data->is_support_used = reviewed->is_support_used;
++                data->is_label_object_enabled = reviewed->is_label_object_enabled;
++                data->slice_filaments_info = reviewed->slice_filaments_info;
++                data->nozzle_group_result = reviewed->nozzle_group_result;
++                data->warnings = reviewed->warnings;
++                data->filament_change_sequence = reviewed->filament_change_sequence;
++                data->nozzle_change_sequence = reviewed->nozzle_change_sequence;
++                data->optimal_assignment = reviewed->optimal_assignment;
++                data->limit_filament_maps = reviewed->limit_filament_maps;
++            } else {
++                data->gcode_file =
++                    base + ".plate" + std::to_string(plate_index) + ".tmp";
++                temps.push_back(data->gcode_file);
++            }
+             data->is_sliced_valid = true;
+             // Membership by derived assignment (same as project save).
+@@ -9342,5 +9440,17 @@
+         params.plate_data_list = plates;
+         params.config = &config;
+-        // Plate thumbnail from the job image (same as project save).
++        if (reviewed) {
++            // Desktop Plater::export_3mf resolves the actual filament slots
++            // against the preset bundle. No printer agent is used offline.
++            const auto *ids = config.option<Slic3r::ConfigOptionStrings>("filament_ids");
++            const auto *colors = config.option<Slic3r::ConfigOptionStrings>("filament_colour");
++            for (auto &slot : plates.front()->slice_filaments_info) {
++                std::string display;
++                slot.type = config.get_filament_type(display, slot.id);
++                if (ids && !ids->values.empty()) slot.filament_id = ids->get_at(slot.id);
++                slot.color = colors && !colors->values.empty() ? colors->get_at(slot.id) : "#FFFFFF";
++            }
++        }
++        Slic3r::ThumbnailData plate_thumbnail;
+         if (job) {
+             std::lock_guard<std::mutex> lock(job->mutex);
+@@ -9348,6 +9458,6 @@
+                 const uint32_t size = job->thumbnail_size;
+                 const std::vector<uint8_t> source = job->thumbnail_rgba;
+-                params.thumbnail_data.push_back(new Slic3r::ThumbnailData(
+-                    orcapad_thumbnail(size, source, 512, 512)));
++                plate_thumbnail = orcapad_thumbnail(size, source, 512, 512);
++                params.thumbnail_data.push_back(&plate_thumbnail);
+             }
+         }
+@@ -9356,11 +9466,10 @@
+                           Slic3r::SaveStrategy::WithGcode |
+                           Slic3r::SaveStrategy::SkipModel;
++        if (reviewed) params.strategy = params.strategy | Slic3r::SaveStrategy::SkipAuxiliary;
+         if (!Slic3r::store_bbs_3mf(params))
+             return orcapad_fail(ORCA_STATUS_IO_FAILURE, operation,
+                                 "engine failed to write the sliced 3MF");
+-        // StoreParams.thumbnail_data entries are raw pointers the writer
+-        // does not own — free our copies.
+-        for (Slic3r::ThumbnailData *thumbnail : params.thumbnail_data)
+-            delete thumbnail;
++        if (reviewed && !ipad_orca_verify_plate(path, reviewed->gcode_file.c_str(), reviewed_bytes))
++            return orcapad_fail(ORCA_STATUS_IO_FAILURE, operation, "sliced 3MF failed readback");
+
+         struct stat status;
+@@ -9374,4 +9483,29 @@
+         if (progress) progress(100, "done", ctx);
+         return orcapad_ok();
++    });
++}
++
++orca_result ipad_orca_package_plate(orca_plater *plater, orca_presets *presets,
++                                    int32_t plate_index, const char *gcode, int64_t bytes,
++                                    const char *path, orca_slice_job *job, orca_slice_report *out_report) {
++    constexpr const char *operation = "package reviewed plate";
++    if (out_report) *out_report = orca_slice_report{};
++    if (!plater || !presets || !job || !out_report || !path || !gcode || !*gcode ||
++        plate_index < 0 || plate_index != plater->current_plate || bytes <= 0 ||
++        std::strcmp(path, gcode) == 0)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "invalid plate or files");
++    return orcapad_guard(operation, [&]() -> orca_result {
++        std::shared_ptr<Slic3r::PlateData> summary;
++        {
++            std::lock_guard<std::mutex> lock(job->mutex);
++            if (!job->active && !job->cancelled && job->reviewed_bytes == bytes)
++                summary = job->reviewed_plate;
++        }
++        struct stat source;
++        if (!summary || summary->plate_index != plate_index || summary->gcode_file != gcode ||
++            stat(gcode, &source) != 0 || !S_ISREG(source.st_mode) || source.st_size != bytes)
++            return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "slice no longer matches the job");
++        return orcapad_export_gcode_3mf_core(plater, presets, plate_index, path, nullptr,
++                                             nullptr, job, out_report, summary.get(), bytes);
+     });
+ }
+diff --git a/Sources/OrcaBridge/EnginePlater.swift b/Sources/OrcaBridge/EnginePlater.swift
+--- a/Sources/OrcaBridge/EnginePlater.swift
++++ b/Sources/OrcaBridge/EnginePlater.swift
+@@ -2314,4 +2314,24 @@
+     }
+
++    /// iPad Orca, 2026-12-28. Use the reviewed job's G-code and summary.
++    /// The returned byte count is for the verified archive.
++    public func packagePlate(
++        index: Int, source: String, bytes: Int64, destination: String,
++        presets: EnginePresets, job: SliceJob
++    ) throws -> Int64 {
++        try Self.withLockedHandles(plater: self, presets: presets) { plater, bundle in
++            var report = orca_slice_report()
++            defer { orca_slice_report_dispose(&report) }
++            let status = source.withCString { input in
++                destination.withCString { output in
++                    ipad_orca_package_plate(plater, bundle, Int32(index), input, bytes,
++                                             output, job.handle, &report)
++                }
++            }
++            try BridgeResult.consume(status, operation: "package reviewed plate")
++            return report.gcode_bytes
++        }
++    }
++
+     private func snapshotLocked() throws -> SceneSnapshot {
+         var rawSnapshot = orca_scene_snapshot()
+diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
+--- a/Sources/OrcaPad/Services/SliceService.swift
++++ b/Sources/OrcaPad/Services/SliceService.swift
+@@ -31,4 +31,5 @@
+     let outputURL: URL
+     let result: SliceResult
++    let packageJob: SliceJob?
+     /// World origin of the plate this G-code belongs to (nil for a combined
+     /// slice-all file): the engine emits plate-RELATIVE G-code (desktop
+@@ -339,4 +340,5 @@
+         plateSections: [SlicePlateOrigin]
+     ) {
++        let packageJob = plateSections.isEmpty ? activeJob : nil
+         activeJobID = nil
+         activeJob = nil
+@@ -352,4 +354,5 @@
+                 outputURL: outputURL,
+                 result: sliceResult,
++                packageJob: packageJob,
+                 plateOrigin: plateOrigin,
+                 plateSections: plateSections
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -160,8 +160,10 @@
+     private var modelExports: some View {
+         let name = environment.defaultProjectName
+-        // Sliced 3MF re-slices without returning a warning report.
+         if let outcome = environment.slicing.lastOutcome {
+             GcodeExportButton(outcome: outcome) {
+                 Label("G-code for current plate…", systemImage: "square.and.arrow.up")
++            }
++            GcodeExportButton(outcome: outcome, format: .sliced3mf) {
++                Label("Plate sliced file (.gcode.3mf)…", systemImage: "shippingbox")
+             }
+         }

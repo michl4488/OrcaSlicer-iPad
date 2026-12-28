@@ -26,7 +26,7 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits ]]; then
+if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --package ]]; then
     test_source="$here/tests/PaintStrokeChecks.cpp"
     if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
     # Compile just the staged bridge before the static archive. The linker
@@ -36,6 +36,12 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits ]]; then
     pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
     git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
     (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
+    if [[ "$2" == --package ]]; then
+        test_source="$here/tests/PlatePackageChecks.cpp"
+        for patch in thermal package; do
+            (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")
+        done
+    fi
     commands=("$bridge"/build-host/obj/*_Bridge_engine-cxx_orca_bridge.cpp.o.cmd)
     [[ ${#commands[@]} == 1 && -s "${commands[0]}" ]] || {
         echo "Expected the cached host bridge compiler flags" >&2

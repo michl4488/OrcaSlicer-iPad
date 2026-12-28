@@ -19,11 +19,17 @@ enum LocalExportWarning: Equatable {
     }
 }
 
+enum GcodeFormat: String, Sendable {
+    case plain = ".gcode"
+    case sliced3mf = ".gcode.3mf"
+}
+
 /// Only a single, current plate may leave the private preview directory.
 /// Check the original warning list before any filtering for display.
 struct GcodeExport: Identifiable {
     let id: UInt64
     let url: URL
+    let format: GcodeFormat
 
     static func blocker(current: Bool, singlePlate: Bool, warnings: [LocalExportWarning], bytes: Int64) -> String? {
         if warnings.contains(.blocking) { return "Export blocked by critical slicing warnings." }
@@ -33,15 +39,19 @@ struct GcodeExport: Identifiable {
     }
 
     /// One visible path component with one G-code extension.
-    static func filename(_ input: String) -> String? {
+    static func filename(_ input: String, format: GcodeFormat = .plain) -> String? {
         var base = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if base.lowercased().hasSuffix(".gcode") { base.removeLast(6) }
+        let suffix = format.rawValue
+        for ext in [GcodeFormat.sliced3mf.rawValue, GcodeFormat.plain.rawValue] {
+            if base.lowercased().hasSuffix(ext) { base.removeLast(ext.count); break }
+        }
         base = base.trimmingCharacters(in: .whitespaces)
         let forbidden = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
         guard !base.isEmpty, !base.hasPrefix("."), !base.hasSuffix("."),
               !base.lowercased().hasSuffix(".gcode"), base.rangeOfCharacter(from: forbidden) == nil,
-              base.utf8.count <= 249 else { return nil }
-        return base + ".gcode"
+              !base.lowercased().hasSuffix(".3mf"),
+              base.utf8.count + suffix.utf8.count <= 255 else { return nil }
+        return base + suffix
     }
 
     static func matchesReport(_ url: URL, bytes: Int64) -> Bool {
@@ -81,6 +91,27 @@ final class GcodeCopy: Identifiable, Sendable {
         try files.copyItem(at: source, to: url)
         guard try identical(source, url, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
         return copy
+    }
+
+    /// Keep a private archive snapshot for the picker and saved-file readback.
+    static func package(name: String, write: (URL) throws -> Int64) throws -> GcodeCopy {
+        guard let filename = GcodeExport.filename(name, format: .sliced3mf) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        do {
+            let staging = folder.appendingPathComponent("plate.gcode.3mf")
+            let bytes = try write(staging)
+            guard GcodeExport.matchesReport(staging, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+            let url = folder.appendingPathComponent(filename)
+            if url != staging { try files.moveItem(at: staging, to: url) }
+            return GcodeCopy(url: url, folder: folder, bytes: bytes)
+        } catch {
+            try? files.removeItem(at: folder)
+            throw error
+        }
     }
 
     enum Readback: Equatable, Sendable {
@@ -435,7 +466,7 @@ extension AppEnvironment {
         )
     }
 
-    func exportGcode(_ outcome: CompletedSlice) async {
+    func exportGcode(_ outcome: CompletedSlice, format: GcodeFormat = .plain) async {
         await commitPendingEdits()
         guard gcodeExport == nil else { return }
         if let reason = exportBlocker(for: outcome) {
@@ -446,23 +477,24 @@ extension AppEnvironment {
             status.report(.slice, "G-code is missing or incomplete. Slice again.")
             return
         }
-        gcodeExport = GcodeExport(id: outcome.jobID, url: outcome.outputURL)
+        gcodeExport = GcodeExport(id: outcome.jobID, url: outcome.outputURL, format: format)
     }
 }
 
 struct GcodeExportButton<Label: View>: View {
     @Environment(AppEnvironment.self) private var environment
     let outcome: CompletedSlice
+    var format: GcodeFormat = .plain
     @ViewBuilder let label: () -> Label
 
     var body: some View {
         Button {
-            Task { await environment.exportGcode(outcome) }
+            Task { await environment.exportGcode(outcome, format: format) }
         } label: {
             label()
         }
         .disabled(environment.exportBlocker(for: outcome) != nil)
-        .accessibilityIdentifier("slice.exportGcode")
+        .accessibilityIdentifier(format == .plain ? "slice.exportGcode" : "slice.exportPlate3mf")
     }
 }
 
@@ -779,6 +811,7 @@ struct GcodeExportReview: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     let request: GcodeExport
+    @State private var format: GcodeFormat
     @State private var name: String
     @State private var preparing = false
     @State private var copy: GcodeCopy?
@@ -787,6 +820,7 @@ struct GcodeExportReview: View {
 
     init(request: GcodeExport) {
         self.request = request
+        _format = State(initialValue: request.format)
         _name = State(initialValue: request.url.deletingPathExtension().lastPathComponent)
     }
 
@@ -809,7 +843,7 @@ struct GcodeExportReview: View {
                         DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes)
                             .disabled(preparing)
                     }
-                    if let reason = environment.exportBlocker(for: outcome) {
+                    if !preparing, let reason = environment.exportBlocker(for: outcome) {
                         Label(reason, systemImage: "exclamationmark.triangle")
                     }
                     if let failure { Text(failure).foregroundStyle(.red) }
@@ -818,11 +852,12 @@ struct GcodeExportReview: View {
                         preparing = true
                         Task { await prepare(outcome) }
                     } label: {
-                        if preparing { ProgressView("Checking copy…") }
+                        if preparing { ProgressView(format == .plain ? "Checking copy…" : "Packaging and verifying plate…") }
                         else { Label("Save to Files…", systemImage: "folder") }
                     }
                     .disabled(preparing || copy != nil || environment.exportBlocker(for: outcome) != nil ||
-                              GcodeExport.filename(name) == nil)
+                              (format == .sliced3mf && outcome.packageJob == nil) ||
+                              GcodeExport.filename(name, format: format) == nil)
                     .accessibilityIdentifier("slice.saveCopy")
                 } else {
                     Text("This slice is no longer available. Close this sheet and slice again.")
@@ -851,17 +886,31 @@ struct GcodeExportReview: View {
     @ViewBuilder
     private func review(_ outcome: CompletedSlice) -> some View {
         Section("File") {
+            Picker("Format", selection: $format) {
+                Text("G-code").tag(GcodeFormat.plain)
+                Text("Sliced 3MF").tag(GcodeFormat.sliced3mf)
+            }
+            .pickerStyle(.segmented)
+            .disabled(preparing)
+            .accessibilityIdentifier("slice.exportFormat")
+            .onChange(of: format) { failure = nil }
+            if format == .sliced3mf {
+                Text(outcome.packageJob == nil
+                     ? "Slice the current plate again to create a sliced 3MF."
+                     : "Packages this plate as plate 1 with the reviewed G-code and slice settings. No new slice is needed.")
+                    .font(.footnote)
+            }
             TextField("File name", text: $name)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .disabled(preparing)
-            if let filename = GcodeExport.filename(name) {
+            if let filename = GcodeExport.filename(name, format: format) {
                 LabeledContent("Copy", value: filename)
             } else {
-                Text("Use a short, visible file name without path separators. The .gcode extension is added automatically.")
+                Text("Enter a short file name without path separators or extensions. The app adds \(format.rawValue).")
                     .foregroundStyle(.red)
             }
-            LabeledContent("File size", value: "\(outcome.result.gcodeBytes) bytes")
+            LabeledContent("G-code size", value: "\(outcome.result.gcodeBytes) bytes")
             if let plate = outcome.plateIndex { LabeledContent("Plate", value: String(plate + 1)) }
             LabeledContent("Estimated print time", value: String(format: "%.1f min", outcome.result.timeEstimateSeconds / 60))
         }
@@ -895,15 +944,48 @@ struct GcodeExportReview: View {
         let bytes = outcome.result.gcodeBytes
         let requestedName = name
         do {
-            let item = try await Task.detached(priority: .userInitiated) {
-                try GcodeCopy.prepare(source: source, name: requestedName, bytes: bytes)
-            }.value
+            let item: GcodeCopy
+            switch format {
+            case .plain:
+                item = try await Task.detached(priority: .userInitiated) {
+                    try GcodeCopy.prepare(source: source, name: requestedName, bytes: bytes)
+                }.value
+            case .sliced3mf:
+                item = try await package(outcome, name: requestedName)
+            }
             guard !Task.isCancelled, current != nil, environment.exportBlocker(for: outcome) == nil,
                   environment.gcodeExport?.id == request.id else { return }
             copy = item
         } catch {
-            failure = "Could not verify the G-code copy. Check available storage and slice again."
+            failure = format == .plain
+                ? "Could not verify the G-code copy. Check available storage and slice again."
+                : "Could not create or verify the sliced 3MF. Check available storage and slice the active plate again."
         }
+    }
+
+    private func package(_ outcome: CompletedSlice, name: String) async throws -> GcodeCopy {
+        let document = environment.document
+        let presets = environment.presets
+        guard let plate = outcome.plateIndex, let job = outcome.packageJob,
+              let engine = presets.engineForSlicing,
+              let input = document.beginSlicing() else { throw CocoaError(.fileReadCorruptFile) }
+        defer { document.finishSlicing() }
+        guard input.snapshot.sceneRevision == outcome.sourceRevision,
+              input.snapshot.currentPlate == plate else { throw CocoaError(.fileReadCorruptFile) }
+        let source = outcome.outputURL
+        let bytes = outcome.result.gcodeBytes
+        var result: Result<GcodeCopy, Error>?
+        await presets.withExclusiveSession {
+            result = await Task.detached(priority: .userInitiated) {
+                guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+                return try GcodeCopy.package(name: name) { destination in
+                    try input.plater.packagePlate(index: plate, source: source.path, bytes: bytes,
+                                                  destination: destination.path, presets: engine, job: job)
+                }
+            }.result
+        }
+        guard let result else { throw CocoaError(.fileReadCorruptFile) }
+        return try result.get()
     }
 }
 

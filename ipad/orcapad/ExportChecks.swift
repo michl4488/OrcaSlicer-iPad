@@ -5,6 +5,7 @@ import Foundation
 @main
 struct ExportChecks {
     static func main() throws {
+        try checkPackage()
         try checkBedReview()
         try checkComparison()
         let bedCode = "bed_temperature_too_high_than_filament"
@@ -82,6 +83,40 @@ struct ExportChecks {
         let original = try Data(contentsOf: file)
         precondition(original == payload)
         print("G-code export passed \(cases) policy cases, name and file checks, copy comparison and cleanup.")
+    }
+
+    private static func checkPackage() throws {
+        for name in ["Part", " Part.GCODE ", "Part.gcode.3mf", "Part.GCODE.3MF"] {
+            precondition(GcodeExport.filename(name, format: .sliced3mf) == "Part.gcode.3mf")
+            precondition(GcodeExport.filename(name) == "Part.gcode")
+        }
+        let limit = String(repeating: "a", count: 245)
+        precondition(GcodeExport.filename(limit, format: .sliced3mf)?.utf8.count == 255)
+        for name in ["", ".3mf", "a.3mf", "a.gcode.gcode.3mf", "../x", "a:b", limit + "a"] {
+            precondition(GcodeExport.filename(name, format: .sliced3mf) == nil)
+        }
+        let payload = Data([80, 75, 3, 4, 17, 0])
+        var folder: URL?
+        let short = try? GcodeCopy.package(name: "Plate") { url in
+            folder = url.deletingLastPathComponent()
+            try payload.write(to: url)
+            return Int64(payload.count + 1)
+        }
+        guard let folder else { preconditionFailure("Missing package folder") }
+        precondition(short == nil && !FileManager.default.fileExists(atPath: folder.path))
+        let item = try GcodeCopy.package(name: "Brücke.gcode") { url in
+            try payload.write(to: url)
+            return Int64(payload.count)
+        }
+        precondition(item.url.lastPathComponent == "Brücke.gcode.3mf")
+        let saved = item.url.deletingLastPathComponent().appendingPathComponent("saved.gcode.3mf")
+        try payload.write(to: saved)
+        let match = try item.checkSaved(saved)
+        precondition(match == .match)
+        try payload.dropLast().write(to: saved)
+        let mismatch = try item.checkSaved(saved)
+        precondition(mismatch == .differentSize(Int64(payload.count - 1)))
+        print("Sliced 3MF naming, cleanup and saved archive readback passed.")
     }
 
     private static func checkBedReview() throws {
