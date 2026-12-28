@@ -12,6 +12,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [pencil.patch](pencil.patch), [PencilInput.swift](PencilInput.swift) and [PencilBrush.swift](PencilBrush.swift) connect the existing paint and variable layer height tools to Pencil input (2026-12-27). The tool panel also uses the existing OrcaPad fill and triangle selection modes. The upstream checkout remains pinned.
 - [stroke.patch](stroke.patch) adds an iPad Orca batch entry point to the staged ABI 45 bridge (2026-12-27). Its shared sphere painter uses the original TriangleSelector and native undo history. The device build packages the matching header and library. Both dependency checkouts keep their original tracked sources.
 - [workflow.patch](workflow.patch) and [session.patch](session.patch) adapt the original client on 2026-12-27. They connect plate actions, preview requests, document identity and session recovery. Apply them last in the order used by [build.sh](build.sh).
+- [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command and add read-only inspection of bed commands from the current local slice.
 
 ## Prepare a clean checkout
 
@@ -333,6 +334,12 @@ When a Swift 6 interpreter is available, the staged source check runs [numeric i
 | Layers | Drag both handles past each other. Toggle one layer, step with the arrows, then leave single-layer mode. Re-slice while in single-layer mode. | The grabbed handle stays active. The lower limit is restored where possible. The new single-layer preview shows only its top layer. |
 | Toolpaths | Play, pause, scrub, step by one move, change layers and leave Preview. Toggle a line type in the legend. | Playback follows existing segments and stops on manual navigation or exit. Color and visibility affect only the preview. Playback speed is illustrative. Compare estimated time and filament with Summary. |
 
+## Scale to measurement
+
+In Measure, pick an edge on a rotated second copy of a 20 mm cube. Check that the mark follows that copy. Choose **Scale to measurement…**, select the edge, enter 1 inch and check the local dimensions before applying. For an unscaled cube each side should become 25.4 mm. Verify that only this copy changed, that the old slice is stale and that Undo restores the copy in one step.
+
+Try two features and a circular opening on a uniformly scaled instance. Check the distance and diameter against desktop measurements. Stretch one axis and repeat. Only an edge should remain available for scaling. Raw mesh values are labelled separately. Changing copies must reset the pick pair. Check placement before slicing again.
+
 ## Offline export checks
 
 - In **Export G-code**, use **Compare with desktop G-code…** with an uncompressed reference file. Inspect the first differing command and layer marker, then compare preset labels. This ignores comments in the command stream. It does not require an exact file match.
@@ -348,6 +355,10 @@ The generated G-code stays in temporary app storage for Preview. Save a copy to 
 - Slice all plates for preview only. The combined file contains multiple plate sections. Sliced 3MF export re-slices without returning the same warning report and is unavailable in this offline build. Generic 3MF and STL export remain available.
 
 The offline path removes plugin resources, skips the Python runtime and disables account restoration, device navigation and automatic profile checks. Dormant upstream adapter and network code remains. Runtime isolation still needs verification.
+
+### Inspect a blocked slice
+
+With a single plate flagged 1000C001, open **Inspect bed temperatures…** in Prepare, the plate workflow and the Preview warning sheet. Compare the first, highest and last numeric S targets and line numbers with the same desktop output. M190 R has a separate series. A final S0 must not erase the earlier peak. Check one-based filament labels against the engine warning indices plus one. Missing profile entries should show Unknown. Switch plates or change a preset and confirm that the previous result is unavailable. Confirm export stays blocked throughout. No printer connection is needed.
 
 ## Attribution and redistribution
 

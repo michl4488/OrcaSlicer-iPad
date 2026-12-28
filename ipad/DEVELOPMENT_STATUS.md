@@ -11,6 +11,13 @@ The [verified arm64 archive](https://github.com/michl4488/OrcaSlicer-iPad/action
 - [Both jobs passed on a7b23eb9](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700). The [Mac log](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/51982190700/job/160720989260) confirms dependency prefetch, an unsigned Xcode 26.6 arm64 archive and the generated project's 0.0.5 (5), iOS 17.0 minimum, bundle ID and source commit. The existing CMake installation and a busy Metal toolchain mount were logged during the successful build. CI did not upload an IPA.
 - Next [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac and [test installation, launch and STL viewing](orcapad/README.md#signing-and-device-checks) on a physical iPad for 0.0.6. Signed device results, interactive layer navigation and warning sheet behavior remain unverified.
 
+## 2026-12-28 · Measurement scaling and bed warning diagnosis
+
+- [Scale to measurement](https://github.com/michl4488/OrcaSlicer-iPad/commit/9ecbcb9b3da91d7a90fd077afc3149bf7bc4dbca) uses the picked copy, its transform and the current measurement session. Edges remain usable under nonuniform scaling. Distances and diameters require uniform scale.
+- [Inspect bed temperatures](https://github.com/michl4488/OrcaSlicer-iPad/commit/51fbae2f91d54dba68116cfee7e1721c12af94e2) reads the current single-plate file on demand. It separates S and R targets and looks up the flagged filament slots in the embedded settings. The original 1000C001 warning remains unresolved and blocks export.
+- Both [measurement](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52192839148) and [temperature](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52193331961) Linux runs passed 25 tests each. The changed Swift sources also passed syntax checks with both patches applied. No device build or physical test was run.
+- Next, verify [copy selection and Undo](orcapad/README.md#scale-to-measurement) and [compare the flagged output](orcapad/README.md#inspect-a-blocked-slice) on the first signed installation. Version 0.0.5 (5) remains current pending physical launch and Metal model display.
+
 ## 2026-12-27 · Plate workflow and session recovery
 
 - [Plate workflow](https://github.com/michl4488/OrcaSlicer-iPad/commit/ee2d1e2516f00ca012be2c5567f0b2c9c1c2b02c) connects model import, engine plate assignments, profile review, slicing, explicit preview restoration and guarded export. A normal tab change preserves externally opened G-code.
