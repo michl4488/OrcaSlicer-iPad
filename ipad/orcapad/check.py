@@ -579,10 +579,11 @@ def check_preset_files(client):
     for path in ("App/FileMenu.swift", "Features/Prepare/PrepareTabView.swift"):
         check_text(client / path, ["PresetImportCommands()", "PresetExportCommands()"])
     check_text(client / "App/RootView.swift", [".modifier(PresetFilePicker())"])
-    check_text(client / "Features/Prepare/PresetFiles.swift", ["environment.presets.exportPrinterPackage()", "ShareLink(item: package)"])
-    check_text(client / "Stores/PresetStore.swift", ["engine.printerWithBedFiles()", "Printer.orca_printer"])
+    check_text(client / "Features/Prepare/PresetFiles.swift", ["PrinterPackageReview(presets: app.presets)", "ShareLink(item: package)"])
+    check_text(client / "Stores/PresetStore.swift", ["engine.printerPackage(selection:", "Printer.orca_printer"])
     check_text(client / "Features/Prepare/DesktopProfiles.swift",
-               ["NSFileCoordinator()", "startAccessingSecurityScopedResource()", "stopAccessingSecurityScopedResource()",
+               ["store.exportPrinterPackage(choice)", "$choice.processes", "$choice.filaments", "$0.origin == .user && $0.isCompatible",
+                "NSFileCoordinator()", "startAccessingSecurityScopedResource()", "stopAccessingSecurityScopedResource()",
                 "DesktopProfile.plan(reviewed", "engine.importDesktopProfiles(", "store.withExclusiveSession",
                 "await store.reloadFromEngine()", "entry.origin == .user"])
     check_text(client / "Features/Prepare/PresetFiles.swift",

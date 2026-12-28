@@ -4,7 +4,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
 @@ -1362,4 +1362,5 @@
  /// the file — keep it permanently by saving it as a user preset. The
  /// imported name comes back through `out_name`.
-+orca_result ipad_orca_export_printer(orca_presets *live, orca_owned_string *out);
++orca_result ipad_orca_export_printer(orca_presets *live, const char *selection, orca_owned_string *out);
  typedef struct ipad_orca_bed_files ipad_orca_bed_files;
  ipad_orca_bed_files *ipad_orca_bed_files_new(void);
 diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EnginePresets.swift
@@ -13,11 +13,11 @@ diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EngineP
 @@ -873,4 +873,14 @@
      }
 
-+    public func printerWithBedFiles() throws -> Data {
++    public func printerPackage(selection: String) throws -> Data {
 +        try withLockedHandle { handle in
 +            var buffer = orca_owned_string()
 +            defer { orca_owned_string_dispose(&buffer) }
-+            try BridgeResult.consume(ipad_orca_export_printer(handle, &buffer), operation: "export printer package")
++            try BridgeResult.consume(ipad_orca_export_printer(handle, selection, &buffer), operation: "export printer package")
 +            guard let data = buffer.data, buffer.length > 0 else { throw CocoaError(.fileWriteUnknown) }
 +            return Data(bytes: data, count: Int(buffer.length))
 +        }
@@ -25,23 +25,34 @@ diff --git a/Sources/OrcaBridge/EnginePresets.swift b/Sources/OrcaBridge/EngineP
 +
      public func importDesktopProfiles(_ plan: String, beds: DesktopBedFiles) throws {
          try withLockedHandle { handle in
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -19,4 +19,5 @@
+     var presetFileKind = PresetFileKind.preset
+     var showPresetPicker = false
++    var showPrinterPackage = false
+     var showSavedPresetSets = false
+     var plateChecks = DeviceCheck.Evidence()
 diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/PresetStore.swift
 --- a/Sources/OrcaPad/Stores/PresetStore.swift
 +++ b/Sources/OrcaPad/Stores/PresetStore.swift
-@@ -1281,4 +1281,33 @@
+@@ -1281,4 +1281,37 @@
      /// The last preset export directory (Share menu target).
      private(set) var lastExportDirectory: URL?
 +    private(set) var lastPrinterPackage: URL?
 +
-+    func exportPrinterPackage() async {
++    func exportPrinterPackage(_ choice: PrinterPackageSelection) async -> String? {
 +        lastPrinterPackage = nil
-+        guard let engine, isReady, !isSelecting, !isEngineBusy, modifiedKeys(in: .machine).isEmpty else {
-+            status.report(.presets, "Finish pending operations and save the printer first.")
-+            return
++        guard let engine, isReady, !isSelecting, !isEngineBusy, choice.printer == selection.machine,
++              PresetKind.allCases.allSatisfy({ modifiedKeys(in: $0).isEmpty }) else {
++            return "Finish pending operations and save preset edits before exporting."
 +        }
++        var error: String?
 +        await withExclusiveSession {
-+            let result = await BackgroundWork.run(operation: "export printer with bed files") { () -> URL in
-+                let bytes = try engine.printerWithBedFiles()
++            let result = await BackgroundWork.run(operation: "export printer package") { () -> URL in
++                let plan = try JSONEncoder().encode(choice)
++                let bytes = try engine.printerPackage(selection: String(decoding: plan, as: UTF8.self))
 +                let base = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
 +                                                       appropriateFor: nil, create: true)
 +                    .appendingPathComponent("Exports", isDirectory: true)
@@ -54,11 +65,13 @@ diff --git a/Sources/OrcaPad/Stores/PresetStore.swift b/Sources/OrcaPad/Stores/P
 +            switch result {
 +            case .success(let url):
 +                lastPrinterPackage = url
-+                status.report(.presets, "Printer and bed files exported. Use Share printer package in File → Export.")
++                status.report(.presets, "Printer package exported with \(choice.filaments.count) filament and \(choice.processes.count) process profiles.")
 +            case .failure(let failure):
++                error = failure.plainText
 +                status.report(.presets, failure: failure)
 +            }
 +        }
++        return error
 +    }
 
      /// Desktop "Export preset bundle": the current selection as json files

@@ -128,9 +128,121 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
     }
 }
 
+struct PrinterPackageSelection: Encodable, Sendable {
+    let printer: String
+    var filaments: Set<String>
+    var processes: Set<String>
+    var count: Int { 1 + filaments.count + processes.count }
+}
+
 #if os(iOS)
 import SwiftUI
 import OrcaBridge
+
+struct PrinterPackageReview: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    private let filaments: [String]
+    private let processes: [String]
+    private let savedPrinter: Bool
+    private let hasTexture: Bool
+    private let hasModel: Bool
+    @State private var choice: PrinterPackageSelection
+    @State private var busy = false
+    @State private var error: String?
+    @State private var exported: URL?
+
+    init(presets: PresetStore) {
+        let printer = presets.selection.machine
+        savedPrinter = presets.names(for: .machine).contains { $0.name == printer && $0.origin == .user }
+        let options = presets.editedConfigs[.machine] ?? [:]
+        hasTexture = options["bed_custom_texture"]?.isEmpty == false
+        hasModel = options["bed_custom_model"]?.isEmpty == false
+        func compatible(_ kind: PresetKind) -> [String] {
+            presets.names(for: kind).filter { $0.origin == .user && $0.isCompatible }.map(\.name)
+        }
+        let materials = compatible(.filament)
+        let settings = compatible(.process)
+        filaments = materials
+        processes = settings
+        _choice = State(initialValue: PrinterPackageSelection(printer: printer,
+            filaments: Set(materials), processes: Set(settings)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Printer") {
+                    Text(choice.printer).font(.headline)
+                    if hasTexture { Label("Bed texture", systemImage: "photo") }
+                    if hasModel { Label("Bed model", systemImage: "cube") }
+                    if !savedPrinter {
+                        Text("Save the printer as a local user preset first.").foregroundStyle(.orange)
+                    }
+                }
+                if let exported {
+                    Section {
+                        ShareLink(item: exported) {
+                            Label("Share printer package", systemImage: "square.and.arrow.up")
+                        }
+                        Text("Saved to Files → Exports.").foregroundStyle(.secondary)
+                    }
+                } else if savedPrinter {
+                    Section {
+                        Text("Compatible saved user profiles are selected. Check custom G-code before sharing. The recipient needs the original system presets.")
+                        if choice.count > 128 { Text("Select up to 128 profiles including the printer.").foregroundStyle(.orange) }
+                        if let error { Text(error).foregroundStyle(.orange) }
+                        if busy { ProgressView("Exporting package…") }
+                    }
+                    profiles("Filament", names: filaments, selected: $choice.filaments)
+                    profiles("Process", names: processes, selected: $choice.processes)
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Printer package")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(exported == nil ? "Cancel" : "Done") { dismiss() }.disabled(busy)
+                }
+                if savedPrinter && exported == nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Export") { Task { await save() } }
+                            .disabled(busy || environment.document.isBusy || choice.count > 128)
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func profiles(_ title: String, names: [String], selected: Binding<Set<String>>) -> some View {
+        Section {
+            if names.isEmpty {
+                Text("No compatible user profiles.").foregroundStyle(.secondary)
+            } else {
+                Button(selected.wrappedValue.isEmpty ? "Select All" : "Deselect All") {
+                    selected.wrappedValue = selected.wrappedValue.isEmpty ? Set(names) : []
+                }
+                ForEach(names, id: \.self) { name in
+                    Toggle(name, isOn: Binding(get: { selected.wrappedValue.contains(name) }, set: { enabled in
+                        if enabled { selected.wrappedValue.insert(name) }
+                        else { selected.wrappedValue.remove(name) }
+                    })).frame(minHeight: 44)
+                }
+            }
+        } header: { Text("\(title) · \(selected.wrappedValue.count) of \(names.count)") }
+    }
+
+    private func save() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        let store = environment.presets
+        error = await store.exportPrinterPackage(choice)
+        if error == nil { exported = store.lastPrinterPackage }
+    }
+}
 
 struct DesktopBatch: Identifiable, Sendable {
     let id = UUID()

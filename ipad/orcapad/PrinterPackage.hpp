@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// iPad Orca. Portable printer-only export following CreatePresetsDialog.cpp.
+// iPad Orca. Portable printer package export following CreatePresetsDialog.cpp.
 #pragma once
 #include "libslic3r/PrinterBedAssets.hpp"
 
@@ -28,22 +28,41 @@ inline files::path local_art(const files::path &data, const std::string &stored)
     return file;
 }
 
-inline void export_printer(orca_presets &live, orca_owned_string *out)
+// Use only saved local presets. Never turn a display name from the UI into a file path.
+inline Json saved_document(const files::path &data, const Slic3r::Preset &preset, int k, size_t &remaining)
 {
-    const auto &printers = live.collection(0);
-    const auto &printer = printers.get_selected_preset();
-    const files::path data(live.data_dir), source(printer.file);
-    const auto folder = data / "user" / DEFAULT_USER_FOLDER_NAME / PRESET_PRINTER_NAME;
-    require(out && live.app_config.get("preset_folder").empty() && printer.is_user() && !printer.is_external &&
-            !printers.current_is_dirty() && (source.parent_path() == folder || source.parent_path() == folder / "base") &&
+    const files::path source(preset.file);
+    const auto folder = data / "user" / DEFAULT_USER_FOLDER_NAME / folders[k];
+    require(preset.is_user() && !preset.is_external &&
+            (source.parent_path() == folder || source.parent_path() == folder / "base") &&
             !files::is_symlink(folder) && !files::is_symlink(source.parent_path()) && !files::is_symlink(source) &&
-            files::is_regular_file(source) && files::file_size(source) <= max_profile,
-            "Save the selected printer as a local user preset first.");
+            files::is_regular_file(source) && source.filename().string().find('\\') == std::string::npos,
+            "Save a local user preset first: " + preset.name);
+    const auto size = files::file_size(source);
+    require(size && size <= max_profile && size <= remaining, "Profile selection exceeds the package size limit.");
+    remaining -= size;
     std::ifstream input(source.string(), std::ios::binary);
     auto doc = parse(std::string(std::istreambuf_iterator<char>(input), {}));
-    require(kind(doc) == 0 && doc.at("name") == printer.name && source.filename().string().find('\\') == std::string::npos,
-            "The saved printer changed. Reload it before exporting.");
-    const std::string entry = "printer/" + source.filename().string();
+    require(kind(doc) == k && doc.at("name") == preset.name && doc.value("inherits", "") == preset.inherits(),
+            "Saved profile changed. Reload " + preset.name);
+    return doc;
+}
+
+inline void export_printer(orca_presets &live, const Json &selection, orca_owned_string *out)
+{
+    const auto &printer = live.collection(0).get_selected_preset();
+    require(out && live.app_config.get("preset_folder").empty() && printer.is_user() &&
+            selection.at("printer") == printer.name, "Select a saved local printer and review the package again.");
+    for (int k = 0; k < 3; ++k)
+        require(!live.collection(k).current_is_dirty(), "Save pending preset edits before exporting.");
+    const auto &filaments = selection.at("filaments");
+    const auto &processes = selection.at("processes");
+    require(filaments.is_array() && processes.is_array() && filaments.size() + processes.size() < max_profiles,
+            "Choose up to 127 filament and process profiles.");
+    size_t remaining = max_total;
+    const files::path data(live.data_dir);
+    auto doc = saved_document(data, printer, 0, remaining);
+    const std::string entry = "printer/" + files::path(printer.file).filename().string();
     Json manifest{{"version", ""}, {"bundle_id", "offline_" + files::unique_path("%%%%-%%%%-%%%%-%%%%").string()},
                   {"bundle_type", "printer config bundle"}, {"printer_preset_name", printer.name},
                   {"printer_config", {entry}}, {"filament_config", Json::array()}, {"process_config", Json::array()}};
@@ -61,7 +80,6 @@ inline void export_printer(orca_presets &live, orca_owned_string *out)
         doc[key] = ""; // The manifest supplies portable paths on import.
         ++expected;
     }
-    require(expected, "Choose a custom bed texture or model and save the printer first.");
     mz_zip_archive zip{};
     require(mz_zip_writer_init_heap(&zip, 0, 0), "Cannot create printer archive.");
     struct Close { mz_zip_archive *zip; ~Close() { mz_zip_writer_end(zip); } } close{&zip};
@@ -70,7 +88,42 @@ inline void export_printer(orca_presets &live, orca_owned_string *out)
         require(mz_zip_writer_add_mem(&zip, name, text.data(), text.size(), MZ_DEFAULT_COMPRESSION), "Cannot pack profile.");
     };
     add(entry.c_str(), doc);
-    require(Slic3r::append_printer_bed_assets(zip, assets, manifest, entry, 0) &&
+    // Desktop uses separate manifest lists and loads ZIP entries in archive order.
+    // Write user parents first. Do not silently include profiles the user unchecked.
+    for (int k : {1, 2}) {
+        auto &collection = live.collection(k);
+        const auto &names = k == 1 ? filaments : processes;
+        auto &list = manifest.at(k == 1 ? "filament_config" : "process_config");
+        std::map<std::string, const Slic3r::Preset *> pending;
+        for (const auto &value : names) {
+            const auto name = value.get<std::string>();
+            const auto *preset = collection.find_preset(name, false, true);
+            require(preset && preset->name == name && preset->is_user() && !preset->is_external &&
+                    preset->is_compatible && pending.emplace(name, preset).second,
+                    "Missing, incompatible or duplicate profile: " + name);
+        }
+        std::set<std::string> written;
+        while (!pending.empty()) {
+            const auto before = pending.size();
+            for (auto it = pending.begin(); it != pending.end();) {
+                const auto &preset = *it->second;
+                const auto parent = preset.inherits();
+                if (pending.count(parent)) { ++it; continue; }
+                if (!parent.empty() && !written.count(parent)) {
+                    const auto *base = collection.find_preset2(parent, true);
+                    require(base && base->is_system, "Include the parent preset " + parent + " for " + preset.name);
+                }
+                const auto profile = saved_document(data, preset, k, remaining);
+                const auto member = (k == 1 ? "filament/" : "process/") + files::path(preset.file).filename().string();
+                add(member.c_str(), profile);
+                list.push_back(member);
+                written.insert(it->first);
+                it = pending.erase(it);
+            }
+            require(pending.size() < before, "Cyclic preset inheritance.");
+        }
+    }
+    if (expected) require(Slic3r::append_printer_bed_assets(zip, assets, manifest, entry, 0) &&
             manifest["printer_asset"][entry].size() == expected, "Cannot embed every selected bed file.");
     add("bundle_structure.json", manifest);
     void *bytes = nullptr;
@@ -79,17 +132,18 @@ inline void export_printer(orca_presets &live, orca_owned_string *out)
     std::unique_ptr<void, decltype(&mz_free)> owner(bytes, mz_free);
     ipad_orca_bed_files verify;
     const auto checked = inspect(&verify, static_cast<const uint8_t *>(bytes), size, true);
-    require(checked.size() == 1 && checked[0].at("assets").size() == expected, "Incomplete printer package.");
+    require(checked.size() == 1 + filaments.size() + processes.size() &&
+            (!expected || checked[0].at("assets").size() == expected), "Incomplete printer package.");
     out->data = static_cast<char *>(owner.release());
     out->length = size;
 }
 } // namespace ipad_profiles
 
-orca_result ipad_orca_export_printer(orca_presets *live, orca_owned_string *out)
+orca_result ipad_orca_export_printer(orca_presets *live, const char *selection, orca_owned_string *out)
 {
-    return orcapad_guard("export printer with bed files", [&]() -> orca_result {
-        ipad_profiles::require(live && out, "Missing printer session.");
-        ipad_profiles::export_printer(*live, out);
+    return orcapad_guard("export printer package", [&]() -> orca_result {
+        ipad_profiles::require(live && selection && out, "Missing printer session.");
+        ipad_profiles::export_printer(*live, ipad_profiles::parse(selection), out);
         return orcapad_ok();
     });
 }

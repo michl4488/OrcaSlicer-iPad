@@ -100,7 +100,7 @@ int main(int argc, char **argv)
             const char *process = a1 ? "0.20mm Standard @BBL A1" : "0.20mm Standard @MK4";
             const auto source = "Source " + vendor, target = "Imported " + vendor;
             check(orca_presets_select(handle, machine, filament, process));
-            check(ipad_orca_export_printer(handle, &bad), false);
+            check(ipad_orca_export_printer(handle, "{}", &bad), false);
             check(orca_presets_set_value(handle, 2, "sparse_infill_density", "19%"));
             check(orca_presets_save_user(handle, 2, source.c_str(), 0));
             const auto original = resolved();
@@ -176,7 +176,12 @@ int main(int argc, char **argv)
             auto row = package(entry, printer, manifest, true, files.get(), &bed);
             require(row.at("assets").size() == 2, "Missing bed review");
             row["replace"] = false;
-            auto pair = Json::array({row, item(pla)});
+            auto extra = pla;
+            const auto extra_name = pla_name + " second";
+            extra["name"] = extra_name;
+            extra["filament_settings_id"] = Json::array({extra_name});
+            extra["filament_flow_ratio"] = Json::array({"0.96"});
+            auto pair = Json::array({row, item(pla), item(extra)});
             auto wrong = pair;
             wrong[0]["assets"][0]["index"] = 999;
             check(ipad_orca_import_profiles(handle, files.get(), wrong.dump().c_str()), false);
@@ -237,10 +242,44 @@ int main(int argc, char **argv)
                 require(original.at(key) == current.at(key), std::string("Wrong inherited ") + key);
             // Import the actual portable output into a separate desktop preset folder.
             orca_owned_string archive{}, inspection{};
-            check(ipad_orca_export_printer(handle, &archive));
+            Json selection{{"printer", printer_name}, {"filaments", {pla_name, extra_name}}, {"processes", {source, target}}};
+            auto rejected = [&](Json choice) {
+                check(ipad_orca_export_printer(handle, choice.dump().c_str(), &bad), false);
+                require(!bad.data && resolved() == current, "Rejected package changed the session");
+            };
+            auto wrongChoice = selection;
+            wrongChoice["filaments"] = {pla_name, pla_name};
+            rejected(wrongChoice);
+            wrongChoice["filaments"] = {filament};
+            rejected(wrongChoice);
+            wrongChoice = selection;
+            wrongChoice["processes"] = {"Missing process"};
+            rejected(wrongChoice);
+            wrongChoice = selection;
+            wrongChoice["printer"] = "Stale";
+            rejected(wrongChoice);
+            if (!a1) {
+                wrongChoice = selection;
+                wrongChoice["filaments"] = {"A1 local PLA"};
+                rejected(wrongChoice);
+            }
+            auto subset = selection;
+            subset["processes"] = Json::array();
+            subset["filaments"] = {extra_name};
+            check(ipad_orca_export_printer(handle, subset.dump().c_str(), &archive));
             check(ipad_orca_read_profiles(files.get(), reinterpret_cast<const uint8_t *>(archive.data),
                                           archive.length, 1, &inspection));
-            const auto imported = Json::parse(inspection.data).at(0);
+            const auto partial = Json::parse(inspection.data);
+            require(partial.size() == 2 && partial[1]["name"] == extra_name, "Unchecked profiles were exported");
+            orca_owned_string_dispose(&archive);
+            orca_owned_string_dispose(&inspection);
+            check(ipad_orca_export_printer(handle, selection.dump().c_str(), &archive));
+            check(ipad_orca_read_profiles(files.get(), reinterpret_cast<const uint8_t *>(archive.data),
+                                          archive.length, 1, &inspection));
+            const auto rows = Json::parse(inspection.data);
+            require(rows.size() == 5 && rows[0]["kind"] == 0 && rows[1]["kind"] == 1 && rows[2]["kind"] == 1 &&
+                    rows[3]["kind"] == 2 && rows[4]["kind"] == 2, "Wrong package contents");
+            const auto &imported = rows.at(0);
             require(imported.at("assets").size() == 2 &&
                     imported.at("document").get<std::string>().find(root.string()) == std::string::npos,
                     "Missing assets or leaked sandbox path");
@@ -261,7 +300,22 @@ int main(int argc, char **argv)
             for (const auto &candidate : desktop.printers)
                 if (!candidate.bundle_id.empty() && Slic3r::get_preset_bare_name(candidate.name) == printer_name)
                     installed = &candidate;
-            require(installed && input.size() == 1, "Original desktop importer rejected the package");
+            require(installed && input.size() == rows.size(), "Original desktop importer rejected the package");
+            auto verify = [&](const Slic3r::PresetCollection &presets, const std::string &name,
+                              const char *parent, const char *key, const char *value) {
+                for (const auto &candidate : presets) {
+                    if (candidate.bundle_id != installed->bundle_id || Slic3r::get_preset_bare_name(candidate.name) != name)
+                        continue;
+                    require(candidate.inherits() == parent && candidate.config.opt_serialize(key) == value,
+                            "Incorrect desktop preset: " + name);
+                    return;
+                }
+                throw std::runtime_error("Missing desktop preset: " + name);
+            };
+            verify(desktop.filaments, pla_name, filament, "filament_flow_ratio", "0.97");
+            verify(desktop.filaments, extra_name, filament, "filament_flow_ratio", "0.96");
+            verify(desktop.prints, source, process, "sparse_infill_density", "19%");
+            verify(desktop.prints, target, process, "sparse_infill_density", "24%");
             for (const auto *key : {"bed_custom_model", "bed_custom_texture"}) {
                 const auto local = config.at(key).get<std::string>();
                 const auto copy = installed->config.opt_string(key);
@@ -269,12 +323,39 @@ int main(int argc, char **argv)
             }
             const auto away = root / "unavailable.stl";
             fs::rename(path, away);
-            check(ipad_orca_export_printer(handle, &bad), false);
+            rejected(selection);
             fs::rename(away, path);
             require(current.at("filament_flow_ratio") == "0.97", "Lost filament override");
             require(current.at("sparse_infill_density") == "24%", "Wrong density after restart");
             check(ipad_orca_import_profiles(handle, nullptr, replace.dump().c_str()), false);
-            std::cout << vendor << " bed import, rollback, restart and desktop reimport passed.\n";
+            // Publish the inspected package under new names exactly as after a rename review.
+            auto reimport = rows;
+            for (auto &entry : reimport) {
+                const auto k = entry.at("kind").get<int>();
+                auto document = Json::parse(entry.at("document").get<std::string>());
+                const auto renamed = "Copy " + entry.at("name").get<std::string>();
+                document["name"] = renamed;
+                if (k == 1) document["filament_settings_id"] = Json::array({renamed});
+                else document[k == 0 ? "printer_settings_id" : "print_settings_id"] = renamed;
+                entry["document"] = document.dump();
+                entry["replace"] = false;
+            }
+            const auto conflict = dir / "process" / ("Copy " + target + ".info");
+            std::ofstream(conflict) << "keep";
+            check(ipad_orca_import_profiles(handle, files.get(), reimport.dump().c_str()), false);
+            require(!fs::exists(dir / "machine" / ("Copy " + printer_name + ".json")) &&
+                    !fs::exists(dir / "filament" / ("Copy " + pla_name + ".json")) && read(conflict) == "keep",
+                    "Process collision leaked package files");
+            fs::remove(conflict);
+            check(ipad_orca_import_profiles(handle, files.get(), reimport.dump().c_str()));
+            restart();
+            check(ipad_orca_restore_presets(handle, ("Copy " + printer_name).c_str(), ("Copy " + pla_name).c_str(),
+                                            ("Copy " + target).c_str()));
+            const auto restored = resolved();
+            for (const auto *key : {"filament_flow_ratio", "nozzle_temperature", "sparse_infill_density", "layer_height",
+                                    "printable_area", "nozzle_diameter"})
+                require(restored.at(key) == current.at(key), std::string("Reimport changed ") + key);
+            std::cout << vendor << " printer, bed, two filaments and two processes passed both importers.\n";
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

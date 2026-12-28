@@ -210,10 +210,10 @@ struct PresetExportCommands: View {
         Button {
             Task {
                 await environment.commitPendingEdits()
-                await environment.presets.exportPrinterPackage()
+                environment.showPrinterPackage = true
             }
         } label: {
-            Label("Export printer with bed files…", systemImage: "shippingbox")
+            Label("Export printer package…", systemImage: "shippingbox")
         }
         .disabled(!environment.presets.isReady || environment.presets.isSelecting ||
                   environment.presets.isEngineBusy || environment.document.isBusy)
@@ -380,6 +380,7 @@ struct PresetFilePicker: ViewModifier {
                           allowedContentTypes: app.presetFileKind.types,
                           allowsMultipleSelection: app.presetFileKind == .desktop,
                           onCompletion: picked)
+            .sheet(isPresented: $app.showPrinterPackage) { PrinterPackageReview(presets: app.presets) }
             .sheet(item: $desktop) { batch in DesktopImportView(batch: batch, presets: app.presets) }
             .overlay {
                 if reading {
