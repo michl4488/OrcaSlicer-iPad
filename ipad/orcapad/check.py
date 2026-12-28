@@ -169,7 +169,7 @@ def check_bed_review(client):
     check_text(client / "Services/GcodeExport.swift",
                ["bed_temperature_too_high_than_filament", '"1000C001"', "environment.canPrintPlate",
                 "environment.slicing.lastOutcome?.jobID == outcome.jobID", "GcodeComparison.inspectBed(",
-                "BedReview.slots(warnings.map", "worker.cancel()", "slice.inspectBed"])
+                "BedReview.slots(warnings.map", "report.assessment(for: slot)", "worker.cancel()", "slice.inspectBed"])
     for path in ["App/PlateWorkflow.swift", "Features/Preview/PreviewTabView.swift",
                  "Features/Prepare/PrepareTabView.swift"]:
         check_text(client / path, ["BedReviewButton(outcome: outcome)"])

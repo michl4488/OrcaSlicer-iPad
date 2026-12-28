@@ -54,6 +54,35 @@ static std::string gcode(Print &print, GCodeProcessorResult *result = nullptr)
     return std::string(std::istreambuf_iterator<char>(input), {});
 }
 
+// Feed the processor in memory. The iPad review must mirror these pinned warning rules.
+static void thermal_thresholds()
+{
+    auto warns = [](const std::string &bed, int threshold) {
+        FullPrintConfig config;
+        config.temperature_vitrification.values = {threshold};
+        GCodeProcessor processor;
+        processor.reset();
+        processor.initialize("temperature.gcode");
+        processor.initialize_result_moves();
+        processor.apply_config(config);
+        processor.process_buffer("G90\nM83\nT0\n" + bed + "\nG1 X10 Y10 Z0.2 F1200\nG1 X20 Y10 E1\nG1 X20 Y20 E1\nM140 S0\n");
+        processor.finalize(false);
+        for (const auto &warning : processor.get_result().warnings) {
+            if (warning.error_code != "1000C001") continue;
+            CHECK(warning.level == 3 && warning.msg == "bed_temperature_too_high_than_filament");
+            CHECK(warning.params.size() == 1 && warning.params.front() == "0");
+            return true;
+        }
+        return false;
+    };
+    CHECK(!warns("M140 S44.9", 45));
+    CHECK(warns("M140 S45", 45));
+    CHECK(warns("M190 S45", 45));
+    CHECK(warns("M140 S65\nM190 S65", 45));
+    CHECK(!warns("M140 S40\nM190 R65", 45));
+    CHECK(!warns("M140 S65", 0));
+}
+
 static void pauses(bool disable_m73)
 {
     auto config = DynamicPrintConfig::full_print_config();
@@ -380,6 +409,7 @@ int main(int argc, char **argv)
             std::cerr << name << " failed: " << e.what() << '\n';
         }
     };
+    run("Bed threshold and wait commands", thermal_thresholds);
     run("M73 enabled", [] { pauses(false); });
     run("M73 disabled", [] { pauses(true); });
     run("Fan coverage", fan_coverage);

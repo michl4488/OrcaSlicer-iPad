@@ -36,6 +36,8 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 
 [Belt plate coordinates](orcapad/tests/BeltChecks.cpp) on 2026-12-28 reproduced [#18602](https://github.com/OrcaSlicer/OrcaSlicer/commit/66d8fa2c51666c450dedd47b4f5ba9d31ee7f9b7) through the Linux bridge. An 8 mm cube at the same local position on plates 1 and 4 triggered a critical area check only on plate 4. With the two plate-local coordinate fixes the check passed on both plates. The stock IdeaFormer IR3 V2 case went from 3394.11 mm maximum deviation to zero across 1,586 G1 moves. The alternate Y tilt went from 424.265 mm to 0.001 mm across 1,388 moves, below the upstream 0.01 mm tolerance. Plate 1 commands stayed unchanged in both cases. Warning 1000C001 persisted. No physical print or Apple build was performed.
 
+**1000C001** The A1 cube contains M140 S65 and M190 S65. Both Textured PEI settings are 65 °C for Bambu PLA Basic and the inherited threshold is 45 °C. Six Linux GCodeProcessor cases confirmed the whole-degree comparison including equality, disabled thresholds and separate R waits. Bed review now compares the file peak with each flagged slot and its plate settings. No temperatures, warning levels or export rules changed. Swift syntax was checked locally. Device review remains open.
+
 Next check #17435 on the IR3 V2. Verify which bed edge the belt can pass, keep all other limits active and test plate assignment with multiple rows. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

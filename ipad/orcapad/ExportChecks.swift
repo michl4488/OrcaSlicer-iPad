@@ -154,6 +154,37 @@ struct ExportChecks {
         precondition(report.thresholds == [45, nil, 70, nil, nil])
         precondition(report.threshold(for: 2) == 70 && report.threshold(for: 5) == nil)
         precondition(BedReview.slots(["2\n0", "2\n-1\n256\nX"]) == [0, 2])
+        let a1 = """
+        M140 S65
+        M190 S65
+        M140 S0
+        ; CONFIG_BLOCK_START
+        ; curr_bed_type = Textured PEI Plate
+        ; printer_settings_id = Bambu Lab A1 0.4 nozzle
+        ; filament_settings_id = "Bambu PLA Basic @BBL A1"
+        ; textured_plate_temp_initial_layer = 65
+        ; textured_plate_temp = 65
+        ; temperature_vitrification = 45
+        ; CONFIG_BLOCK_END
+        """
+        let sliced = try inspect(a1)
+        let pla = sliced.assessment(for: 0)
+        precondition(sliced.printer == "Bambu Lab A1 0.4 nozzle" && sliced.filament == "Bambu PLA Basic @BBL A1")
+        precondition(pla.first == 65 && pla.later == 65 && pla.difference == 20 && pla.explanation.contains("matches"))
+        let custom = try inspect("M140 S75\n" + a1)
+        precondition(custom.assessment(for: 0).explanation.contains("exceeds both"))
+        let equal = try inspect(a1.replacingOccurrences(of: "S65", with: "S45.9"))
+        precondition(equal.assessment(for: 0).difference == 0 && equal.assessment(for: 0).explanation.contains("reaches"))
+        let macro = try inspect("M140 S{bed}\n" + a1)
+        precondition(macro.assessment(for: 0).target == nil)
+        let otherPlate = try inspect(a1.replacingOccurrences(of: "Textured PEI Plate", with: "Cool Plate"))
+        precondition(otherPlate.assessment(for: 0).first == nil && otherPlate.assessment(for: 0).later == nil)
+        let multi = try inspect(a1.replacingOccurrences(of: " = 65", with: " = 65,0,,50")
+            .replacingOccurrences(of: " = 45", with: " = 45,45,,70"))
+        precondition(multi.assessment(for: 1).first == nil && multi.assessment(for: 2).later == nil)
+        precondition(multi.assessment(for: 3).first == 50 && multi.assessment(for: 3).difference == -5)
+        let repeated = try inspect(a1 + "\n" + a1)
+        precondition(repeated.printer == nil && repeated.filament == nil && repeated.assessment(for: 0).first == nil)
         let unknown = try inspect("M140 S{bed}\nM190 S60 R65\nM140 S-5\nM190 SNaN\nM140 R50\nM140\n; temperature_vitrification = 13")
         precondition(unknown.unresolved == 6 && unknown.thresholds.isEmpty && unknown.setpoints.count == 0)
         let incomplete = try inspect("; CONFIG_BLOCK_START\n; temperature_vitrification = 50\n")

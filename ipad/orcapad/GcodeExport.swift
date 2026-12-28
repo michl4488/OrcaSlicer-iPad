@@ -448,6 +448,58 @@ struct BedReview: Sendable {
     private var ambiguous = false
     private var keys: Set<String> = []
 
+    // BedType keys in the pinned PrintConfig.hpp. Read the actual sliced values,
+    // including user edits. A zero value means unsupported, not a cold print.
+    private static let plateKeys = [
+        "Supertack Plate": "supertack_plate_temp", "Cool Plate": "cool_plate_temp",
+        "Engineering Plate": "eng_plate_temp", "High Temp Plate": "hot_plate_temp",
+        "Textured PEI Plate": "textured_plate_temp", "Textured Cool Plate": "textured_cool_plate_temp"
+    ]
+    private var settings: [String: [Int?]] = [:]
+    private(set) var printer: String?
+    private(set) var filament: String?
+
+    struct Assessment: Equatable, Sendable {
+        let first: Int?
+        let later: Int?
+        let threshold: Int?
+        let target: Int?
+        var difference: Int? {
+            guard let threshold, let target else { return nil }
+            return target - threshold
+        }
+        var explanation: String {
+            guard let difference, difference >= 0 else {
+                return "The recorded targets do not fully explain the engine warning. Review the start G-code and filament settings."
+            }
+            let reason = difference == 0 ? "The bed target reaches the warning threshold."
+                : "The bed target is \(difference) °C above the warning threshold."
+            guard let first, let later, let target else { return reason }
+            if target == max(first, later) {
+                return reason + " The peak matches the maximum plate setting for this filament."
+            }
+            if target > max(first, later) {
+                return reason + " The peak exceeds both plate settings. Check the start G-code and custom commands."
+            }
+            return reason + " The peak is below the higher plate setting. Check the commands in the file."
+        }
+    }
+
+    func assessment(for index: Int) -> Assessment {
+        func setting(_ suffix: String) -> Int? {
+            guard let plate, let key = Self.plateKeys[plate], let values = settings[key + suffix],
+                  values.indices.contains(index) else { return nil }
+            return values[index]
+        }
+        // Like GCodeProcessor::process_M140/M190, count only S, truncated to integer °C.
+        // Never use an unresolved command or an M190 R wait to explain away a warning.
+        let peak = setpoints.peak?.celsius
+        let target: Int? = peak.flatMap { unresolved == 0 && $0 > 0 && $0 <= Double(Int32.max)
+            ? Int($0) : nil }
+        return Assessment(first: setting("_initial_layer"), later: setting(""),
+                          threshold: threshold(for: index), target: target)
+    }
+
     // The original processor passes zero-based used filament indices via warning.params.
     static func slots(_ details: [String]) -> [Int] {
         var indices = Set<Int>()
@@ -475,21 +527,29 @@ struct BedReview: Sendable {
             let pair = row.dropFirst().split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             guard pair.count == 2 else { return }
             let key = pair[0].trimmingCharacters(in: .whitespaces)
-            guard ["temperature_vitrification", "curr_bed_type", "gcode_flavor"].contains(key) else { return }
+            let plateValue = Self.plateKeys.values.contains { key == $0 || key == $0 + "_initial_layer" }
+            guard plateValue || ["temperature_vitrification", "curr_bed_type", "gcode_flavor",
+                                 "printer_settings_id", "filament_settings_id"].contains(key) else { return }
             guard keys.insert(key).inserted else { ambiguous = true; return }
             let trim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\""))
             let value = pair[1].trimmingCharacters(in: trim)
             guard !value.isEmpty else { return }
-            if key == "temperature_vitrification" {
+            if key == "temperature_vitrification" || plateValue {
                 // Preserve unknown entries so later filaments never shift slots.
                 let fields = value.split(omittingEmptySubsequences: false) { $0 == "," || $0 == ";" }
                 guard fields.count <= 256 else { return }
-                thresholds = fields.map { field -> Int? in
+                let values = fields.map { field -> Int? in
                     guard let n = Int(field.trimmingCharacters(in: trim)), n > 0 else { return nil }
                     return n
                 }
+                if plateValue { settings[key] = values } else { thresholds = values }
             } else if value.count <= 128 {
-                if key == "curr_bed_type" { plate = value } else { flavor = value }
+                switch key {
+                case "curr_bed_type": plate = value
+                case "printer_settings_id": printer = value
+                case "filament_settings_id": filament = value
+                default: flavor = value
+                }
             }
         }
     }
@@ -499,6 +559,9 @@ struct BedReview: Sendable {
             plate = nil
             flavor = nil
             thresholds = []
+            settings = [:]
+            printer = nil
+            filament = nil
         }
     }
 
@@ -679,18 +742,30 @@ private struct BedReviewDetails: View {
                     Label("This warning allows local export. Check the enclosure and filament before printing.",
                           systemImage: "exclamationmark.triangle")
                 }
-                Text("The engine flagged a bed temperature at or above a used filament’s vitrification temperature. Check the selected plate, filament and start G-code against the desktop profile before slicing again.")
+                Text("High bed temperatures can increase the risk of a nozzle clog in an enclosed printer. On an open printer, check the plate and material settings. Use the manufacturer’s ventilation guidance for enclosed printers.")
             }
             if let report {
                 Section("Filaments flagged by the engine") {
                     if slots.isEmpty { Text("Filament slots unavailable") }
                     ForEach(slots, id: \.self) { slot in
-                        LabeledContent("Filament \(slot + 1)", value: report.threshold(for: slot).map { "\($0) °C" } ?? "Unknown")
+                        let reading = report.assessment(for: slot)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Filament \(slot + 1)").font(.headline)
+                            if slot == 0, report.thresholds.count == 1, let filament = report.filament {
+                                Text(verbatim: filament)
+                            }
+                            LabeledContent("First layer", value: degrees(reading.first))
+                            LabeledContent("Other layers", value: degrees(reading.later))
+                            LabeledContent("File peak (S)", value: degrees(reading.target))
+                            LabeledContent("Warning threshold", value: degrees(reading.threshold))
+                            Text(reading.explanation).font(.callout)
+                        }
                     }
                     Text("Vitrification temperatures come from the embedded slice configuration. They are not recommended bed settings.")
                         .font(.footnote)
                 }
                 Section("Recorded settings") {
+                    LabeledContent("Printer", value: report.printer ?? "Unknown")
                     LabeledContent("Plate type", value: report.plate ?? "Unknown")
                     LabeledContent("G-code flavor", value: report.flavor ?? "Unknown")
                 }
@@ -701,7 +776,7 @@ private struct BedReviewDetails: View {
                         Text("Unresolved bed commands: \(report.unresolved). Values may be incomplete.")
                             .foregroundStyle(.orange)
                     }
-                    Text("These are numeric commands in the file, not sensor readings. Macros, firmware and the engine’s treatment of wait commands can change which targets count. This review never clears warnings.")
+                    Text("OrcaSlicer checks the highest whole-degree M140 S or M190 S target against each used filament. An equal value also triggers the warning. M190 R waits are shown separately. Actual temperatures depend on the printer. This review keeps all warnings.")
                 }
             } else if failed {
                 Text("The slice file is missing, changed or unreadable. Slice this plate again.")
@@ -726,6 +801,8 @@ private struct BedReviewDetails: View {
             }
         }
     }
+
+    private func degrees(_ value: Int?) -> String { value.map { "\($0) °C" } ?? "Unknown" }
 
     private func series(_ title: String, _ series: BedReview.Series) -> some View {
         Section(title) {
