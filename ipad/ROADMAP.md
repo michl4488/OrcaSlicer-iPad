@@ -21,6 +21,14 @@ Each version number corresponds to the milestone below. Record verification in t
 | 0.0.9 | Install and launch the signed app on a physical iPad. Inspect a model in Metal and verify the workflow with touch and Apple Pencil. |
 | 0.1.0 | Complete a physical print on the reference Bambu Lab A1 using G-code generated entirely on the iPad, without desktop re-slicing. |
 
+## Desktop profile import
+
+Planned follow-up to 0.0.7. The existing [preset importer](orcapad/README.md#offline-preset-files) handles individual JSON files, legacy INI files and vendor folders.
+
+- Check real OrcaSlicer desktop exports and reuse the original import routines for `.orca_printer`, `.orca_filament` and ZIP profile archives. Allow selecting multiple printer, filament and process presets in Files, including iCloud Drive.
+- Preview the profiles and report missing dependencies or incompatible settings. For name conflicts, offer Skip, Rename or explicit Replace. Keep system presets intact and preserve user data on cancellation or failure.
+- Test malformed archives, duplicates and missing parent presets. Import desktop examples from two manufacturers, restart, reselect the saved profiles and compare their effective settings with desktop OrcaSlicer.
+
 ## Existing prototype
 
 The prototype imports STL models and previews individual layers, walls, solid surfaces, internal bridges and Gyroid infill. It estimates material use and travel. **The app cannot yet export printable G-code.**
