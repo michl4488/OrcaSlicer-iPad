@@ -181,7 +181,11 @@ int main(int argc, char **argv)
             extra["name"] = extra_name;
             extra["filament_settings_id"] = Json::array({extra_name});
             extra["filament_flow_ratio"] = Json::array({"0.96"});
-            auto pair = Json::array({row, item(pla), item(extra)});
+            auto plain = printer;
+            const auto plain_name = vendor + " without artwork";
+            plain["name"] = plain["printer_settings_id"] = plain_name;
+            plain.erase("bed_custom_model");
+            auto pair = Json::array({row, item(pla), item(extra), item(plain)});
             auto wrong = pair;
             wrong[0]["assets"][0]["index"] = 999;
             check(ipad_orca_import_profiles(handle, files.get(), wrong.dump().c_str()), false);
@@ -355,7 +359,18 @@ int main(int argc, char **argv)
             for (const auto *key : {"filament_flow_ratio", "nozzle_temperature", "sparse_infill_density", "layer_height",
                                     "printable_area", "nozzle_diameter"})
                 require(restored.at(key) == current.at(key), std::string("Reimport changed ") + key);
-            std::cout << vendor << " printer, bed, two filaments and two processes passed both importers.\n";
+            check(ipad_orca_restore_presets(handle, plain_name.c_str(), pla_name.c_str(), target.c_str()));
+            selection["printer"] = plain_name;
+            check(ipad_orca_export_printer(handle, selection.dump().c_str(), &archive));
+            check(ipad_orca_read_profiles(nullptr, reinterpret_cast<const uint8_t *>(archive.data),
+                                          archive.length, 1, &inspection));
+            const auto without_art = Json::parse(inspection.data);
+            require(without_art.size() == 5 && !without_art[0].contains("assets"), "Unexpected bed artwork");
+            orca_owned_string_dispose(&archive);
+            orca_owned_string_dispose(&inspection);
+            check(orca_presets_set_value(handle, 2, "sparse_infill_density", "21%"));
+            check(ipad_orca_export_printer(handle, selection.dump().c_str(), &bad), false);
+            std::cout << vendor << " multi-profile package and both importers passed with optional artwork.\n";
         }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

@@ -32,6 +32,8 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
     let parent: String
     let document: String
     var source = ""
+    // File names are not unique across providers or export folders.
+    var sourceID: UUID?
     var action: Action = .skip
     var newName = ""
 
@@ -44,6 +46,7 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
     }
 
     var machines: [String] { fields?["compatible_printers"] as? [String] ?? [] }
+    var processes: [String] { fields?["compatible_prints"] as? [String] ?? [] }
     var externalArt: Bool {
         ["bed_custom_texture", "bed_custom_model"].contains { key in
             (fields?[key] as? String)?.isEmpty == false && !(assets ?? []).contains { $0.option == key }
@@ -79,8 +82,20 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
             }
             if renamed.updateValue(target.name, forKey: row.key) != nil { ambiguous.insert(row.key) }
         }
-        func reference(_ name: String, _ kind: Int) throws -> String {
+        var bySource = [UUID: [Key: [String]]]()
+        for row in rows {
+            guard let source = row.sourceID else { continue }
+            let destinations = row.action == .skip ? [] : [row.destination]
+            bySource[source, default: [:]][row.key, default: []].append(contentsOf: destinations)
+        }
+        func reference(_ name: String, _ kind: Int, for row: Self) throws -> String {
             let key = Key(kind: kind, name: name)
+            // Prefer references inside this archive. Two packages may each provide
+            // a different "PLA" or "Standard" and be renamed in the same review.
+            if let source = row.sourceID, let local = bySource[source]?[key] {
+                guard local.count <= 1 else { throw Issue("Ambiguous dependency: \(name) in \(row.source)") }
+                return local.first ?? name
+            }
             guard !ambiguous.contains(key) else { throw Issue("Ambiguous dependency: \(name)") }
             return renamed[key] ?? name
         }
@@ -93,7 +108,7 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
             var waiting = [Self]()
             for row in pending {
                 let inheritsExisting = row.parent == row.name && catalog[row.key] != nil
-                let parent = inheritsExisting ? row.parent : try reference(row.parent, row.kind)
+                let parent = inheritsExisting ? row.parent : try reference(row.parent, row.kind, for: row)
                 if !parent.isEmpty && !available.contains(Key(kind: row.kind, name: parent)) {
                     waiting.append(row)
                     continue
@@ -109,9 +124,9 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
                 for (field, kind) in [("compatible_printers", 0), ("compatible_prints", 2),
                                       ("default_filament_profile", 1), ("default_print_profile", 2)] {
                     if let list = values[field] as? [String] {
-                        values[field] = try list.map { try reference($0, kind) }
+                        values[field] = try list.map { try reference($0, kind, for: row) }
                     } else if let value = values[field] as? String {
-                        values[field] = try reference(value, kind)
+                        values[field] = try reference(value, kind, for: row)
                     }
                 }
                 let data = try JSONSerialization.data(withJSONObject: values, options: [.sortedKeys])
@@ -254,7 +269,7 @@ struct DesktopBatch: Identifiable, Sendable {
         guard let beds = DesktopBedFiles() else { throw DesktopProfile.Issue("Cannot allocate profile review.") }
         var result = [DesktopProfile]()
         var remaining = 32 * 1024 * 1024
-        for url in urls {
+        for (index, url) in urls.enumerated() {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             var error: NSError?
@@ -281,7 +296,12 @@ struct DesktopBatch: Identifiable, Sendable {
             guard remaining >= 0 else { throw DesktopProfile.Issue("Select fewer profiles at once.") }
             var entries = try JSONDecoder().decode([DesktopProfile].self, from: Data(text.utf8))
             guard result.count + entries.count <= 128 else { throw DesktopProfile.Issue("Select up to 128 profiles.") }
-            for i in entries.indices { entries[i].source = url.lastPathComponent }
+            let sourceID = UUID()
+            let prefix = urls.count == 1 ? "" : "\(index + 1) · "
+            for i in entries.indices {
+                entries[i].source = prefix + url.lastPathComponent
+                entries[i].sourceID = sourceID
+            }
             result += entries
         }
         return Self(beds: beds, rows: result)
@@ -297,6 +317,11 @@ struct DesktopImportView: View {
     @State private var feedback: String?
     private let beds: DesktopBedFiles
     private let catalog: [DesktopProfile.Key: Bool]
+
+    private var selectedSummary: String {
+        let counts = rows.filter { $0.action != .skip }.reduce(into: [Int: Int]()) { $0[$1.kind, default: 0] += 1 }
+        return "Printer: \(counts[0, default: 0]) · Filament: \(counts[1, default: 0]) · Process: \(counts[2, default: 0])"
+    }
 
     init(batch: DesktopBatch, presets: PresetStore) {
         var installed = [DesktopProfile.Key: Bool]()
@@ -322,6 +347,7 @@ struct DesktopImportView: View {
         NavigationStack {
             List {
                 Section {
+                    Text(selectedSummary).font(.subheadline.monospacedDigit())
                     Text("Only import profiles from trusted sources. Custom machine commands can affect exported G-code. Review the active profile before slicing.")
                     if let feedback { Text(feedback).foregroundStyle(.orange) }
                     if busy { ProgressView("Validating profiles…") }
@@ -348,6 +374,9 @@ struct DesktopImportView: View {
                             if !row.machines.contains(environment.presets.selection.machine) {
                                 Text("Current printer is not listed.").foregroundStyle(.orange)
                             }
+                        }
+                        if !row.processes.isEmpty {
+                            Text("Compatible processes: " + row.processes.joined(separator: ", "))
                         }
                         if let replaceable = catalog[row.key] {
                             Text(replaceable ? "Local name conflict" : "Protected or selected profile")
@@ -379,7 +408,7 @@ struct DesktopImportView: View {
                     Task { await apply() }
                 }
             } message: {
-                Text("Local profiles to replace: \(rows.filter { $0.action == .replace }.count). The active selection stays unchanged.")
+                Text("\(selectedSummary)\nLocal profiles to replace: \(rows.filter { $0.action == .replace }.count). The active selection stays unchanged.")
             }
         }
         .interactiveDismissDisabled(busy)
