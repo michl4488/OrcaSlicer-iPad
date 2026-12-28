@@ -38,6 +38,8 @@ case "${2:-}" in
     --geometry) engine_test=true; test_source=GeometryChecks ;;
     --output) engine_test=true; test_source=OutputChecks ;;
     --support) engine_test=true; test_source=SupportChecks ;;
+    --plate-rows) test_source=PlateRowChecks ;;
+    --belt-limits) engine_test=true; test_source=BeltLimitChecks ;;
     --belt) engine_test=true; test_source=BeltChecks ;;
     *) test_source="" ;;
 esac
@@ -49,6 +51,7 @@ if [[ -n "$test_source" ]]; then
     pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
     git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
     (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
+    (cd "$stage" && git apply --no-index --whitespace=error "$here/plate-rows.patch")
     if [[ "$2" == --stroke ]]; then
         (cd "$stage" && git apply --no-index --whitespace=error "$here/relabel.patch")
     fi
@@ -67,9 +70,9 @@ if [[ -n "$test_source" ]]; then
             extra+=("$core/LayerRegion.cpp" "$core/PerimeterGenerator.cpp" "$core/Arachne/SkeletalTrapezoidation.cpp")
         fi
         if [[ "$2" != --desktop-profiles && "$2" != --geometry ]]; then
-            extra+=("$core/GCode.cpp" "$core/GCode/GCodeProcessor.cpp" "$core/GCode/SeamPlacer.cpp")
+            extra+=("$core/GCode.cpp" "$core/GCode/GCodeProcessor.cpp" "$core/GCode/SeamPlacer.cpp" "$core/BeltTransform.cpp")
         fi
-        if [[ "$2" == --belt ]]; then
+        if [[ "$2" == --belt || "$2" == --belt-limits ]]; then
             extra+=("$core/BeltGCode.cpp" "$core/PrintObjectSlice.cpp")
         fi
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"

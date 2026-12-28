@@ -18,5 +18,6 @@ export GIT_CEILING_DIRECTORIES="$stage"
     git apply --no-index --whitespace=error "$here/geometry-fixes.patch" &&
     git apply --no-index --unidiff-zero --whitespace=error "$here/output-fixes.patch" &&
     git apply --no-index --whitespace=error "$here/support-fixes.patch" &&
-    git apply --no-index --whitespace=error "$here/belt-origin.patch")
+    git apply --no-index --whitespace=error "$here/belt-origin.patch" &&
+    git apply --no-index --whitespace=error "$here/belt-limits.patch")
 ln -s "$engine/deps_src" "$dest/deps_src"

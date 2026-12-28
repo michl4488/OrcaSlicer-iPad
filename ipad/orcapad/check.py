@@ -474,6 +474,9 @@ def check_engine(stage):
                "std::adjacent_find(new_points.begin(), last_point", "wall_order->placed, wall_order->next"],
                ["pre_fan_enabled && cur_fan_enabled"])
     check_text(engine / "GCode/SeamPlacer.cpp", ["!follows_direction && !turns_before_outer_wall"])
+    check_text(engine / "BeltTransform.cpp", ["BeltTransformPipeline::infinite_axis_edge", "belt_printer_infinite_y"])
+    check_text(engine / "GCode/GCodeProcessor.cpp",
+               ["BeltTransformPipeline::infinite_axis_edge(config)", "BuildVolume::open_edge(plate_printable_bbox"])
     check_text(engine / "BeltGCode.cpp", ["this->origin() - plate_origin", "this->set_origin(plate_origin +"])
     check_text(engine / "PrintObjectSlice.cpp", ["shift_without_plate_offset() - this->center_offset()"])
 
@@ -481,6 +484,7 @@ def check_engine(stage):
 def check(stage, pad):
     check_engine(stage)
     bridge = stage / "Bridge"
+    check_text(bridge / "engine-cxx/orca_bridge.cpp", ["if (!oversized) return static_cast<int>(index);", "return first_overlap;"])
     check_text(bridge / "engine-cxx/orca_bridge.h",
                ["#define ORCA_BRIDGE_ABI_VERSION ((uint32_t)45)", "#define IPAD_ORCA_MAX_PAINT_DABS 128",
                 "orca_result ipad_orca_paint_stroke("])

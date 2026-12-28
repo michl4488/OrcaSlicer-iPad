@@ -40,7 +40,7 @@ Keep sanitizer logs separate from release timings. These are upstream engine con
 
 ### Desktop regressions
 
-Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch), [geometry-fixes.patch](geometry-fixes.patch), [output-fixes.patch](output-fixes.patch), [support-fixes.patch](support-fixes.patch) and [belt-origin.patch](belt-origin.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
+Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch), [geometry-fixes.patch](geometry-fixes.patch), [output-fixes.patch](output-fixes.patch), [support-fixes.patch](support-fixes.patch), [belt-origin.patch](belt-origin.patch) and [belt-limits.patch](belt-limits.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
 
 - [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
 - [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.
@@ -53,8 +53,10 @@ Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) 
 - [#18593 by ianalexis](https://github.com/OrcaSlicer/OrcaSlicer/commit/510c646234ca5705c13d3edae25a9eca82a0d21a) staggers starts according to wall order and direction. The 2.5.4 adaptation keeps the history local to each perimeter pass, skips deferred walls during lookahead and uses the [desktop outer wall predicate](https://github.com/OrcaSlicer/OrcaSlicer/blob/510c646234ca5705c13d3edae25a9eca82a0d21a/src/libslic3r/ExtrusionEntity.hpp#L569).
 - [#18618 by valerii-bokhan](https://github.com/OrcaSlicer/OrcaSlicer/commit/ee475e20f304b3e564055f381556124cd6728708) regenerates wall-dependent supports and travel lift overhangs in reused prints. [SupportChecks.cpp](tests/SupportChecks.cpp) adapts the upstream tests and also exercises the bridge with a freshly imported STL, edited wall count and a file blocking the desktop log path.
 - [#18602 by raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/66d8fa2c51666c450dedd47b4f5ba9d31ee7f9b7) applies the belt transform in plate coordinates for both XY and layer Z. [BeltChecks.cpp](tests/BeltChecks.cpp) uses the bundled IdeaFormer IR3 V2 and compares the first and fourth plates through the bridge. Only the two coordinate fixes apply here. The desktop invalidation of a reused Print on plate moves is unnecessary because the bridge creates a new Print per plate slice.
+- [#17435 by HanifKoh](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac2526893f68670b21a3017d86219627cf7d680f) opens the travel edge in the export check only for infinite belts. The offline processor reads the owning Print to preserve the cached engine layout. An invalid axis mapping keeps all limits. The stock IR3 V2 maps belt travel to G-code Z, so its XY check stays closed. [BeltLimitChecks.cpp](tests/BeltLimitChecks.cpp) exercises ten edge selections and twelve strip exports with XY travel, reversals, finite beds and lateral violations.
+- [Plate assignment](plate-rows.patch) keeps locked pins first. When an oversized part overlaps multiple plates, the bridge prefers the one containing its bounding-box center. Ordinary models and gaps retain the first intersection. [PlateRowChecks.cpp](tests/PlateRowChecks.cpp) uses the IR3 V2 bed dimensions without slicing a three-meter part.
 
-[GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry check links five staged translation units first. The desktop, support and output checks also link the three G-code units. [OutputChecks.cpp](tests/OutputChecks.cpp) exercises the processor, cooling and seam regressions with local exports. The A1 control reports the known critical warning separately and rejects unexpected critical warnings. It does not authorize printing or change the app export policy.
+[GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry check links five staged translation units first. The desktop, support and output checks also link the three G-code units and BeltTransform.cpp. [OutputChecks.cpp](tests/OutputChecks.cpp) exercises the processor, cooling and seam regressions with local exports. The A1 control reports the known critical warning separately and rejects unexpected critical warnings. It does not authorize printing or change the app export policy.
 
 ```bash
 work=$(mktemp -d)
@@ -68,6 +70,11 @@ bash ipad/orcapad/link-host.sh "$work/support" --support
 bash ipad/orcapad/tests/output.sh "$work/support"
 bash ipad/orcapad/link-host.sh "$work/belt" --belt
 bash ipad/orcapad/tests/output.sh "$work/belt"
+bash ipad/orcapad/link-host.sh "$work/limits" --belt-limits
+mkdir "$work/strips"
+"$work/limits" "$work/strips"
+bash ipad/orcapad/link-host.sh "$work/rows" --plate-rows
+"$work/rows"
 ```
 
 ### Pencil stroke regression

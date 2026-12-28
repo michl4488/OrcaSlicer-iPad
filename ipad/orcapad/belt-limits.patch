@@ -1,0 +1,118 @@
+diff --git a/src/libslic3r/BeltTransform.cpp b/src/libslic3r/BeltTransform.cpp
+--- a/src/libslic3r/BeltTransform.cpp
++++ b/src/libslic3r/BeltTransform.cpp
+@@ -4,2 +4,3 @@
+ #include "BoundingBox.hpp"
++#include "BuildVolume.hpp"
+ #include "Config.hpp"
+@@ -11,2 +12,3 @@
+ #include <limits>
++#include <optional>
+ #include <algorithm>
+@@ -180,2 +182,16 @@
+
++std::optional<BedOpenEdge> BeltTransformPipeline::infinite_axis_edge(const ConfigBase &config)
++{
++    const auto *belt       = config.option<ConfigOptionBool>("belt_printer");
++    const auto *infinite_y = config.option<ConfigOptionBool>("belt_printer_infinite_y");
++    const auto *axis       = config.option<ConfigOptionEnum<BeltRotationAxis>>("belt_slice_rotation");
++    const auto *angle      = config.option<ConfigOptionFloat>("belt_slice_rotation_angle");
++    if (belt == nullptr || !belt->value || infinite_y == nullptr || !infinite_y->value || axis == nullptr || angle == nullptr)
++        return std::nullopt;
++    const bool tilt_y   = axis->value == BeltRotationAxis::Y;
++    const bool tilted   = (axis->value == BeltRotationAxis::X || tilt_y) && std::abs(angle->value) > EPSILON;
++    const bool reversed = tilted && (tilt_y != (angle->value < 0.));
++    return BedOpenEdge{ tilt_y ? 0 : 1, !reversed };
++}
++
+ bool BeltTransformPipeline::floor_shear(const PrintConfig &config, BeltFloorParams &out)
+diff --git a/src/libslic3r/BeltTransform.hpp b/src/libslic3r/BeltTransform.hpp
+--- a/src/libslic3r/BeltTransform.hpp
++++ b/src/libslic3r/BeltTransform.hpp
+@@ -5,2 +5,3 @@
+ #include "BoundingBox.hpp"
++#include "BuildVolume.hpp"
+ #include "PrintConfig.hpp"
+@@ -10,2 +11,3 @@
+ #include <cmath>
++#include <optional>
+
+@@ -120,2 +122,10 @@
+
++    // ---- Infinite belt axis -----------------------------------------------
++
++    // The bed edge, in the build frame, that a belt with belt_printer_infinite_y carries the part past.
++    // The belt runs across the tilt axis: a rotation about X prints toward +Y and one about Y toward -X,
++    // and a negative angle flips that; an untilted belt prints toward the axis maximum (the same rule as
++    // Arrange). None when belt printing or the infinite axis is off.
++    static std::optional<BedOpenEdge> infinite_axis_edge(const ConfigBase &config);
++
+     // How far below the lowest belt-floor point under the footprint the slicing
+diff --git a/src/libslic3r/BuildVolume.hpp b/src/libslic3r/BuildVolume.hpp
+--- a/src/libslic3r/BuildVolume.hpp
++++ b/src/libslic3r/BuildVolume.hpp
+@@ -11,3 +11,6 @@
+ #include <array>
++#include <limits>
++#include <optional>
+ #include <string_view>
++#include <type_traits>
+ #include <vector>
+@@ -29,2 +32,10 @@
+   Custom
++};
++
++// A bed edge the containment tests ignore, because a belt with an infinite axis carries the part past it.
++// axis is 0 for X and 1 for Y; at_max selects the edge at the axis maximum.
++struct BedOpenEdge
++{
++    int  axis;
++    bool at_max;
+ };
+@@ -69,2 +80,15 @@
+     const BuildSharedVolume& get_shared_volume() const { return m_shared_volume; }
++
++    // Removes the open edge, if any, from a containment box.
++    template<typename Box>
++    static void                 open_edge(Box &box, const std::optional<BedOpenEdge> &edge)
++    {
++        using Coord = std::decay_t<decltype(box.min(0))>;
++        if (!edge)
++            return;
++        if (edge->at_max)
++            box.max(edge->axis) = std::numeric_limits<Coord>::max();
++        else
++            box.min(edge->axis) = std::numeric_limits<Coord>::lowest();
++    }
+
+diff --git a/src/libslic3r/GCode/GCodeProcessor.cpp b/src/libslic3r/GCode/GCodeProcessor.cpp
+--- a/src/libslic3r/GCode/GCodeProcessor.cpp
++++ b/src/libslic3r/GCode/GCodeProcessor.cpp
+@@ -7,2 +7,3 @@
+ #include "libslic3r/BoundingBox.hpp"
++#include "libslic3r/BuildVolume.hpp"
+ #include "libslic3r/CommonDefs.hpp"
+@@ -3042,2 +3043,23 @@
+         plate_printable_bbox.offset(scale_(2.0)); // Expand the range to provide a tolerance
++        // The offline exporter has the owning Print. Keep every edge closed for
++        // standalone files and malformed remaps. A belt mapped to Z needs no XY opening.
++        if (m_belt_printer && m_print) {
++            const PrintConfig &config = m_print->config();
++            if (const auto edge = BeltTransformPipeline::infinite_axis_edge(config)) {
++                const int axes[] = { int(config.gcode_remap_x.value), int(config.gcode_remap_y.value),
++                                     int(config.gcode_remap_z.value) };
++                unsigned mask = 0;
++                for (int remap : axes)
++                    if (remap >= 0 && remap < 9)
++                        mask |= 1U << (remap % 3);
++                if (mask == 7) {
++                    for (int axis : { 0, 1 }) {
++                        const int remap = axes[axis];
++                        // Both neg_* and rev_* reverse the sign of the source axis.
++                        if (remap % 3 == edge->axis)
++                            BuildVolume::open_edge(plate_printable_bbox, BedOpenEdge{axis, edge->at_max != (remap >= 3)});
++                    }
++                }
++            }
++        }
+     } else

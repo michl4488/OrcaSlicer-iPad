@@ -1,0 +1,35 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -2201,6 +2201,6 @@
+ }
+
+-/// Desktop PartPlateList::find_instance: locked-plate pins first, then the
+-/// first plate whose box intersects the instance. -1 = on no plate.
++/// Keep locked pins authoritative. A long part may overlap a neighboring row
++/// or column. Prefer the bed containing its center, independent of selection.
+ static int orcapad_instance_plate(const orca_plater &plater,
+                                   orca_object_id object_id,
+@@ -2214,8 +2214,18 @@
+                 return static_cast<int>(index);
+     }
+-    for (size_t index = 0; index < plater.plates.size(); ++index)
+-        if (orcapad_boxes_overlap(orcapad_plate_box(plater, static_cast<int>(index)),
+-                                  bbox))
++    int first_overlap = -1;
++    const bool oversized = bbox.max.x() - bbox.min.x() > plater.bed_width ||
++                           bbox.max.y() - bbox.min.y() > plater.bed_depth;
++    const auto center = bbox.center();
++    for (size_t index = 0; index < plater.plates.size(); ++index) {
++        const auto bed = orcapad_plate_box(plater, static_cast<int>(index));
++        if (!orcapad_boxes_overlap(bed, bbox)) continue;
++        if (!oversized) return static_cast<int>(index);
++        if (center.x() >= bed.min.x() && center.x() <= bed.max.x() &&
++            center.y() >= bed.min.y() && center.y() <= bed.max.y())
+             return static_cast<int>(index);
+-    return -1;
++        if (first_overlap < 0) first_overlap = static_cast<int>(index);
++    }
++    // Preserve partial overlaps and the original tie-break for centers in gaps.
++    return first_overlap;
+ }

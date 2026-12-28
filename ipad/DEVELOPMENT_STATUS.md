@@ -38,7 +38,9 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 
 **1000C001** The A1 cube contains M140 S65 and M190 S65. Both Textured PEI settings are 65 °C for Bambu PLA Basic and the inherited threshold is 45 °C. Six Linux GCodeProcessor cases confirmed the whole-degree comparison including equality, disabled thresholds and separate R waits. Bed review now compares the file peak with each flagged slot and its plate settings. No temperatures, warning levels or export rules changed. Swift syntax was checked locally. Device review remains open.
 
-Next check #17435 on the IR3 V2. Verify which bed edge the belt can pass, keep all other limits active and test plate assignment with multiple rows. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Belt boundaries](orcapad/tests/BeltLimitChecks.cpp) on 2026-12-28 reproduced four false area errors in twelve small Linux exports. After the targeted #17435 backport, all ten edge selections and twelve exports passed, including finite beds, reversed axes and closed sides. The IR3 V2 maps belt travel to Z and retains both XY checks. [Bridge snapshots](orcapad/tests/PlateRowChecks.cpp) reproduced a 3 m strip on plate 4 being assigned to plate 2. The patched bridge kept it on plate 4 and passed column, selection, lock, gap and off-bed controls. The strip used the IR3 V2 dimensions and was not sliced. The host checks reused cached engine objects.
+
+Next compare native modifier painting (#18078) and G-code navigation (#17171) against the active client. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
