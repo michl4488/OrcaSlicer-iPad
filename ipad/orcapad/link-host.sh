@@ -26,9 +26,21 @@ if [[ "${2:-}" == --presets ]]; then
         "$here/tests/PresetCompatibilityChecks.cpp" "$archive" "${libs[@]}" -o "$output"
     exit 0
 fi
-if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:-}" == --recipe || "${2:-}" == --package || "${2:-}" == --desktop-profiles || "${2:-}" == --desktop-fixes || "${2:-}" == --geometry || "${2:-}" == --output ]]; then
-    test_source="$here/tests/PaintStrokeChecks.cpp"
-    if [[ "$2" == --edits ]]; then test_source="$here/tests/ModelEditChecks.cpp"; fi
+case "${2:-}" in
+    --stroke) test_source=PaintStrokeChecks ;;
+    --edits) test_source=ModelEditChecks ;;
+    --grid) test_source=GridChecks ;;
+    --recipe) test_source=RecipeChecks ;;
+    --package) test_source=PlatePackageChecks ;;
+    --desktop-profiles) test_source=DesktopProfileChecks ;;
+    --desktop-fixes) test_source=DesktopFixChecks ;;
+    --geometry) test_source=GeometryChecks ;;
+    --output) test_source=OutputChecks ;;
+    --support) test_source=SupportChecks ;;
+    *) test_source="" ;;
+esac
+if [[ -n "$test_source" ]]; then
+    test_source="$here/tests/$test_source.cpp"
     # Link staged objects first so their unpatched archive members stay unused.
     stage="$(mktemp -d "${TMPDIR:-/tmp}/ipad-paint.XXXXXXXX")"
     trap 'rm -rf "$stage"' EXIT
@@ -39,17 +51,12 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
         (cd "$stage" && git apply --no-index --whitespace=error "$here/relabel.patch")
     fi
     if [[ "$2" == --recipe ]]; then
-        test_source="$here/tests/RecipeChecks.cpp"
         (cd "$stage" && git apply --no-index --whitespace=error "$here/recipe-bridge.patch")
         (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/restore-profiles.patch")
     fi
     engine_src=""
     extra=()
-    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes || "$2" == --geometry || "$2" == --output ]]; then
-        test_source="$here/tests/DesktopProfileChecks.cpp"
-        if [[ "$2" == --desktop-fixes ]]; then test_source="$here/tests/DesktopFixChecks.cpp"; fi
-        if [[ "$2" == --geometry ]]; then test_source="$here/tests/GeometryChecks.cpp"; fi
-        if [[ "$2" == --output ]]; then test_source="$here/tests/OutputChecks.cpp"; fi
+    if [[ "$2" == --desktop-profiles || "$2" == --desktop-fixes || "$2" == --geometry || "$2" == --output || "$2" == --support ]]; then
         bash "$here/stage-engine.sh" "$stage"
         engine_src="$stage/upstream/orcaslicer/src"
         core="$engine_src/libslic3r"
@@ -57,7 +64,7 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
         if [[ "$2" != --desktop-profiles ]]; then
             extra+=("$core/LayerRegion.cpp" "$core/PerimeterGenerator.cpp" "$core/Arachne/SkeletalTrapezoidation.cpp")
         fi
-        if [[ "$2" == --output || "$2" == --desktop-fixes ]]; then
+        if [[ "$2" == --output || "$2" == --desktop-fixes || "$2" == --support ]]; then
             extra+=("$core/GCode.cpp" "$core/GCode/GCodeProcessor.cpp" "$core/GCode/SeamPlacer.cpp")
         fi
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
@@ -66,12 +73,10 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
         done
     fi
     if [[ "$2" == --grid ]]; then
-        test_source="$here/tests/GridChecks.cpp"
         (cd "$stage" && git apply --no-index --whitespace=error "$here/grid-bridge.patch")
         cp "$here/GridCopies.hpp" "$stage/Bridge/engine-cxx/"
     fi
     if [[ "$2" == --package ]]; then
-        test_source="$here/tests/PlatePackageChecks.cpp"
         cp "$here/PlateArchive.hpp" "$stage/Bridge/engine-cxx/"
         for patch in thermal package open-plate recipe-bridge restore-profiles; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")

@@ -457,6 +457,10 @@ def check_engine(stage):
                ["remove_preset_files(", "discard_file"])
     check_text(engine / "Preset.hpp", forbidden=["discard_file"])
     check_text(engine / "PrintObject.cpp", ["if (layer_idx > 0)\n                        combine[layer_idx - 1] = num_layers;"])
+    obj = (engine / "PrintObject.cpp").read_text()
+    support = obj.split("void PrintObject::generate_support_material(", 1)[1].split("this->set_done(posSupportMaterial)", 1)[0]
+    require("this->clear_overhangs_for_lift();" in support and "if (this->supports_depend_on_walls())" in obj
+            and "posSimplifySupportPath, posDetectOverhangsForLift });" in obj, "support invalidation")
     check_text(engine / "Arachne/SkeletalTrapezoidation.cpp", ["&& is_odd"],
                ["Reversing even wall line causes"])
     check_text(engine / "PrintObject.cpp", ["std::move(region_tops[idx_layer][region_id])"])

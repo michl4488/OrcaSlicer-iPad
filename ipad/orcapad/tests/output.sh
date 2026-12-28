@@ -3,7 +3,7 @@
 # Export only into an isolated Linux test directory. No printer access.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-exe="${1:?pass the executable linked with --output}"
+exe="${1:?pass the executable linked with --output or --support}"
 [[ -x "$exe" ]]
 work="$(mktemp -d "${TMPDIR:-/tmp}/ipad-output.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT

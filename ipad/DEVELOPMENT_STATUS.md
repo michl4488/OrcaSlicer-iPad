@@ -29,7 +29,12 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 - **#18593** Twenty failing seam cases cleared. Across both generators, three wall orders, two directions and internal reversal on/off, exported starts on two layers matched placement within 0.01 mm.
 - **A1 control** The 20 mm cube produced 100 layers with all 16,586 commands unchanged. Only the timestamp differed. Critical warning 1000C001 persisted. This compares two host runs, with no independent desktop or physical validation.
 
-Next check #18618 support regeneration after wall changes and whether #18367 reaches the offline client. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Support and startup checks](orcapad/tests/SupportChecks.cpp) on 2026-12-28 passed 4 of 17 cases before the backport and all 17 afterwards on Linux.
+
+- [#18618](https://github.com/OrcaSlicer/OrcaSlicer/commit/ee475e20f304b3e564055f381556124cd6728708) reproduced in the pinned incremental engine. All five edited prints now match fresh support paths. Seven dependency controls, two travel lift and two enforced-layer cases passed. The current bridge creates a fresh Print per slice and already passed its control. Changing the imported pillar model from two to four walls changed A1 tree support extrusion commands from 2,615 to 2,678 and matched a fresh import. Critical warning 1000C001 remains visible.
+- [#18367](https://github.com/OrcaSlicer/OrcaSlicer/commit/8c5d175da33bc92ed3635bf4fb3013746c5cc807) concerns the wxWidgets startup and Boost file sink. Neither is linked by the offline app. With a sentinel file occupying the log directory, resource setup, preset loading and all three slices succeeded and preserved the file. No desktop logging code was imported. Physical app launch remains unverified.
+
+Next check #18602 plate coordinates and #17435 build limits for bundled belt printers. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits. Keep 1000C001 under review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

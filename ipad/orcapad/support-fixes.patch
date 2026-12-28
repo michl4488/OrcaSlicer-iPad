@@ -1,0 +1,48 @@
+diff --git a/src/libslic3r/Print.hpp b/src/libslic3r/Print.hpp
+--- a/src/libslic3r/Print.hpp
++++ b/src/libslic3r/Print.hpp
+@@ -509,2 +509,4 @@
+     bool                        has_support()           const { return has_support(m_config); }
++    // Whether the supports read the walls and the infill areas: to leave out bridges or to make room for thick ones.
++    bool                        supports_depend_on_walls() const;
+     bool                        has_raft()              const { return has_raft(m_config); }
+diff --git a/src/libslic3r/PrintObject.cpp b/src/libslic3r/PrintObject.cpp
+--- a/src/libslic3r/PrintObject.cpp
++++ b/src/libslic3r/PrintObject.cpp
+@@ -965,2 +965,6 @@
+         this->clear_support_layers();
++        // With supports only enforced on the first layers, the tree supports detect no overhangs and use what the
++        // layers hold. Clear what posDetectOverhangsForLift left there in the previous slice. It runs again after this
++        // step.
++        this->clear_overhangs_for_lift();
+
+@@ -1505,2 +1509,4 @@
+             || opt_key == "inner_wall_line_width"
++            // Overhanging walls are as wide as the bridge lines.
++            || opt_key == "bridge_line_width"
+             || opt_key == "infill_wall_overlap"
+@@ -1686,3 +1692,2 @@
+             //BBS
+-            || opt_key == "bridge_line_width"
+             || opt_key == "bridge_density"
+@@ -1875,2 +1880,9 @@
+
++bool PrintObject::supports_depend_on_walls() const
++{
++    const bool leaves_out_bridges = is_tree(m_config.support_type.value) ? m_config.max_bridge_length.value > 0. :
++                                                                           m_config.bridge_no_support.value;
++    return this->has_support() && (leaves_out_bridges || m_config.thick_bridges.value);
++}
++
+ bool PrintObject::invalidate_step(PrintObjectStep step)
+@@ -1883,2 +1895,4 @@
+         invalidated |= m_print->invalidate_steps({ psSkirtBrim });
++        if (this->supports_depend_on_walls())
++            invalidated |= this->invalidate_step(posSupportMaterial);
+     } else if (step == posPrepareInfill) {
+@@ -1902,3 +1916,4 @@
+     } else if (step == posSupportMaterial) {
+-        invalidated |= this->invalidate_steps({ posSimplifySupportPath });
++        // The supports clear the overhangs of posDetectOverhangsForLift and may leave their own.
++        invalidated |= this->invalidate_steps({ posSimplifySupportPath, posDetectOverhangsForLift });
+         invalidated |= m_print->invalidate_steps({ psSkirtBrim });
