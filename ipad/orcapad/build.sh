@@ -96,6 +96,8 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/grid-ui.patch"
     git apply --no-index --whitespace=error "$here/recipe-bridge.patch"
     git apply --no-index --whitespace=error "$here/recipe-ui.patch"
+    git apply --no-index --whitespace=error "$here/relabel.patch"
+    git apply --no-index --whitespace=error "$here/paint-change.patch"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path
@@ -118,7 +120,7 @@ PYTHON
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
     cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
-    cp "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
+    cp "$here/PaintChange.swift" "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/GridCopies.swift" "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/
     cp "$here/CameraGesturePair.swift" Sources/OrcaPad/Viewer/

@@ -36,6 +36,9 @@ if [[ "${2:-}" == --stroke || "${2:-}" == --edits || "${2:-}" == --grid || "${2:
     pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
     git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
     (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
+    if [[ "$2" == --stroke ]]; then
+        (cd "$stage" && git apply --no-index --whitespace=error "$here/relabel.patch")
+    fi
     if [[ "$2" == --recipe ]]; then
         test_source="$here/tests/RecipeChecks.cpp"
         (cd "$stage" && git apply --no-index --whitespace=error "$here/recipe-bridge.patch")

@@ -223,6 +223,14 @@ def check_height_edits(client):
 
 
 def check_pencil(client):
+    check_text(client / "Features/Plate/PlateTabView.swift", ["PaintChangeSheet(target: target)", "paint.edit"])
+    check_text(client / "Viewer/PaintChange.swift",
+               ["target.paint.matches(document.paintTarget)", "target.slots == environment.presets.filamentSlots",
+                "target.config == environment.presets.configRevision", "await document.changePaint("])
+    check_text(client / "Stores/DocumentStore.swift", ["volumeID: allParts ? nil : target.volume"])
+    check_text(client.parent / "OrcaBridge/EnginePlater.swift", ["ipad_orca_relabel_paint(handle"])
+    check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
+               ["face.is_split()", "selector.relabel(mapping)", "if (!annotation->set(selector))"])
     check_text(client / "Features/Plate/PlateTabView.swift",
                ["openBrush(.support, state: 2)", "openBrush(.seam)", "openBrush(.mmu)",
                 "slots.prefix(PencilBrush.maxSlots)", "onPencilDoubleTap: pencilDoubleTap",

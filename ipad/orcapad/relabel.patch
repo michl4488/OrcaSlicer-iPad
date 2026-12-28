@@ -1,0 +1,91 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -6428,4 +6428,73 @@
+                                    orca_revision *out_revision) {
+     return paint_spheres(plater, object_id, volume_id, layer, state, dabs, count, out_revision, true);
++}
++
++// iPad Orca. Adapt TriangleSelector::remap_triangle_state for partial brush
++// strokes. A valid split parent has no editable state (get_state and set_state
++// require leaves). Keep OrcaSlicer's native split tree and serialization.
++class IpadPaintSelector final : public Slic3r::TriangleSelector {
++public:
++    using TriangleSelector::TriangleSelector;
++
++    bool relabel(const Slic3r::EnforcerBlockerStateMap &mapping) {
++        bool changed = false;
++        for (auto &face : m_triangles) {
++            if (!face.valid() || face.is_split()) continue;
++            const auto state = face.get_state();
++            const auto next = mapping.at(static_cast<size_t>(state));
++            if (next == state) continue;
++            face.set_state(next);
++            changed = true;
++        }
++        return changed;
++    }
++};
++
++orca_result ipad_orca_relabel_paint(orca_plater *plater, orca_object_id object_id,
++                                    orca_volume_id volume_id, uint8_t layer,
++                                    int32_t from, int32_t to, uint8_t swap,
++                                    orca_revision *out_revision) {
++    constexpr const char *operation = "ipad_orca_relabel_paint";
++    if (out_revision) *out_revision = 0;
++    if (!plater)
++        return orcapad_fail(ORCA_STATUS_INVALID_HANDLE, operation, "Missing plater.");
++    using State = Slic3r::EnforcerBlockerType;
++    const int limit = layer == ORCA_PAINT_MMU ? int(State::ExtruderMax) :
++                      layer == ORCA_PAINT_FUZZY ? 1 : 2;
++    if (!out_revision || layer > ORCA_PAINT_FUZZY || from < 1 || from > limit ||
++        to < 0 || to > limit || from == to || swap > 1 || (swap && !to))
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "Invalid paint replacement.");
++    return orcapad_guard(operation, [&]() -> orca_result {
++        auto *object = plater_obj(plater, object_id);
++        if (!object)
++            return orcapad_fail(ORCA_STATUS_NOT_FOUND, operation, "Object not found.");
++        if (!orcapad_revision_available(*plater))
++            return orcapad_fail(ORCA_STATUS_INTERNAL_INVARIANT, operation, "Revision exhausted.");
++        Slic3r::EnforcerBlockerStateMap mapping;
++        for (size_t i = 0; i < mapping.size(); ++i) mapping[i] = static_cast<State>(i);
++        mapping[from] = static_cast<State>(to);
++        if (swap) mapping[to] = static_cast<State>(from);
++        std::unique_ptr<OrcapadMutation> mutation;
++        for (auto *volume : object->volumes) {
++            if (!volume->is_model_part() || (volume_id && volume->id().id != volume_id)) continue;
++            auto failure = orcapad_ok();
++            auto *annotation = orcapad_paint_annotation(volume, layer, operation, &failure);
++            if (!annotation) return failure;
++            if (annotation->empty()) continue;
++            IpadPaintSelector selector(volume->mesh());
++            selector.deserialize(annotation->get_data(), false);
++            if (!selector.relabel(mapping)) continue;
++            if (!mutation)
++                mutation = std::make_unique<OrcapadMutation>(*plater, swap ? "Swap paint" :
++                                                            to ? "Replace paint" : "Erase paint state");
++            if (!annotation->set(selector))
++                return orcapad_fail(ORCA_STATUS_ENGINE_FAILURE, operation, "Paint could not be updated.");
++        }
++        if (!mutation)
++            return orcapad_fail(ORCA_STATUS_NOT_FOUND, operation, "No matching paint on these parts.");
++        orcapad_touch_object(*plater, object_id);
++        *out_revision = mutation->commit();
++        return orcapad_ok();
++    });
+ }
+
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -862,4 +862,10 @@
+                                    const ipad_orca_paint_dab *dabs, uint32_t count,
+                                    orca_revision *out_revision);
++
++/// Replace, erase or swap a painted state. Volume 0 covers every part of this object.
++orca_result ipad_orca_relabel_paint(orca_plater *plater, orca_object_id object_id,
++                                    orca_volume_id volume_id, uint8_t layer,
++                                    int32_t from, int32_t to, uint8_t swap,
++                                    orca_revision *out_revision);
+
+ /// Removes every stroke from one layer (one undo step).

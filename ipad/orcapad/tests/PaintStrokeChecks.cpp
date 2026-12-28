@@ -35,6 +35,7 @@ int main()
     orca_scene_snapshot scene{};
     expect(orca_plater_snapshot(plater, &scene));
     const auto volume = scene.objects[0].volumes[0].id;
+    const auto instance = scene.objects[0].instances[0].id;
     const auto baseline = scene.undo_count;
     orca_scene_snapshot_dispose(&scene);
     auto history = [&](uint32_t undo, uint32_t redo) {
@@ -158,6 +159,53 @@ int main()
     expect(orca_plater_undo(plater, &revision));
     history(6, 1);
     check(faces(ORCA_PAINT_SUPPORT, 2) == painted, "long stroke undo");
+    // The same painted triangle splits must survive a state change, including
+    // extended OrcaSlicer states above 17. Other layers keep their exact mesh.
+    auto change = [&](orca_volume_id part, uint8_t layer, int from, int to, bool swap = false) {
+        expect(ipad_orca_relabel_paint(plater, object, part, layer, from, to, swap, &revision));
+    };
+    for (const auto &bad : std::vector<std::array<int, 3>>{{0, 1, 0}, {7, 0, 1}, {7, 7, 0}, {7, 33, 0}}) {
+        expect(ipad_orca_relabel_paint(plater, object, volume, ORCA_PAINT_MMU,
+                                      bad[0], bad[1], bad[2], &rejected), ORCA_STATUS_INVALID_ARGUMENT);
+        check(rejected == 0, "bad state issued revision");
+    }
+    expect(ipad_orca_relabel_paint(plater, object, volume, ORCA_PAINT_MMU, 3, 1, 0, &rejected),
+           ORCA_STATUS_NOT_FOUND);
+    history(6, 1);
+    change(volume, ORCA_PAINT_MMU, 7, 32);
+    history(7, 0);
+    check(faces(ORCA_PAINT_MMU, 32) == painted, "replace split color");
+    change(volume, ORCA_PAINT_SEAM, 1, 2);
+    check(faces(ORCA_PAINT_SEAM, 2) == painted && faces(ORCA_PAINT_MMU, 32) == painted,
+          "relabel one layer");
+    change(volume, ORCA_PAINT_MMU, 32, 0);
+    check(faces(ORCA_PAINT_MMU, 32).empty(), "color erasure");
+    expect(orca_plater_undo(plater, &revision));
+    check(faces(ORCA_PAINT_MMU, 32) == painted, "restore split color");
+
+    orca_volume_id second = 0;
+    expect(orca_plater_volume_add_shape(plater, object, instance, ORCA_VOLUME_PART, ORCA_SHAPE_CUBE,
+                                         10, &second, &revision));
+    expect(orca_plater_volume_paint_fill(plater, object, second, ORCA_PAINT_SUPPORT,
+                                         113, 95, 10, 0, 0, -1, 30, 0, 1, &revision));
+    auto secondIs = [&](int state) {
+        orca_paint_mesh mesh{};
+        expect(orca_plater_volume_paint(plater, object, second, ORCA_PAINT_SUPPORT, &mesh));
+        check(mesh.count > 0, "second part paint");
+        for (uint32_t i = 0; i < mesh.count; ++i)
+            check(mesh.triangles[i].state == state, "second part state");
+        orca_paint_mesh_dispose(&mesh);
+    };
+    change(0, ORCA_PAINT_SUPPORT, 1, 2, true);
+    check(faces(ORCA_PAINT_SUPPORT, 1) == painted, "swap first part");
+    secondIs(2);
+    expect(orca_plater_undo(plater, &revision));
+    check(faces(ORCA_PAINT_SUPPORT, 2) == painted, "undo whole-object swap");
+    secondIs(1);
+    expect(orca_plater_redo(plater, &revision));
+    change(volume, ORCA_PAINT_SUPPORT, 1, 0);
+    check(faces(ORCA_PAINT_SUPPORT, 1).empty(), "erase selected part");
+    secondIs(2);
     orca_plater_free(plater);
     std::puts("Paint stroke checks passed");
 }

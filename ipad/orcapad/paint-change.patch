@@ -1,0 +1,77 @@
+diff --git a/Sources/OrcaBridge/EnginePlater.swift b/Sources/OrcaBridge/EnginePlater.swift
+--- a/Sources/OrcaBridge/EnginePlater.swift
++++ b/Sources/OrcaBridge/EnginePlater.swift
+@@ -129,4 +129,6 @@
+                        hit: SIMD3<Double>, viewDir: SIMD3<Double>,
+                        angleDeg: Double, propagate: Bool, state: Int32)
++        case changePaint(objectID: ObjectID, volumeID: VolumeID?, layer: PaintLayer,
++                         from: Int32, to: Int32, swap: Bool)
+         /// Removes every stroke of one paint layer.
+         case paintReset(objectID: ObjectID, volumeID: VolumeID, layer: PaintLayer)
+@@ -1387,4 +1389,11 @@
+                         &rawA, &rawB, action, &mutationRevision),
+                     operation: "assembly action"
++                )
++
++            case .changePaint(let objectID, let volumeID, let layer, let from, let to, let swap):
++                try BridgeResult.consume(
++                    ipad_orca_relabel_paint(handle, objectID.rawValue, volumeID?.rawValue ?? 0,
++                                            layer.rawValue, from, to, swap ? 1 : 0, &mutationRevision),
++                    operation: "edit paint"
+                 )
+
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -1839,4 +1839,13 @@
+             )
+         }
++    }
++
++    func changePaint(_ target: PaintTarget, allParts: Bool, from: Int32, to: Int32, swap: Bool) async -> Bool {
++        guard !isBusy, target.matches(paintTarget) else { return false }
++        return await applyMutation(
++            .changePaint(objectID: target.selection.objectID, volumeID: allParts ? nil : target.volume,
++                         layer: target.layer, from: from, to: to, swap: swap),
++            operation: "edit paint"
++        ) != nil
+     }
+
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -3134,4 +3134,20 @@
+     let supportEnabled: Bool
+     @State private var pendingClear: PaintTarget?
++    @Environment(AppEnvironment.self) private var environment
++    @State private var editingPaint: PaintChangeTarget?
++
++    private func editPaint() {
++        guard let paint = document.paintTarget, !document.isBusy else { return }
++        let used = document.paintTriangles.reduce(into: Set<Int32>()) { result, triangle in
++            let value = Int32(triangle.state)
++            if value > 0 && value <= (layer == .mmu ? Int32(PencilBrush.maxSlots) : 2) {
++                result.insert(value)
++            }
++        }
++        editingPaint = PaintChangeTarget(paint: paint, part: targetName, partCount: parts.count,
++                                         slots: slots, config: environment.presets.configRevision,
++                                         used: used.sorted())
++    }
++
+     private var layer: EnginePlater.PaintLayer { document.paintLayer }
+
+@@ -3231,4 +3247,13 @@
+                 .accessibilityLabel("Eraser")
+                 .accessibilityAddTraits(document.paintState == 0 ? .isSelected : [])
++                if layer != .fuzzy {
++                    Button(action: editPaint) {
++                        Image(systemName: "arrow.left.arrow.right").frame(width: 44, height: 44)
++                    }
++                    .disabled(document.paintTarget == nil || document.isBusy)
++                    .accessibilityLabel("Replace, swap or erase paint")
++                    .accessibilityIdentifier("paint.edit")
++                    .sheet(item: $editingPaint) { target in PaintChangeSheet(target: target) }
++                }
+                 Button(role: .destructive) { pendingClear = document.paintTarget } label: {
+                     Image(systemName: "trash").frame(width: 44, height: 44)
