@@ -70,7 +70,9 @@ The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction)
 
 [A1 acceleration controls](orcapad/HOST_RESULTS.md#a1-acceleration-controls) isolated the excess desktop S commands to process travel. Matching machine and process limits at 6000 gave identical Cube command streams including progress timing. This is a diagnostic control only. Keep the A1 guard and 1000C001 review.
 
-Next verify the conditional timelapse and G39 paths against documented A1 behavior and retain review wherever the firmware semantics are unknown. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[A1 layer scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) matched the pinned template on all 100 sections of the retained host Cube, a sliced archive and its plain readback. Focused checks detected changed guards, motion, timing and missing blocks. Manufacturer documentation and physical firmware behavior remain unverified. Keep conditional movements under review.
+
+Next check cooling and extrusion commands in the retained exports. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

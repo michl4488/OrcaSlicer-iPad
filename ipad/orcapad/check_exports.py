@@ -69,11 +69,13 @@ def checked_lines(source, size, expected):
         raise ValueError("Incomplete G-code or invalid plate checksum")
 
 
-def inspect_input(path, index, info):
-    limits = A1Limits()
+def inspect_input(path, index, info, template=None):
+    limits = A1Limits(template)
     row = read_plate(path, index, info, limits)
     info["progress"] = limits.progress.finish(info["settings"], row["layers"])
     info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
+    info["layer_scripts"] = limits.scripts.summary(info["settings"], row["layers"])
+    info["script_digest"] = limits.scripts.stream.digest()
     info["object_xy"] = limits.xy.summary()
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
     return row
@@ -131,7 +133,10 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     if before[0][:2] == before[1][:2]:
         raise ValueError("Choose distinct comparison files")
     details = [{}, {}]
-    rows = [inspect_input(ipad, ipad_plate, details[0]), inspect_input(desktop, desktop_plate, details[1])]
+    machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
+    template = machine["time_lapse_gcode"] if machine is not None else None
+    rows = [inspect_input(ipad, ipad_plate, details[0], template),
+            inspect_input(desktop, desktop_plate, details[1], template)]
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -141,6 +146,8 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
         "bed_peak": "bed_peak_c", "vitrification": "vitrification_c",
     }
     differences = [name for name, key in fields.items() if left[key] != right[key]]
+    if details[0]["script_digest"] != details[1]["script_digest"]:
+        differences.append("layer_scripts")
     a, b = [info["settings"] for info in details]
     # Do not publish machine templates, paths or values from user profiles.
     changed = sorted(key for key in a.keys() | b.keys() if a.get(key) != b.get(key))
@@ -163,7 +170,6 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     if "commands" in differences and not groups:
         groups.append("interleaving")
     review = {}
-    machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
     for platform, row, detail in zip(("host" if host else "ipad", "desktop"), rows, details):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
@@ -174,7 +180,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
                 if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("progress", "object_xy", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("progress", "object_xy", "layer_scripts", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or

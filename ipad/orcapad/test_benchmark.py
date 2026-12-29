@@ -340,6 +340,97 @@ class OfflineTests(unittest.TestCase):
         left.write_text(self.sample().replace("; printing object fixture", "; omitted"))
         self.assertIn("object_markers", compare_exports(left, right)["inputs"]["ipad"]["limit_issues"])
 
+    def test_conditional_script_audit(self):
+        # Compact independent fixture for sparse checkouts without system profiles.
+        template = """; SKIPPABLE_START
+M1002 judge_flag timelapse_record_flag
+M622 J1
+G1 Z{max_layer_z + 0.4}
+G1 X0 Y{first_layer_center_no_wipe_tower[1]} F18000
+G1 X-48.2 F3000
+G1 X0 F18000
+M623
+{if layer_num == 2}
+G0 X261 Y250 F20000
+G39 S1
+{endif}
+{if !in_head_wrap_detect_zone}
+M622 J1
+{if layer_num > 2}
+G39.3 S1
+{endif}
+M623
+{endif}
+; SKIPPABLE_END"""
+        machine = dict.fromkeys(TEMPLATES, "")
+        machine["time_lapse_gcode"] = template
+        prefix, body = self.sample().split("; CONFIG_BLOCK_END")
+        prefix += "; print_sequence = by layer\n; spiral_mode = 0\n"
+        prefix += "".join(f"; {key} = {json.dumps(value)[1:-1]}\n" for key, value in machine.items())
+        prefix += "; CONFIG_BLOCK_END" + body.partition("; Z_HEIGHT:")[0]
+
+        def fixture(mass=True):
+            rows = []
+            for n, z in enumerate(("0.6", "0.8", "1", "1.2"), 1):
+                rows.extend([f"; Z_HEIGHT: {n / 5}", f"M73 L{n}", "; printing object fixture",
+                             "G1 X4 Y4", "G1 X5 Y5 E0.3", "; SKIPPABLE_START", "M1002 judge_flag timelapse_record_flag",
+                             "M622 J1", f"G1 Z{z}", "G1 X0 Y128 F18000", "G1 X-48.2 F3000 ; park",
+                             "G1 X0 F18000", f"M73 P{n} R1", "M623"])
+                if n == 3:
+                    rows.extend(["G0 X261 Y250 F20000", "G39 S1"])
+                if mass:
+                    rows.append("M622 J1")
+                    if n > 3:
+                        rows.append("G39.3 S1")
+                    rows.append("M623")
+                rows.extend(["; SKIPPABLE_END", "G1 X5 Y5", "; stop printing object fixture"])
+            return prefix + "\n".join(rows) + "\nM73 P100 R0\n; filament used [mm] = 1.2\n"
+
+        left, right = self.root / "host.gcode.3mf", self.root / "desktop.gcode"
+        data = fixture()
+        right.write_text(data)
+        with patch("check_exports.a1_inputs", return_value={"machine": machine}):
+            def compare(content):
+                with zipfile.ZipFile(left, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr("Metadata/plate_1.gcode", content)
+                report = compare_exports(left, right, host=True, templates=True)
+                self.assertEqual(report["comparison"], "review")
+                self.assertFalse(report["printer_limits_verified"])
+                self.assertNotIn("private", json.dumps(report))
+                return report["inputs"]["host"], report["differences"]
+
+            for mass in (True, False):
+                row, diff = compare(fixture(mass))
+                self.assertEqual("layer_scripts" in diff, not mass)
+                self.assertEqual(row["layer_scripts"], dict(blocks=4, template_matches=4,
+                                 mass_check_branch=mass, timelapse_parks=4, probe_positions=1,
+                                 g39=1, g39_3=int(mass)))
+                self.assertEqual(set(row["limit_issues"]), {"conditional_firmware_review",
+                                 "script_xy_outside", "script_xy_unknown"})
+            def change(before, after):
+                commands = data[len(prefix):]
+                self.assertIn(before, commands)
+                return prefix + commands.replace(before, after, 1)
+
+            for before, after in [
+                ("M622 J1", "M622 J0"), ("G1 Z1.2", "G1 Z1.1"),
+                ("M73 P1 R1", "M73 L1"), ("G1 Z0.6", "G1 Z@Z"), ("Y128", "Y130"), ("Y128", "Y300"),
+                ("X-48.2", "X-49"), ("X261", "X262"), ("G39 S1", "G39.3 S1"),
+                ("G39.3 S1", "G392 S0"), ("G39 S1", "M1002 private"),
+                ("M623\n; SKIPPABLE_END", "; SKIPPABLE_END"),
+                ("M622 J1\nG39.3 S1\nM623\n", ""),
+            ]:
+                with self.subTest(before=before, after=after):
+                    row, diff = compare(change(before, after))
+                    self.assertIn("script_commands", row["limit_issues"])
+                    self.assertIn("layer_scripts", diff)
+            row, _ = compare(change("; SKIPPABLE_START", "G91\n; SKIPPABLE_START"))
+            self.assertIn("script_coordinate_mode", row["limit_issues"])
+            row, _ = compare(change("; SKIPPABLE_START", ""))
+            self.assertIn("script_coverage", row["limit_issues"])
+            row, _ = compare(data + "G39.3 S1\n")
+            self.assertIn("unmarked_probe", row["limit_issues"])
+
     def test_progress_audit(self):
         left, right = self.root / "host.gcode", self.root / "desktop.gcode"
         sample = self.sample()

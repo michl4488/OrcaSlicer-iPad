@@ -85,7 +85,7 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
                     checkpoints.append((commands.digest(), motions.digest()))
                 heights.append(float(line.partition(":")[2]))
             elif limits is not None and line.startswith(";"):
-                limits.xy.marker(line, line_number, len(heights))
+                limits.marker(line, line_number, heights)
             elif line and not line.startswith(";"):
                 words = line.partition(";")[0].split()
                 # The pinned template uses space-separated targets. Never truncate a

@@ -4,6 +4,8 @@ from hashlib import sha256
 import math
 import re
 
+from a1_scripts import A1Scripts
+
 # BBL machine inheritance: fdm_machine_common -> fdm_bbl_3dp_001_common -> A1.
 LIMITS = {
     "M201": dict(X=12000, Y=12000, Z=1500, E=5000),
@@ -66,15 +68,26 @@ class A1Progress:
 
 
 class A1Limits:
-    def __init__(self):
+    def __init__(self, template=None):
         self.issues = {}
         self.xy = ObjectXY(self.issues)
+        self.scripts = A1Scripts(self.issues, template)
         self.seen = set()
         self.progress = A1Progress(self.issues)
         self.streams = {name: sha256() for name in ("M73", "M201", "M204", "other")}
         self.peaks = {}
 
+    def marker(self, text, line, heights):
+        self.xy.marker(text, line, len(heights))
+        if text == "; SKIPPABLE_START":
+            if not self.xy.absolute or not self.xy.mm:
+                self.issues.setdefault("script_coordinate_mode", dict(line=line, section=len(heights)))
+            self.scripts.begin(line, len(heights), heights[-1] if heights else None)
+        elif text == "; SKIPPABLE_END":
+            self.scripts.end(line, len(heights))
+
     def command(self, opcode, args, command, line, section):
+        self.scripts.observe(opcode, args, line, section)
         # Keep the original all-command digest authoritative, including ordering.
         self.streams.get(opcode, self.streams["other"]).update(command)
         if opcode == "M73":
