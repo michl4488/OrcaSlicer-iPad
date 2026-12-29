@@ -210,6 +210,26 @@ class OfflineTests(unittest.TestCase):
                 self.assertEqual(report["first_different_layer"], 1)
         self.assertEqual(ipad.read_text(), sample)
 
+    def test_export_sections(self):
+        left, right = self.root / "left.gcode", self.root / "right.gcode"
+        sample = self.sample() + "; Z_HEIGHT: 0.4\nN42 g1 X3 E0.2\n"
+        left.write_text(sample)
+        for variant, expected in [
+            (sample.replace("S40", "S39"), {"commands": 0}),
+            (sample.replace("X3", "X4"), {"commands": 2, "motions": 2}),
+            (sample.replace("S40", "S39").replace("X3", "X4"), {"commands": 0, "motions": 2}),
+            (sample.replace("X3", "X3 ; private"), {"commands": 2, "motions": 2}),
+            (sample.replace("; Z_HEIGHT: 0.4\n", ""), {}),
+            (sample + "; private\n", {}),
+            (self.sample(), {"commands": 2, "motions": 2}),
+        ]:
+            right.write_text(variant)
+            result = compare_exports(left, right)
+            self.assertEqual(result["first_different_section"], expected)
+            self.assertNotIn("private", json.dumps(result))
+            if expected:
+                self.assertEqual(result["comparison"], "review")
+
     def test_compare_sliced_3mf(self):
         machine = self.root / "private.gcode.3mf"
         plain = self.root / "desktop.gcode"
@@ -241,6 +261,7 @@ class OfflineTests(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
         parsed = json.loads(output.getvalue())
         self.assertIn("motions", parsed["differences"])
+        self.assertEqual(parsed["first_different_section"], {"commands": 1, "motions": 1})
         self.assertTrue(parsed["inputs"]["desktop"]["warning_marker"])
         self.assertTrue(parsed["inputs"]["desktop"]["outside"])
         self.assertEqual(set(self.root.iterdir()), {machine, plain})

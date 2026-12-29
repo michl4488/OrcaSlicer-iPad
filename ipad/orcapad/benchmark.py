@@ -45,6 +45,7 @@ def inspect_gcode(path, *, audit=None, lines=None):
     heights = []
     motions = sha256()
     commands = sha256()
+    checkpoints = []
     moves = 0
     bed_max = 0
     with (path.open(encoding="utf-8") if lines is None else nullcontext(lines)) as stream:
@@ -77,6 +78,9 @@ def inspect_gcode(path, *, audit=None, lines=None):
             elif line.startswith("; filament used [mm] = "):
                 material = float(line.split("=", 1)[1])
             elif line.startswith("; Z_HEIGHT:"):
+                if audit is not None:
+                    # Prefix digests at each boundary locate the first divergence in one pass.
+                    checkpoints.append((commands.digest(), motions.digest()))
                 heights.append(float(line.partition(":")[2]))
             elif line and not line.startswith(";"):
                 words = line.partition(";")[0].split()
@@ -96,10 +100,10 @@ def inspect_gcode(path, *, audit=None, lines=None):
                     bed_max = max(bed_max, target)
                 command = (" ".join(words) + "\n").encode()
                 commands.update(command)
-                if words[0] in {"G0", "G1", "G2", "G3", "G17", "G18", "G19", "G20", "G21",
+                if opcode in {"G0", "G1", "G2", "G3", "G17", "G18", "G19", "G20", "G21",
                                 "G28", "G90", "G91", "G92", "M82", "M83"}:
                     motions.update(command)
-                    moves += int(any(w.startswith("E") for w in words[1:]) and words[0] in {"G1", "G2", "G3"})
+                    moves += int(any(w.upper().startswith("E") for w in words[command_index + 1:]) and opcode in {"G1", "G2", "G3"})
     if not version or not complete or not heights or not moves or not math.isfinite(material) or material <= 0:
         raise ValueError(f"Incomplete or unexpected OrcaSlicer export in {path}")
     if not all(math.isfinite(z) and z > 0 for z in heights):
@@ -116,6 +120,8 @@ def inspect_gcode(path, *, audit=None, lines=None):
     if audit is not None:
         audit["settings"] = settings
         audit["heights"] = heights
+        checkpoints.append((commands.digest(), motions.digest()))
+        audit["checkpoints"] = checkpoints
     return dict(bed_peak_c=bed_max, vitrification_c=threshold, thermal_review=bed_max >= threshold,
                 layers=len(heights), filament_mm=material, heights_sha256=fingerprint(heights),
                 motion_sha256=motions.hexdigest(), commands_sha256=commands.hexdigest(),

@@ -56,6 +56,8 @@ The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-wa
 
 [Full-overhang speed #18556](orcapad/tests/OverhangImportChecks.cpp) requires newer engine and schema changes. Both Linux bridge import paths dropped an explicit 12% override on 2.5.4. Desktop review now skips incompatible presets, and standalone preset JSON fails with an explanation. Host checks passed for neutral values, per-nozzle arrays, filament overrides, batch rollback and replacement protection. No change to slicing speeds. Vendor bundles, INI and 3MF are outside this check. The profile comparison now requires the POM additions only for the app catalog. The small test fixture and all 14,951 staged JSON files passed.
 
+The export comparator locates command and motion differences separately using per-layer prefix hashes. Six focused tests passed, including multi-plate input and numbered moves. A 100-layer A1 host export matched its own plate readback and correctly retained thermal review (65 °C vs 45 °C). A changed move in a temporary copy was located in section 50. This is a comparator control only.
+
 For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

@@ -137,6 +137,15 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
                   if pair[0] != pair[1]), None)
     if first is None and len(heights) != len(reference):
         first = min(len(heights), len(reference)) + 1
+    # Section zero precedes the first Z marker. Ignore section boundaries if
+    # the complete stream matches, e.g. when only a comment was moved.
+    sections = {}
+    for column, field in enumerate(("commands", "motions")):
+        if field not in differences:
+            continue
+        left_marks, right_marks = (info["checkpoints"] for info in details)
+        sections[field] = next((i for i, (x, y) in enumerate(zip(left_marks, right_marks))
+                                if x[column] != y[column]), min(len(left_marks), len(right_marks)))
     review = {}
     for platform, row, detail in zip(("ipad", "desktop"), rows, details):
         review[platform] = {key: row[key] for key in (
@@ -149,7 +158,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
-                inputs=review, printer_limits_verified=False)
+                first_different_section=sections, inputs=review, printer_limits_verified=False)
 
 
 def main(argv=None):
