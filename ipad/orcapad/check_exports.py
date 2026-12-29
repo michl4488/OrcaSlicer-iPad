@@ -76,6 +76,7 @@ def inspect_input(path, index, info, template=None):
     info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
     info["layer_scripts"] = limits.scripts.summary(info["settings"], row["layers"])
     info["script_digest"] = limits.scripts.stream.digest()
+    info["material_audit"] = limits.material.finish(info["settings"], row["filament_mm"])
     info["object_xy"] = limits.xy.summary()
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
     return row
@@ -180,7 +181,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
                 if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("progress", "object_xy", "layer_scripts", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("progress", "object_xy", "layer_scripts", "material_audit", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or

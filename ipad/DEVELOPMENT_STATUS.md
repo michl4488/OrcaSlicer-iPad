@@ -72,7 +72,9 @@ The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction)
 
 [A1 layer scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) matched the pinned template on all 100 sections of the retained host Cube, a sliced archive and its plain readback. Focused checks detected changed guards, motion, timing and missing blocks. Manufacturer documentation and physical firmware behavior remain unverified. Keep conditional movements under review.
 
-Next check cooling and extrusion commands in the retained exports. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[A1 extrusion and cooling](orcapad/HOST_RESULTS.md#a1-material-and-cooling) matched the retained Cube footer and archive readback. Focused offline checks caught malformed fan commands, first-layer and shutdown errors, invalid E mode, excess retractions and missing restores. Conditional calibration material remains under review.
+
+Next compare the emitted A1 start and shutdown sequences with the pinned machine templates, including heater targets, purge and fan shutdown. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
