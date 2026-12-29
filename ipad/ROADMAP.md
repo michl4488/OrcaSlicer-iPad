@@ -90,7 +90,7 @@ On a signed device, run the [touch, profile and preview checks](orcapad/README.m
 
 - [ ] Run a signed build on the reference iPad. Import an STL and inspect layers, travel and material estimates. Record the device, iPadOS version and build.
 - [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. The [aligned Cube control](orcapad/HOST_RESULTS.md#a1-acceleration-controls) matched all commands. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
-- [ ] Extend the [Cube extrusion, retraction and cooling checks](orcapad/HOST_RESULTS.md#a1-material-and-cooling) to the other fixtures. Verify A1 motion limits, start and end sequences in the original exporter.
+- [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the Pyramid timelapse warning behavior against the desktop UI and resolve remaining printer limits.
 - [ ] Export the file offline on the iPad. Compare the output with desktop OrcaSlicer and check the printer limits and machine commands before testing.
 - [ ] Obtain the user's confirmation of a successful A1 print from that file without desktop re-slicing. Development and validation must never connect to a printer or send a job.
 

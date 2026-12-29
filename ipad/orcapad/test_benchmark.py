@@ -430,6 +430,20 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(row["material_audit"]["peak_deposition_pwm"], 201)
         self.assertEqual(row["material_audit"]["final_part_pwm"], 0)
 
+    def test_pinned_end_lift(self):
+        from a1_machine import machine_commands
+        lift = """{if (max_layer_z + 100.0) < 256}
+G1 Z{max_layer_z + 100.0} F600
+G1 Z{max_layer_z +98.0}
+{else}
+G1 Z256 F600
+G1 Z256
+{endif}"""
+        self.assertEqual(machine_commands(lift, 155.8, 0), ["G1 Z255.8 F600", "G1 Z253.8"])
+        self.assertEqual(machine_commands(lift, 156, 0), ["G1 Z256 F600", "G1 Z256"])
+        self.assertIsNone(machine_commands("G1 X{unexpected}", 20, 128))
+        self.assertIsNone(machine_commands(lift.replace("{endif}", ""), 20, 128))
+
     def test_conditional_script_audit(self):
         # Compact independent fixture for sparse checkouts without system profiles.
         template = """; SKIPPABLE_START
@@ -452,12 +466,44 @@ G39.3 S1
 M623
 {endif}
 ; SKIPPABLE_END"""
-        machine = dict.fromkeys(TEMPLATES, "")
+        machine = dict.fromkeys(TEMPLATES, "; fixture")
         machine["time_lapse_gcode"] = template
+        machine["machine_start_gcode"] = """M140 S[bed_temperature_initial_layer_single]
+{if (filament_type[initial_no_support_extruder] == "PLA") && (nozzle_diameter != 0.2)}
+M109 S220 H300
+{else}
+M109 S250
+{endif}
+M83
+G1 E50 F200
+G29 A1 X{first_layer_print_min[0]} Y{first_layer_print_min[1]} I{first_layer_print_size[0]} J{first_layer_print_size[1]}
+M1002 set_filament_type:{filament_type[initial_no_support_extruder]}"""
+        machine["machine_end_gcode"] = """G1 Z{max_layer_z + 0.4} F900
+G1 X0 Y{first_layer_center_no_wipe_tower[1]} F18000
+M140 S0
+M106 S0
+M106 P2 S0
+M106 P3 S0
+M104 S0
+{if (max_layer_z + 100.0) < 256}
+G1 Z{max_layer_z + 100.0} F600
+{else}
+G1 Z256 F600
+{endif}
+M400
+M18 X Y Z"""
         prefix, body = self.sample().split("; CONFIG_BLOCK_END")
-        prefix += "; print_sequence = by layer\n; spiral_mode = 0\n"
+        prefix += ("; print_sequence = by layer\n; spiral_mode = 0\n; filament_type = PLA\n"
+                   "; nozzle_temperature = 220\n; nozzle_temperature_initial_layer = 220\n"
+                   "; textured_plate_temp = 65\n; textured_plate_temp_initial_layer = 65\n")
         prefix += "".join(f"; {key} = {json.dumps(value)[1:-1]}\n" for key, value in machine.items())
-        prefix += "; CONFIG_BLOCK_END" + body.partition("; Z_HEIGHT:")[0]
+        prefix += "; CONFIG_BLOCK_END" + body.partition("M83")[0]
+        startup = ("M205 X9.00 Y9.00 Z3.00 E3.00\nM140 S65\nM109 S220 H300\nM83\nG1 E50 F200\n"
+                   "G29 A1 X116 Y116 I24 J24\nM1002 set_filament_type:PLA\nM106 P3 S200\n"
+                   "G90\nG21\nM83\nM981 S1 P20000\nM106 S0\nM73 P0 R1\n")
+        shutdown = ("\nM106 S0\nM981 S0 P20000\nG1 Z1.2 F900\nG1 X0 Y128 F18000\nM140 S0\nM106 S0\n"
+                    "M106 P2 S0\nM106 P3 S0\nM104 S0\nG1 Z100.8 F600\nM400\nM18 X Y Z\n"
+                    "M73 P100 R0\n; filament used [mm] = 1.2\n")
 
         def fixture(mass=True):
             rows = []
@@ -474,7 +520,7 @@ M623
                         rows.append("G39.3 S1")
                     rows.append("M623")
                 rows.extend(["; SKIPPABLE_END", "G1 X5 Y5", "; stop printing object fixture"])
-            return prefix + "\n".join(rows) + "\nM140 S0\nM104 S0\nM73 P100 R0\n; filament used [mm] = 1.2\n"
+            return prefix + startup + "\n".join(rows) + shutdown
 
         left, right = self.root / "host.gcode.3mf", self.root / "desktop.gcode"
         data = fixture()
@@ -492,6 +538,7 @@ M623
             for mass in (True, False):
                 row, diff = compare(fixture(mass))
                 self.assertEqual("layer_scripts" in diff, not mass)
+                self.assertEqual(row["machine_sequences"], dict(startup=True, shutdown=True))
                 self.assertEqual(row["layer_scripts"], dict(blocks=4, template_matches=4,
                                  mass_check_branch=mass, timelapse_parks=4, probe_positions=1,
                                  g39=1, g39_3=int(mass)))
@@ -501,6 +548,25 @@ M623
                 commands = data[len(prefix):]
                 self.assertIn(before, commands)
                 return prefix + commands.replace(before, after, 1)
+
+            for before, after, phase in [
+                ("E50 F200", "E60 F200", "startup"),
+                ("S220 H300", "S250", "startup"),
+                ("X116 Y116 I24", "X250 Y116 I24", "startup"),
+                ("M106 P3 S200", "M106 P3 S255", "startup"),
+                ("M106 P2 S0", "", "shutdown"),
+                ("M106 P3 S0", "M106 P3 S180", "shutdown"),
+                ("M981 S0", "M981 S1", "shutdown"),
+                ("Z1.2 F900", "Z1.4 F900", "shutdown"),
+                ("Z100.8 F600", "Z256 F600", "shutdown"),
+                ("M18 X Y Z", "M18 X Y", "shutdown"),
+                ("M18 X Y Z", "M18 X Y Z\nM104 S180", "shutdown"),
+            ]:
+                with self.subTest(before=before, after=after):
+                    row, _ = compare(change(before, after))
+                    self.assertFalse(row["machine_sequences"][phase])
+                    self.assertIn(phase + "_sequence", row["limit_issues"])
+                    self.assertEqual(row["template_mismatches"], [])
 
             for before, after in [
                 ("M622 J1", "M622 J0"), ("G1 Z1.2", "G1 Z1.1"),

@@ -6,7 +6,7 @@ import re
 
 from a1_scripts import A1Scripts
 from a1_material import A1Material
-from a1_machine import A1Heaters
+from a1_machine import A1Heaters, A1Sequences
 
 # BBL machine inheritance: fdm_machine_common -> fdm_bbl_3dp_001_common -> A1.
 LIMITS = {
@@ -70,10 +70,11 @@ class A1Progress:
 
 
 class A1Limits:
-    def __init__(self, template=None):
+    def __init__(self, machine=None):
         self.issues = {}
         self.xy = ObjectXY(self.issues)
-        self.scripts = A1Scripts(self.issues, template)
+        self.scripts = A1Scripts(self.issues, machine["time_lapse_gcode"] if machine is not None else None)
+        self.sequences = A1Sequences(self.issues, machine) if machine is not None else None
         self.material = A1Material(self.issues)
         self.heaters = A1Heaters(self.issues)
         self.seen = set()
@@ -91,6 +92,8 @@ class A1Limits:
             self.scripts.end(line, len(heights))
 
     def command(self, opcode, args, command, line, section):
+        if self.sequences:
+            self.sequences.observe(opcode, args, line, section)
         self.heaters.observe(opcode, args, line, section, self.xy.active)
         self.scripts.observe(opcode, args, line, section)
         self.material.observe(opcode, args, line, section, self.xy.script)

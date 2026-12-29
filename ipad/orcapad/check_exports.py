@@ -69,13 +69,15 @@ def checked_lines(source, size, expected):
         raise ValueError("Incomplete G-code or invalid plate checksum")
 
 
-def inspect_input(path, index, info, template=None):
-    limits = A1Limits(template)
+def inspect_input(path, index, info, machine=None):
+    limits = A1Limits(machine)
     row = read_plate(path, index, info, limits)
     info["progress"] = limits.progress.finish(info["settings"], row["layers"])
     info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
     info["layer_scripts"] = limits.scripts.summary(info["settings"], row["layers"])
     info["script_digest"] = limits.scripts.stream.digest()
+    if limits.sequences:
+        info["machine_sequences"] = limits.sequences.finish(info["heights"], limits.scripts.center, info["settings"])
     info["heater_audit"] = limits.heaters.finish(row["layers"])
     if row["vitrification_c"] != 45:
         limits.issues["temperature_vitrification"] = dict(expected=45)
@@ -138,9 +140,8 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
         raise ValueError("Choose distinct comparison files")
     details = [{}, {}]
     machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
-    template = machine["time_lapse_gcode"] if machine is not None else None
-    rows = [inspect_input(ipad, ipad_plate, details[0], template),
-            inspect_input(desktop, desktop_plate, details[1], template)]
+    rows = [inspect_input(ipad, ipad_plate, details[0], machine),
+            inspect_input(desktop, desktop_plate, details[1], machine)]
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -184,7 +185,8 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
                 if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("progress", "object_xy", "layer_scripts", "material_audit", "heater_audit", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("progress", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
+                    "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
@@ -201,7 +203,7 @@ def main(argv=None):
     source.add_argument("--ipad", type=Path)
     source.add_argument("--host", type=Path, help="Label bridge output separately from real iPad output")
     parser.add_argument("--check-templates", action="store_true",
-                        help="Check all five embedded A1 templates against the local OrcaPad system catalog")
+                        help="Check embedded A1 templates and emitted startup, layer and shutdown commands against the local catalog")
     parser.add_argument("--desktop", required=True, type=Path)
     parser.add_argument("--ipad-plate", "--host-plate", type=int, help="One-based archive plate, required for multiple plates")
     parser.add_argument("--desktop-plate", type=int, help="One-based archive plate, required for multiple plates")

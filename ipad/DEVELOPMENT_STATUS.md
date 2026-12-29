@@ -76,7 +76,9 @@ The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction)
 
 The offline A1 heater audit found first-layer targets of 220 °C and 65 °C and unconditional heater shutoffs on the last layer in the retained Cube, sliced archive and plain readback. A conditional nozzle wait and the 45 °C PLA Basic threshold still require review. Seventeen focused tests passed, including missing shutoffs and an inflated temperature threshold.
 
-Next compare the complete emitted A1 startup, purge and shutdown sequences with the pinned machine templates. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Startup and shutdown](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) matched the pinned A1 templates across four fixtures and 398 layer blocks. The three fresh Linux diagnostics matched recorded desktop motion and material. Tests caught altered purge, park, fan, heater and motor commands. No firmware or physical behavior was tested.
+
+Next trace the Pyramid traditional timelapse fallback and compare the two warning codes with desktop export handling. Retain all warnings and the A1 acceleration guard. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

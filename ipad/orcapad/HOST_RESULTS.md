@@ -94,3 +94,18 @@ The pre-acceleration-fix host Cube, a retained sliced 3MF and its plain readback
 The retained Linux Cube had 1154.76488 mm of positive layer XY extrusion, 9.871 mm on the startup calibration line and 11.871 mm in a second line under the extrude calibration flag. Together these round to the [2.5.4 footer](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L3264-L3290) of 1176.51 mm. The conditional line may be skipped. This check excludes stationary purge commands.
 
 The file had 201 retractions and 200 restores, ending retracted by 0.8 mm. Split wipes reached 0.80001 mm within the accumulated five-decimal rounding interval. Part cooling was off during first-layer deposition, later reached PWM 255 and ended at zero. The separate archive and its plain readback agreed at 1177.36 mm with 212 retractions and 211 restores. These older files still flag M204, conditional movement and thermal review. No physical measurements.
+
+### A1 startup and shutdown
+
+Linux x86_64, 2026-12-30. The retained Cube, its earlier [material controls](#a1-material-and-cooling) and three new small diagnostics matched the 439 startup and 120 shutdown commands of the pinned machine templates. The new runs used the cached ABI 45 host library with the current GCode and LayerRegion objects. Source STL digests, layer counts, filament totals, ordered motions and commands outside M73/M201/M204 matched the [independent desktop capture](tests/a1-desktop-2.5.4.json). No fresh desktop or device build was used.
+
+| Fixture | Matching layer blocks | Filament (mm) | Retractions / restores | Peak deposition PWM / final PWM |
+| --- | ---: | ---: | ---: | ---: |
+| Cube (retained) | 100 | 1176.51 | 201 / 200 | 255 / 0 |
+| Pyramid | 98 | 565.40 | 187 / 186 | 255 / 0 |
+| Step | 100 | 1000.73 | 203 / 202 | 255 / 0 |
+| Hollow | 100 | 1276.54 | 343 / 342 | 255 / 0 |
+
+All ended retracted. Both heaters had unconditional final-layer shutdown commands. The first-layer requests were 220 °C at the nozzle and 65 °C at the bed. The H parameter of M109 S220 H300 was checked separately from S. The conditional wait, conditional XY and calibration, 1000C001, and the known desktop acceleration differences still require review. The retained pre-fix Cube also preserves the original M204 violations. The fresh runs had no M204 limit findings.
+
+Pyramid also raised 10018003 and 1000C003. The [pinned processor](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8505-L8515) emits both for unsupported traditional timelapse. The [bridge](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/Bridge/engine-cxx/orca_bridge.cpp#L8624-L8632) maps both levels to critical. Neither was suppressed. All test outputs remained diagnostic only.
