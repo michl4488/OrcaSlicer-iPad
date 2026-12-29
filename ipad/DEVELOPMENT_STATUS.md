@@ -46,7 +46,11 @@ The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-wa
 
 [Modifier painting #18078](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac5d7452b9ae5d10a09339ec09934c8ad20192bb) changes desktop wx selection and deletion of linked painted modifiers. The pinned ModelVolume lacks painted_modifier_host and is_painted_modifier(). The offline bridge uses facet annotations for support, seam and color. No matching deletion path exists to patch.
 
-Next evaluate full-overhang speed (#18556) and Generic POM (#18752) in the active settings and profile paths. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Generic POM](orcapad/tests/FilamentLibraryChecks.cpp) was absent from the pinned library. With [#18752](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9), the Linux bridge reported one selectable system entry on A1 and MK4 and no selectable base. Effective values included a 1.75 mm diameter, flow ratio 1, density 1.42 and a 4 mm³/s volumetric limit. Both PLA configurations restored exactly. The schema already lists POM. The staging check rejected a modified temperature. No printing or device validation.
+
+[Scheduled build 52444360280](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52444360280) lacked the OCCT seam patch. The Simulator job was cancelled. [b293de0c](https://github.com/michl4488/OrcaSlicer-iPad/commit/b293de0c1367a525a80fe9c3c52517e9b2f9c3b0) includes both inputs in the staged engine. Check the next scheduled build and captures.
+
+Next evaluate full-overhang speed (#18556) in imported process profiles. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

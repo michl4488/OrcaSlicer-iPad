@@ -38,6 +38,7 @@ case "${2:-}" in
     --geometry) engine_test=true; test_source=GeometryChecks ;;
     --output) engine_test=true; test_source=OutputChecks ;;
     --support) engine_test=true; test_source=SupportChecks ;;
+    --filament-library) test_source=FilamentLibraryChecks ;;
     --source-lines) test_source=SourceLineChecks ;;
     --plate-rows) test_source=PlateRowChecks ;;
     --belt-limits) engine_test=true; test_source=BeltLimitChecks ;;

@@ -23,16 +23,44 @@ def check_text(path, required=(), forbidden=()):
         require(marker not in source, f"{path} contains {marker}")
 
 
+# OrcaSlicer #18752 on the pinned catalog. No unrelated library updates.
+POM_PROFILES = {
+    Path("OrcaFilamentLibrary/filament/base/fdm_filament_pom.json"):
+        "a1f16b978f25d754542554366d192eb8191af6b6d7ba36b0d1cc5c44f36b9625",
+    Path("OrcaFilamentLibrary/filament/Generic POM @System.json"):
+        "3f08bc3ce8f3457a991093172f72847de63d5405517e9e2e94b9387f42b58f90",
+}
+
+
+def check_pom(system, original):
+    catalog = Path("OrcaFilamentLibrary.json")
+    require(hashlib.sha256((original / catalog).read_bytes()).hexdigest() ==
+            "9f9c7aefea7b512c0d2a2d8a04f89a03a3d4ee9d027c9d8a8ef8e50e3cbc7c26", "unexpected filament library pin")
+    require(hashlib.sha256((system / catalog).read_bytes()).hexdigest() ==
+            "b205d241e4d676065021926068ac70384d48accfeab7a8ce5a06552ecf329d66", "unexpected filament library changes")
+    listing = json.loads((system / catalog).read_bytes())["filament_list"]
+    for path, digest in POM_PROFILES.items():
+        data = (system / path).read_bytes()
+        require(not (original / path).exists() and hashlib.sha256(data).hexdigest() == digest, path)
+        name = json.loads(data)["name"]
+        require([entry["sub_path"] for entry in listing if entry["name"] == name] ==
+                [str(path.relative_to("OrcaFilamentLibrary"))], f"unexpected library entry for {name}")
+    options = json.loads((system.parent / "config-schema.json").read_bytes())
+    require(any(x["key"] == "filament_type" and "POM" in x["enum_values"] for x in options),
+            "POM missing from filament type picker")
+
+
 def compare_profiles(system, original):
     def catalog(root):
         return {p.relative_to(root) for p in root.rglob("*.json")}
 
     expected = catalog(original)
     require(expected, "empty OrcaSlicer profile catalog")
-    changed = expected ^ catalog(system)
+    check_pom(system, original)
+    changed = (expected | POM_PROFILES.keys()) ^ catalog(system)
     if changed:
         raise SystemExit(f"Profile missing or unexpected: {min(changed)}")
-    for path in sorted(expected):
+    for path in sorted(expected - {Path("OrcaFilamentLibrary.json")}):
         source = (original / path).read_bytes()
         actual = (system / path).read_bytes()
         if path == Path("Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json"):
@@ -44,7 +72,7 @@ def compare_profiles(system, original):
                     f"unexpected Mini 1 profile or missing end correction: {path}")
         else:
             require(actual == source, f"modified profile: {path}")
-    print(f"Verified {len(expected)} staged JSON files against the pin and approved corrections.")
+    print(f"Verified {len(expected) + len(POM_PROFILES)} staged JSON files against the pin and approved corrections.")
 
 
 def check_profiles(system):

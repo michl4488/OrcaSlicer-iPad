@@ -41,7 +41,8 @@ Review of 21–28 December 2026 through [bc5e6a34](https://github.com/OrcaSlicer
 - **Not applicable to this pin** Native painted modifier links [#18078](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac5d7452b9ae5d10a09339ec09934c8ad20192bb) require a newer model representation.
 - **Bridge verified, UI pending** G-code navigation [#17171](https://github.com/OrcaSlicer/OrcaSlicer/commit/1d61570d4dd61b2260f0b564fa1885c902afe045) uses engine line IDs, the SwiftUI reader and Metal cursor.
 - Check calibration paths [#18611](https://github.com/OrcaSlicer/OrcaSlicer/commit/a1659f14d620a77fa90492788ea9fba816c4b909) and [#18469](https://github.com/OrcaSlicer/OrcaSlicer/commit/fa640fa19fd0e7f86d113ae7685d8c3fb1cb9d47) when calibration work resumes.
-- Evaluate full-overhang speed [#18556](https://github.com/OrcaSlicer/OrcaSlicer/commit/a20ecef6567a87dbeff143cbc460660e27ece739) and Generic POM [#18752](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9) during the next settings and profile compatibility review. Check schema, inheritance and UI before exposing either.
+- Evaluate full-overhang speed [#18556](https://github.com/OrcaSlicer/OrcaSlicer/commit/a20ecef6567a87dbeff143cbc460660e27ece739) in imported desktop presets and the pinned process schema.
+- **Host verified** Generic POM [#18752](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9) uses the existing POM material type and system picker. Check the picker on iPad.
 
 For each item, record applicability, source commit, focused test and outcome in the engineering log. Reproduce first, port only the necessary upstream change with attribution and verify it against the original failure. Track intentional differences from stock 2.5.4. Keep the engine pin, ABI and existing build schedule unless separately reviewed.
 
