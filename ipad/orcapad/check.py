@@ -679,7 +679,8 @@ def check_preset_files(client):
     for entry in ("App/AppEnvironment.swift", "Features/Preview/PreviewTabView.swift"):
         check_text(client / entry, [".art = BedArtPaths("])
     check_text(client / "Viewer/BedArtwork.swift", ["DesktopBedFiles.triangles(", "DesktopBedFiles.texture(",
-                                                    "CGImageSourceCreateThumbnailAtIndex", "paths == next"])
+                                                    "CGImageSourceCreateThumbnailAtIndex", "try await device.makeLibrary(",
+                                                    "guard !Task.isCancelled, paths == next else"])
 
     for path in ("App/FileMenu.swift", "Features/Prepare/PrepareTabView.swift"):
         check_text(client / path, ["PresetImportCommands()", "PresetExportCommands()"])

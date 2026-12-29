@@ -130,7 +130,8 @@ final class BedArtwork {
             guard let self, !Task.isCancelled, paths == next, let view else { return }
             do {
                 if texturePipeline == nil {
-                    let library = try device.makeLibrary(source: Self.source, options: nil)
+                    let library = try await device.makeLibrary(source: Self.source, options: nil)
+                    guard !Task.isCancelled, paths == next else { return }
                     modelPipeline = try pipeline(view, library, "bedMesh", "bedSolid", blend: false)
                     texturePipeline = try pipeline(view, library, "bedQuad", "bedImage", blend: true)
                 }
@@ -157,6 +158,7 @@ final class BedArtwork {
                 if !next.model.isEmpty && model == nil { report("Could not display the custom bed model.") }
                 if !next.texture.isEmpty && texture == nil { report("Could not display the custom bed texture.") }
             } catch {
+                guard !Task.isCancelled, paths == next else { return }
                 report("Bed artwork unavailable: \(error.localizedDescription)")
             }
         }
