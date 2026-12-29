@@ -2,7 +2,7 @@
 
 ## 0.0.7 · Build 7
 
-[Device build 52486033340](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52486033340) reached Swift compilation after the OCCT fix. Xcode selected the async Metal library API in BedArtwork. The loader now awaits it and discards stale results and errors after a bed change. Swift parsing and source checks passed locally. Verify the archive in Xcode before capturing Simulator images.
+[Device build 52486033340](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52486033340) reached Swift compilation after the OCCT fix. Xcode selected the async Metal library API in BedArtwork. The loader now awaits it and discards stale results and errors after a bed change. Swift parsing and source checks passed locally. [Run 52508720531](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52508720531) passed the Linux checks and built the unsigned arm64 app with Xcode on 4800c84e. Installation and rendering remain unverified.
 
 [Host checks](orcapad/README.md#check-printer-changes-without-slicing) applied Bambu Lab A1 and Prusa MK4 combinations through the patched bridge. Fresh preset bundles returned the expected three profile names, 0.4 mm nozzle, 0.20 mm layer height, plate, print volume and inherited temperatures. Rejected combinations preserved the resolved configuration. The [comparison panel](orcapad/README.md#compare-installed-profiles) reads the same engine settings. [Linux regressions](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52283373544) cover option filtering and differences. Swift syntax and C header checks targeted arm64 iOS 17. Xcode compilation and iPad interaction remain unverified.
 

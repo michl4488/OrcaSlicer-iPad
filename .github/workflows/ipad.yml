@@ -4,6 +4,11 @@ on:
     - cron: '0 3 * * *'
       timezone: Europe/Berlin
   workflow_dispatch:
+    inputs:
+      screenshots_only:
+        description: Capture iPad Simulator screenshots on main instead of building the device archive
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -106,7 +111,7 @@ jobs:
 
   verify:
     needs: core
-    if: ${{ !cancelled() && needs.core.result == 'success' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.screenshots_only)) }}
     name: Unsigned iPad build
     # Hosted arm64 jobs repeatedly expired before allocation. Xcode still targets iphoneos arm64.
     runs-on: macos-26-intel
@@ -123,11 +128,14 @@ jobs:
   screenshots:
     name: Offline iPad Simulator screenshots
     needs: [nightly, core]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.nightly.outputs.build == 'true' && needs.core.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.core.result == 'success' &&
+          ((github.event_name == 'schedule' && needs.nightly.outputs.build == 'true') ||
+           (github.event_name == 'workflow_dispatch' && inputs.screenshots_only)) }}
     # The device archive runs independently on Intel. The simulator slice is arm64 only.
     runs-on: macos-26
     timeout-minutes: 180
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name == 'schedule' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
