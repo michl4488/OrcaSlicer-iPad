@@ -9,6 +9,13 @@ on:
         description: Capture iPad Simulator screenshots on main instead of building the device archive
         type: boolean
         default: false
+      simulator_host:
+        description: Apple silicon host for screenshots only
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+        default: macos-26
   push:
     branches: [main]
     paths:
@@ -133,7 +140,7 @@ jobs:
           ((github.event_name == 'schedule' && needs.nightly.outputs.build == 'true') ||
            (github.event_name == 'workflow_dispatch' && inputs.screenshots_only)) }}
     # The device archive runs independently on Intel. The simulator slice is arm64 only.
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.simulator_host == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 180
     continue-on-error: ${{ github.event_name == 'schedule' }}
     steps:
