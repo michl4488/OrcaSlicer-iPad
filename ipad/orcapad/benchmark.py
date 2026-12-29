@@ -38,7 +38,7 @@ def tower_coordinate(value):
     return sign + whole + ("." + fraction if fraction else "")
 
 
-def inspect_gcode(path, *, audit=None, lines=None):
+def inspect_gcode(path, *, audit=None, lines=None, limits=None):
     settings = {}
     in_config = complete = version = False
     material = 0.0
@@ -49,7 +49,7 @@ def inspect_gcode(path, *, audit=None, lines=None):
     moves = 0
     bed_max = 0
     with (path.open(encoding="utf-8") if lines is None else nullcontext(lines)) as stream:
-        for raw in stream:
+        for line_number, raw in enumerate(stream, 1):
             line = raw.strip()
             if "\x00" in line:
                 raise ValueError("Binary input in G-code")
@@ -66,6 +66,8 @@ def inspect_gcode(path, *, audit=None, lines=None):
             elif in_config:
                 if line and not line.startswith(";"):
                     raise ValueError("Executable content inside config block")
+                if limits is not None and line == "; bed_exclude_area =":
+                    line += " "  # Preserve an explicitly empty exclusion list after strip().
                 if line.startswith("; ") and " = " in line:
                     key, value = line[2:].split(" = ", 1)
                     if key in {"wipe_tower_x", "wipe_tower_y"}:
@@ -89,6 +91,8 @@ def inspect_gcode(path, *, audit=None, lines=None):
                 numbered = len(words) > 1 and re.fullmatch(r"[Nn][0-9]+", words[0])
                 command_index = 1 if numbered else 0
                 opcode = words[command_index].upper()
+                if limits is not None and opcode.startswith("M20"):
+                    limits.observe(opcode, words[command_index + 1:], line_number, len(heights))
                 if re.match(r"^M(?:140|190)(?![0-9])", opcode):
                     targets = [word[1:] for word in words[command_index + 1:] if word[0].upper() in {"S", "R"}]
                     if opcode not in {"M140", "M190"} or len(targets) != 1 or not re.fullmatch(

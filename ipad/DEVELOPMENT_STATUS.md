@@ -58,6 +58,8 @@ The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-wa
 
 The export comparator locates command and motion differences separately using per-layer prefix hashes. Six focused tests passed, including multi-plate input and numbered moves. A 100-layer A1 host export matched its own plate readback and correctly retained thermal review (65 °C vs 45 °C). A changed move in a temporary copy was located in section 50. This is a comparator control only.
 
+A1 reference limits are checked against the inherited normal-mode profile at staging. Eleven focused tests passed. The same 100-layer host file in plain and sliced 3MF form triggered thermal review and M204 T12000 on line 767 against the 9000 mm/s² travel setting. Pinned libslic3r GCode.cpp uses the 12000 print acceleration for legacy Marlin travel. No commands were modified. Check this discrepancy against independent desktop output and confirm firmware semantics before judging suitability. XY toolpath bounds remain open.
+
 For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

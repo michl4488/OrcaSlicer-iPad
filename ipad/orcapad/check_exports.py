@@ -11,6 +11,7 @@ import zipfile
 import zlib
 
 from benchmark import inspect_gcode
+from a1_limits import A1Limits
 
 
 def snapshot(path):
@@ -68,10 +69,17 @@ def checked_lines(source, size, expected):
 
 
 def inspect_input(path, index, info):
+    limits = A1Limits()
+    row = read_plate(path, index, info, limits)
+    info["limit_issues"] = limits.finish(info["settings"], info["heights"])
+    return row
+
+
+def read_plate(path, index, info, limits):
     if not path.name.lower().endswith(".gcode.3mf"):
         if index is not None:
             raise ValueError("Plate selection requires a sliced 3MF")
-        return inspect_gcode(path, audit=info)
+        return inspect_gcode(path, limits=limits, audit=info)
     if path.stat().st_size > 2 * 1024**3:
         raise ValueError("Archive too large")
     with zipfile.ZipFile(path) as archive:
@@ -110,7 +118,7 @@ def inspect_input(path, index, info):
         info.update(plate=index, checksum_present=expected is not None)
         plate_report(archive, index, info)
         with archive.open(member) as stream:
-            return inspect_gcode(path, audit=info, lines=checked_lines(stream, member.file_size, expected))
+            return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected))
 
 
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
@@ -151,10 +159,10 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
-    flagged = any(row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
+    flagged = any(row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,

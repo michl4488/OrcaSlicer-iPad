@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from inputs import a1_inputs
+from a1_limits import AREA, LIMITS, field
 
 
 def require(ok, message):
@@ -80,7 +81,14 @@ def compare_profiles(system, original, *, with_pom=False):
 
 
 def check_profiles(system):
-    a1_inputs(system)
+    machine = a1_inputs(system)["machine"]
+    require(",".join(machine["printable_area"]) == AREA and machine["bed_exclude_area"] == []
+            and float(machine["printable_height"]) == 256 and machine["gcode_flavor"] == "marlin",
+            "A1 reference volume or flavor changed")
+    for code, axes in LIMITS.items():
+        for axis, expected in axes.items():
+            key = field(code, axis)
+            require(float(machine[key][0]) == expected, f"A1 normal mode changed: {key}")
     for vendor, name in (
         ("Prusa", "Prusa MK4 0.4 nozzle"),
         ("Creality", "Creality Ender-3 V3 0.4 nozzle"),
