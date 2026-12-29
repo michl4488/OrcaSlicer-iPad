@@ -68,7 +68,9 @@ The A1 XY audit covered 100 object blocks, 10,008 moves and 4,327 arcs in the sa
 
 The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction) restored exact motion matches on all four fixtures while retaining all 47 geometry checks. The regression test detected the original Step mismatch and rejected a different STL.
 
-Next compare both paths with equivalent effective acceleration settings, then review M73 timing and conditional XY commands. Keep 1000C001 visible for review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[A1 acceleration controls](orcapad/HOST_RESULTS.md#a1-acceleration-controls) isolated the excess desktop S commands to process travel. Matching machine and process limits at 6000 gave identical Cube command streams including progress timing. This is a diagnostic control only. Keep the A1 guard and 1000C001 review.
+
+Next verify the conditional timelapse and G39 paths against documented A1 behavior and retain review wherever the firmware semantics are unknown. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

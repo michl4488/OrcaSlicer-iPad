@@ -68,3 +68,17 @@ On Cube the 100 conditional blocks agreed after excluding M73 progress notices. 
 Restrict the extra fill-boundary clipping from the #18530 backport to layers with multiple regions. On a single-region layer, the extra intersection and union changed contour rounding. Relinking just the corrected LayerRegion object into the cached Linux test harness restored all eight Step moves. The 47 geometry checks passed, including the modifier boundaries. All four corrected slices matched the recorded desktop motion and remaining command digests after separating M73, M201 and M204. Layer heights and filament totals still matched.
 
 Run `python3 -B tests/A1MotionChecks.py Step Step.stl plate_1.gcode.blocked` from this directory with the corresponding fixture and host result. The test uses the original desktop digests in [the comparison record](tests/a1-desktop-2.5.4.json). It failed on the previous Step result and rejected a Cube STL supplied as Step. A match does not resolve acceleration, progress timing, conditional XY or thermal review. No export clearance or device result.
+
+### A1 acceleration controls
+
+The same Linux host and independent 2.5.4 CLI sliced the 20 mm Cube with temporary copies of the reference profiles. Both entries of each modified machine limit were set to 6000 mm/s². No original preset or exported command was edited.
+
+| Machine limits set to 6000 | Process travel | Host / desktop M204 T | Peak shared S, host / desktop | M73 updates, host / desktop |
+| --- | ---: | --- | --- | --- |
+| X, Y, travel | 10000 | 6000 / 12000 | 6000 / 10000 | 90 / 89 |
+| X, Y, travel, extruding | 10000 | 6000 / 6000 | 6000 / 10000 | 90 / 90 |
+| X, Y, travel, extruding | 6000 | 6000 / 6000 | 6000 / 6000 | 90 / 90 |
+
+The [desktop writer](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCodeWriter.cpp#L162-L166) clears travel limits for flavors without separate travel acceleration. In the middle control, the CLI emitted 278 M204 S10000 commands. The guarded bridge emitted none. Changing only process travel to 6000 removed all 278. In the last control all executable command digests agreed including M73, M201 and M204. Both outputs had 100 layers and used 1176.51 mm of filament. Other exported settings still differed.
+
+Use `python3 -B tests/A1MotionChecks.py Cube Cube.stl plate_1.gcode.blocked --aligned-cube` for the last control. Both files passed. The middle control correctly failed for process travel on both sides and for the desktop command stream. The ordinary reference audit still flags changed machine limits, conditional XY and thermal review. This diagnostic profile cannot establish stock A1 parity.
