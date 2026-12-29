@@ -93,10 +93,6 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
                 numbered = len(words) > 1 and re.fullmatch(r"[Nn][0-9]+", words[0])
                 command_index = 1 if numbered else 0
                 opcode = words[command_index].upper()
-                if limits is not None and opcode.startswith("G"):
-                    limits.xy.observe(opcode, words[command_index + 1:], line_number, len(heights))
-                if limits is not None and opcode.startswith("M20"):
-                    limits.observe(opcode, words[command_index + 1:], line_number, len(heights))
                 if re.match(r"^M(?:140|190)(?![0-9])", opcode):
                     targets = [word[1:] for word in words[command_index + 1:] if word[0].upper() in {"S", "R"}]
                     if opcode not in {"M140", "M190"} or len(targets) != 1 or not re.fullmatch(
@@ -108,6 +104,8 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
                     bed_max = max(bed_max, target)
                 command = (" ".join(words) + "\n").encode()
                 commands.update(command)
+                if limits is not None:
+                    limits.command(opcode, words[command_index + 1:], command, line_number, len(heights))
                 if opcode in {"G0", "G1", "G2", "G3", "G17", "G18", "G19", "G20", "G21",
                                 "G28", "G90", "G91", "G92", "M82", "M83"}:
                     motions.update(command)

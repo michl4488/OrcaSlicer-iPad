@@ -10,7 +10,8 @@ from xml.etree import ElementTree as ET
 import zipfile
 import zlib
 
-from benchmark import inspect_gcode
+from benchmark import RESOURCES, inspect_gcode
+from inputs import TEMPLATES, a1_inputs
 from a1_limits import A1Limits
 
 
@@ -71,6 +72,8 @@ def checked_lines(source, size, expected):
 def inspect_input(path, index, info):
     limits = A1Limits()
     row = read_plate(path, index, info, limits)
+    info["progress"] = limits.progress.finish(info["settings"], row["layers"])
+    info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
     info["object_xy"] = limits.xy.summary()
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
     return row
@@ -122,11 +125,11 @@ def read_plate(path, index, info, limits):
             return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected))
 
 
-def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
+def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False):
     files = (ipad, desktop)
     before = [snapshot(path) for path in files]
     if before[0][:2] == before[1][:2]:
-        raise ValueError("Choose distinct iPad and desktop files")
+        raise ValueError("Choose distinct comparison files")
     details = [{}, {}]
     rows = [inspect_input(ipad, ipad_plate, details[0]), inspect_input(desktop, desktop_plate, details[1])]
     if before != [snapshot(path) for path in files]:
@@ -155,34 +158,52 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
         left_marks, right_marks = (info["checkpoints"] for info in details)
         sections[field] = next((i for i, (x, y) in enumerate(zip(left_marks, right_marks))
                                 if x[column] != y[column]), min(len(left_marks), len(right_marks)))
+    streams = [detail["streams"] for detail in details]
+    groups = [name for name in streams[0] if streams[0][name] != streams[1][name]]
+    if "commands" in differences and not groups:
+        groups.append("interleaving")
     review = {}
-    for platform, row, detail in zip(("ipad", "desktop"), rows, details):
+    machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
+    for platform, row, detail in zip(("host" if host else "ipad", "desktop"), rows, details):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
+        if machine is not None:
+            # Compare the escaped config values, never execute embedded code.
+            review[platform]["template_mismatches"] = [
+                key for key in TEMPLATES
+                if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
+            ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("object_xy", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("progress", "object_xy", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
-    flagged = any(row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
+    flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
-                first_different_section=sections, inputs=review, printer_limits_verified=False)
+                first_different_section=sections, changed_command_groups=groups,
+                inputs=review, printer_limits_verified=False)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ipad", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--ipad", type=Path)
+    source.add_argument("--host", type=Path, help="Label bridge output separately from real iPad output")
+    parser.add_argument("--check-templates", action="store_true",
+                        help="Check all five embedded A1 templates against the local OrcaPad system catalog")
     parser.add_argument("--desktop", required=True, type=Path)
-    parser.add_argument("--ipad-plate", type=int, help="One-based archive plate, required for multiple plates")
+    parser.add_argument("--ipad-plate", "--host-plate", type=int, help="One-based archive plate, required for multiple plates")
     parser.add_argument("--desktop-plate", type=int, help="One-based archive plate, required for multiple plates")
     args = parser.parse_args(argv)
     try:
-        result = compare_exports(args.ipad, args.desktop, ipad_plate=args.ipad_plate, desktop_plate=args.desktop_plate)
-    except (OSError, ValueError, OverflowError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
+        result = compare_exports(args.ipad or args.host, args.desktop, ipad_plate=args.ipad_plate,
+                                 desktop_plate=args.desktop_plate, host=args.host is not None,
+                                 templates=args.check_templates)
+    except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):
         print("Cannot compare. Check for distinct, complete OrcaSlicer 2.5.4 A1 reference files, "
-              "valid profiles and temperatures, archive integrity and plate numbers.", file=sys.stderr)
+              "valid profiles and temperatures, archive integrity, plate numbers and any requested catalog.", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, allow_nan=False))
     return 0 if result["comparison"] == "matched" else 1

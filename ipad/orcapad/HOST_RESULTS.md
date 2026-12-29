@@ -41,3 +41,24 @@ Within each model all six runs matched on exported settings, layer heights, mate
 | Complex | 300 | 1,217,177 | 16744.72 |
 
 This comparison covers the Linux bridge only. Desktop reference geometry, iPad performance, thermal behavior and physical print quality remain unverified.
+
+## Independent A1 comparison on 2026-12-29
+
+**Review required for all four pairs.** The [evidence](tests/a1-desktop-2.5.4.json) records input hashes, command groups, progress and warnings. This was an offline Linux x86-64 functional comparison. No performance or device claims follow from these runs.
+
+- Ran the [official Ubuntu 24.04 x86-64 AppImage](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4) in a network-isolated environment after checking its published SHA-256. The release tag resolves to engine commit 74449c73. The bridge used measure.cpp with cached host objects and the staged GCode.cpp from 2bf39a6a. No full rebuild.
+- Used identical STLs, the A1 0.4 preset, Textured PEI, Bambu PLA Basic, 0.20mm Standard, 15% Gyroid and no supports. The CLI loaded the expanded machine, process and filament JSON from the existing fixture set and arranged one STL per invocation. The host resolved the same profiles through the bridge at (128, 128). All five embedded machine templates matched the catalog on both sides.
+- Recheck each pair with `python3 -B ipad/orcapad/check_exports.py --host HOST_FILE --desktop DESKTOP_FILE --check-templates`. Exit 1 preserves the review flags. The files are diagnostic only.
+
+| Fixture | Layers | Filament on each side (mm) | Motion comparison | M73 progress updates, host / desktop |
+| --- | ---: | ---: | --- | --- |
+| Cube | 100 | 1176.51 | Exact | 88 / 89 |
+| Pyramid | 98 | 565.40 | Exact | 82 / 83 |
+| Hollow | 100 | 1276.54 | Exact | 90 / 90 |
+| Step | 100 | 1000.73 | Eight differing moves | 89 / 89 |
+
+All 398 layer notices per side were sequential. Layer heights matched. On Step, eight of 10,154 G0–G3 lines differed on the top surface of layer 50 (maximum 0.001 mm in X or Y and 0.00001 mm in E). Linking the original LayerRegion object instead of the staged one restored the desktop motion digest. Keep the modifier coverage fix pending a narrower regression check. No tolerance was applied to the comparison.
+
+The [CLI printer-change check](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/OrcaSlicer.cpp#L3282-L3333) reduces X, Y and travel acceleration to 6000 using BBL/cli_config.json. The reference profile has 12000 for X/Y and 9000 for travel. The CLI emitted M201 X6000 Y6000 but also M204 T12000 and S10000. The bridge retained the profile M201 settings and capped shared and travel acceleration at 9000. Progress timing differs. The effective settings are not identical.
+
+On Cube the 100 conditional blocks agreed after excluding M73 progress notices. X-48.2 is in the timelapse template. X261 Y250 and G39 S1 occur at layer three. G39.3 S1 occurs on the next 97 layers. These are template observations only. Firmware behavior remains unverified. All host cases raised 1000C001 (65 °C bed, 45 °C threshold). Pyramid also raised 10018003 and 1000C003. No printer connection or physical test.

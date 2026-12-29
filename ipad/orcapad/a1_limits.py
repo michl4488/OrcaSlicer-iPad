@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Offline reference checks for the pinned A1 0.4 normal mode, not a firmware emulator."""
+from hashlib import sha256
 import math
 import re
 
@@ -18,11 +19,72 @@ def field(code, axis):
     return prefix + FIELDS.get(axis, axis.lower())
 
 
+class A1Progress:
+    """Normal-mode progress and one-based A1 layer notices for a single plate."""
+
+    def __init__(self, issues):
+        self.issues = issues
+        self.layers = self.updates = 0
+        self.last = None
+        self.first_minutes = None
+
+    def observe(self, args, line, section):
+        at = dict(line=line, section=section)
+        fields = {}
+        for arg in args:
+            key = arg[0].upper()
+            if key in fields or not re.fullmatch(r"[PRLprl][0-9]{1,9}", arg):
+                self.issues.setdefault("M73_syntax", at)
+                return
+            fields[key] = int(arg[1:])
+        if fields.keys() == {"L"}:
+            self.layers += 1
+            if fields["L"] != section or section != self.layers:
+                self.issues.setdefault("M73_layer", at)
+        elif fields.keys() == {"P", "R"}:
+            percent, remaining = fields["P"], fields["R"]
+            if self.last is None:
+                self.first_minutes = remaining
+                if percent != 0:
+                    self.issues.setdefault("M73_start", at)
+            elif percent < self.last[0] or remaining > self.last[1]:
+                self.issues.setdefault("M73_regression", at)
+            if percent > 100 or (percent == 100 and remaining != 0):
+                self.issues.setdefault("M73_range", at)
+            self.last = percent, remaining
+            self.updates += 1
+        else:
+            self.issues.setdefault("M73_syntax", at)
+
+    def finish(self, settings, layers):
+        if settings.get("disable_m73") == "1":
+            if self.updates:
+                self.issues["M73_disabled"] = True
+        elif self.last != (100, 0) or self.layers != layers:
+            self.issues["M73_incomplete"] = True
+        return dict(layer_notices=self.layers, updates=self.updates, initial_minutes=self.first_minutes)
+
+
 class A1Limits:
     def __init__(self):
         self.issues = {}
         self.xy = ObjectXY(self.issues)
         self.seen = set()
+        self.progress = A1Progress(self.issues)
+        self.streams = {name: sha256() for name in ("M73", "M201", "M204", "other")}
+        self.peaks = {}
+
+    def command(self, opcode, args, command, line, section):
+        # Keep the original all-command digest authoritative, including ordering.
+        self.streams.get(opcode, self.streams["other"]).update(command)
+        if opcode == "M73":
+            self.progress.observe(args, line, section)
+        elif opcode.startswith("M73") and opcode != "M73.2":
+            self.issues.setdefault("M73_syntax", dict(line=line, section=section))
+        elif opcode.startswith("M20"):
+            self.observe(opcode, args, line, section)
+        elif opcode.startswith("G"):
+            self.xy.observe(opcode, args, line, section)
 
     def observe(self, opcode, args, line, section):
         # M201.2 is a separate Bambu command.
@@ -46,6 +108,8 @@ class A1Limits:
             if opcode == "M204" and axis == "S":
                 # Legacy Marlin shares S between print and travel.
                 limit = min(limit, LIMITS[opcode]["T"])
+            if math.isfinite(value) and value > self.peaks.get((opcode, axis), (0,))[0]:
+                self.peaks[opcode, axis] = value, line, section
             if not 0 < value <= limit:
                 self.issues.setdefault(opcode + "_" + axis, dict(
                     line=line, section=section, limit=limit,
@@ -61,8 +125,16 @@ class A1Limits:
                     continue
                 key = field(code, axis)
                 value = settings.get(key, "").split(",")[0].strip('" ')
-                if not re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", value) or float(value) != ceiling:
+                declared = float(value) if re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", value) else None
+                if declared != ceiling:
                     self.issues[key] = dict(expected=ceiling)
+                    if declared and declared < ceiling:
+                        # The desktop CLI may reduce the A1 limits on printer changes.
+                        for parameter in ([axis, "S"] if code == "M204" and axis in "PT" else [axis]):
+                            peak = self.peaks.get((code, parameter))
+                            if peak and peak[0] > declared:
+                                self.issues.setdefault("declared_" + code + "_" + parameter, dict(
+                                    requested=peak[0], line=peak[1], section=peak[2], limit=declared))
                 if (code, axis) not in self.seen:
                     missing.append(code + "_" + axis)
         if missing:

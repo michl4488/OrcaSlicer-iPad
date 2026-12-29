@@ -1,0 +1,248 @@
+{
+  "date": "2026-12-29",
+  "integration": "2bf39a6a58179d12b715102caf5ddcae55088d58",
+  "platform": "Linux x86_64 host diagnostic only",
+  "desktop_release": "2.5.4",
+  "appimage_sha256": "aea86c5739040cec064a9e39b60ed3ac2eaa9e8955d2f5a72a2dc021cb91f594",
+  "engine": "74449c731fb5ebcbb13dd950aa2016feef83a76c",
+  "printer_limits_verified": false,
+  "profiles_sha256": {
+    "machine": "90c1131d2c87e44fb13badfba75fc0936a4c7d593c1c4afd67343bc65111b81f",
+    "process": "f9b8c50a754d85e22226a1a6b7685fc56cffcc7ed51107b7352f582b892b3548",
+    "filament": "56772b8d859a02745a4b0c6777a86fa9b61c88edd4a6bdf4d407bda61e9bdb51"
+  },
+  "cases": {
+    "Cube": {
+      "stl_sha256": "3ecd223f8407dbde82eb9db7d9410c99d5efc260d1e745b403a3572934e2aea0",
+      "layers": 100,
+      "filament_mm": 1176.51,
+      "host_warnings": [
+        "1000C001"
+      ],
+      "comparison": "review",
+      "changed_command_groups": [
+        "M73",
+        "M201",
+        "M204"
+      ],
+      "first_different_section": {
+        "commands": 0
+      },
+      "host": {
+        "motion_sha256": "2edfd7b8485dd7c40c0f078fd3127c30b6b81f2fae2128834ee6c7bf7837bd3d",
+        "commands_sha256": "77e4b751f5d4cca69eb6de12599d0888eb71e77a53c006e466551bbc502ef317",
+        "other_commands_sha256": "652d70260cb28c94d7aa09ae4b0ff7890201b340b85c90822801cbb3a266c199",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 88,
+          "initial_minutes": 19
+        },
+        "limit_flags": [
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      },
+      "desktop": {
+        "motion_sha256": "2edfd7b8485dd7c40c0f078fd3127c30b6b81f2fae2128834ee6c7bf7837bd3d",
+        "commands_sha256": "7d60bf00b171f32db353943c13fb30c85bd1349e31f49cc246e0297a4368bddb",
+        "other_commands_sha256": "652d70260cb28c94d7aa09ae4b0ff7890201b340b85c90822801cbb3a266c199",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 89,
+          "initial_minutes": 19
+        },
+        "limit_flags": [
+          "M204_S",
+          "M204_T",
+          "declared_M204_S",
+          "declared_M204_T",
+          "machine_max_acceleration_travel",
+          "machine_max_acceleration_x",
+          "machine_max_acceleration_y",
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      }
+    },
+    "Step": {
+      "stl_sha256": "e0aa0191ab6ccd02212deef510fd8888f07432728658ab2ba5a0746ec560a352",
+      "layers": 100,
+      "filament_mm": 1000.73,
+      "host_warnings": [
+        "1000C001"
+      ],
+      "comparison": "review",
+      "changed_command_groups": [
+        "M73",
+        "M201",
+        "M204",
+        "other"
+      ],
+      "first_different_section": {
+        "commands": 0,
+        "motions": 50
+      },
+      "host": {
+        "motion_sha256": "876d51d48f0da7097c1055823d7f96c1b63114b92ce0484e1a121bd76d819ce8",
+        "commands_sha256": "3f5f222412d2a8ed8f65bb561e9f3c3337dd22dc51328d70e1791a18ddbc946b",
+        "other_commands_sha256": "d6d0e96a633ecffc4f7d193a051ac9bedc322a093185004e48cf91e184d8d4fd",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 89,
+          "initial_minutes": 19
+        },
+        "limit_flags": [
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      },
+      "desktop": {
+        "motion_sha256": "182956922c893f254f098f395d0f89c88365fb8db7ee19a7c487b586f0a66c17",
+        "commands_sha256": "e5469af25091964a04522d8d18ab282484e84043727b156e0b84e22b9e4e922d",
+        "other_commands_sha256": "7ba9163d41ec765e8474429e48ecaff197ed48f0cc06717d4b7b4f707662e4eb",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 89,
+          "initial_minutes": 19
+        },
+        "limit_flags": [
+          "M204_S",
+          "M204_T",
+          "declared_M204_S",
+          "declared_M204_T",
+          "machine_max_acceleration_travel",
+          "machine_max_acceleration_x",
+          "machine_max_acceleration_y",
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      }
+    },
+    "Pyramid": {
+      "stl_sha256": "824ba8da5bce92dc177c0643352da15c6c2fb06cb8685980071d36b736325074",
+      "layers": 98,
+      "filament_mm": 565.4,
+      "host_warnings": [
+        "1000C001",
+        "1000C003",
+        "10018003"
+      ],
+      "comparison": "review",
+      "changed_command_groups": [
+        "M73",
+        "M201",
+        "M204"
+      ],
+      "first_different_section": {
+        "commands": 0
+      },
+      "host": {
+        "motion_sha256": "3a78957ca4cac56a5009de8494085f15bb47107dc82e32d14af5a827b56cc891",
+        "commands_sha256": "fc04be397026b92a31663f466ad78c1a95f0dcde27367e335fdf556ea1e97718",
+        "other_commands_sha256": "cc32629e53b1a85b73399410775f2ed14f9bcbac689519310a72d1f1cb49cc53",
+        "progress": {
+          "layer_notices": 98,
+          "updates": 82,
+          "initial_minutes": 17
+        },
+        "limit_flags": [
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      },
+      "desktop": {
+        "motion_sha256": "3a78957ca4cac56a5009de8494085f15bb47107dc82e32d14af5a827b56cc891",
+        "commands_sha256": "6e0a4c5f59c4e4ed23baf3472567f1e0619236c0806c016053ee92ef5b37a7b6",
+        "other_commands_sha256": "cc32629e53b1a85b73399410775f2ed14f9bcbac689519310a72d1f1cb49cc53",
+        "progress": {
+          "layer_notices": 98,
+          "updates": 83,
+          "initial_minutes": 17
+        },
+        "limit_flags": [
+          "M204_S",
+          "M204_T",
+          "declared_M204_S",
+          "declared_M204_T",
+          "machine_max_acceleration_travel",
+          "machine_max_acceleration_x",
+          "machine_max_acceleration_y",
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      }
+    },
+    "Hollow": {
+      "stl_sha256": "4c1f00ce70356ec809b58e9605ff190e5f1bc811092223daeae9ed9adafdf2b7",
+      "layers": 100,
+      "filament_mm": 1276.54,
+      "host_warnings": [
+        "1000C001"
+      ],
+      "comparison": "review",
+      "changed_command_groups": [
+        "M73",
+        "M201",
+        "M204"
+      ],
+      "first_different_section": {
+        "commands": 0
+      },
+      "host": {
+        "motion_sha256": "36203925cf89e85215281fec639a1027c63221ca74a2d5f0c040ff99c91c684d",
+        "commands_sha256": "8969a7fffff2026c24fae6849623658f96b1c1c4217941b155bf131fbe80b5d5",
+        "other_commands_sha256": "6d7ec086f07fc3bdfb773f5506ded5cb84189300d50998edbb1bfabada8300d3",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 90,
+          "initial_minutes": 20
+        },
+        "limit_flags": [
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      },
+      "desktop": {
+        "motion_sha256": "36203925cf89e85215281fec639a1027c63221ca74a2d5f0c040ff99c91c684d",
+        "commands_sha256": "c921d58825cf61ac5d68a60a8cc1a2f1755da363511d5cc74030d4d0babbf589",
+        "other_commands_sha256": "6d7ec086f07fc3bdfb773f5506ded5cb84189300d50998edbb1bfabada8300d3",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 90,
+          "initial_minutes": 20
+        },
+        "limit_flags": [
+          "M204_S",
+          "M204_T",
+          "declared_M204_S",
+          "declared_M204_T",
+          "machine_max_acceleration_travel",
+          "machine_max_acceleration_x",
+          "machine_max_acceleration_y",
+          "script_xy_outside",
+          "script_xy_unknown"
+        ]
+      }
+    }
+  },
+  "different_settings": [
+    "bbl_use_printhost",
+    "different_settings_to_system",
+    "extruder_colour",
+    "filament_colour",
+    "filament_multi_colour",
+    "flush_volumes_vector",
+    "host_type",
+    "inherits_group",
+    "ironing_expansion",
+    "machine_max_acceleration_travel",
+    "machine_max_acceleration_x",
+    "machine_max_acceleration_y",
+    "machine_max_junction_deviation",
+    "pellet_flow_coefficient",
+    "pellet_modded_printer",
+    "printhost_authorization_type",
+    "printhost_ssl_ignore_revoke",
+    "thumbnails_format"
+  ]
+}

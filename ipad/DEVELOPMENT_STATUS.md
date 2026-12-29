@@ -64,7 +64,9 @@ A1 reference limits are checked against the inherited normal-mode profile at sta
 
 The A1 XY audit covered 100 object blocks, 10,008 moves and 4,327 arcs in the same pre-acceleration-fix host export and its 3MF copy. Both retained review for the old M204 values, thermal risk, a conditional timelapse excursion (line 1444) and an unsupported G39 command (line 1886). No excursion was detected in marked object moves outside those scripts. Eleven focused tests passed. Verify the conditional scripts against the desktop template and firmware documentation. This does not certify printer safety.
 
-For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Independent desktop 2.5.4 comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29) covered four small fixtures. All layer heights and material totals matched. Three motion digests matched exactly. Step differed on eight layer-50 moves. The original LayerRegion object removed the difference in a control run. M73 sequences passed. The CLI applies lower X/Y and travel limits but exceeds its own travel setting in M204. All four comparisons still require review, including conditional script movements and 1000C001.
+
+Next isolate the Step top-surface difference without losing modifier coverage, then check equivalent effective acceleration settings. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
