@@ -128,7 +128,8 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
         audit["heights"] = heights
         checkpoints.append((commands.digest(), motions.digest()))
         audit["checkpoints"] = checkpoints
-    return dict(bed_peak_c=bed_max, vitrification_c=threshold, thermal_review=bed_max >= threshold,
+    # A changed profile must never raise the pinned PLA Basic review threshold.
+    return dict(bed_peak_c=bed_max, vitrification_c=threshold, thermal_review=bed_max >= min(threshold, 45),
                 layers=len(heights), filament_mm=material, heights_sha256=fingerprint(heights),
                 motion_sha256=motions.hexdigest(), commands_sha256=commands.hexdigest(),
                 settings_sha256=fingerprint(settings))

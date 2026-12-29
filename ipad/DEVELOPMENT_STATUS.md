@@ -74,7 +74,9 @@ The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction)
 
 [A1 extrusion and cooling](orcapad/HOST_RESULTS.md#a1-material-and-cooling) matched the retained Cube footer and archive readback. Focused offline checks caught malformed fan commands, first-layer and shutdown errors, invalid E mode, excess retractions and missing restores. Conditional calibration material remains under review.
 
-Next compare the emitted A1 start and shutdown sequences with the pinned machine templates, including heater targets, purge and fan shutdown. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The offline A1 heater audit found first-layer targets of 220 °C and 65 °C and unconditional heater shutoffs on the last layer in the retained Cube, sliced archive and plain readback. A conditional nozzle wait and the 45 °C PLA Basic threshold still require review. Seventeen focused tests passed, including missing shutoffs and an inflated temperature threshold.
+
+Next compare the complete emitted A1 startup, purge and shutdown sequences with the pinned machine templates. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

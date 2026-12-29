@@ -6,6 +6,7 @@ import re
 
 from a1_scripts import A1Scripts
 from a1_material import A1Material
+from a1_machine import A1Heaters
 
 # BBL machine inheritance: fdm_machine_common -> fdm_bbl_3dp_001_common -> A1.
 LIMITS = {
@@ -74,6 +75,7 @@ class A1Limits:
         self.xy = ObjectXY(self.issues)
         self.scripts = A1Scripts(self.issues, template)
         self.material = A1Material(self.issues)
+        self.heaters = A1Heaters(self.issues)
         self.seen = set()
         self.progress = A1Progress(self.issues)
         self.streams = {name: sha256() for name in ("M73", "M201", "M204", "other")}
@@ -89,6 +91,7 @@ class A1Limits:
             self.scripts.end(line, len(heights))
 
     def command(self, opcode, args, command, line, section):
+        self.heaters.observe(opcode, args, line, section, self.xy.active)
         self.scripts.observe(opcode, args, line, section)
         self.material.observe(opcode, args, line, section, self.xy.script)
         # Keep the original all-command digest authoritative, including ordering.
