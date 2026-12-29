@@ -537,7 +537,9 @@ def check_engine(stage):
                "detect_bridging_direction(hanging, lower_slices_below_walls)"])
     check_text(engine / "GCode/GCodeProcessor.cpp",
                ["format_line_M73_stop_float = [this, format_time_float]", "if (this->m_disable_m73)"])
-    check_text(engine / "GCode.cpp", ["overhang_fan_active(pre_processed_point.overlap",
+    check_text(engine / "GCodeWriter.hpp", ["m_max_travel_acceleration = m_max_acceleration;"])
+    check_text(engine / "GCode.cpp", ["a1_shared_acceleration(print)", "m_writer.limit_shared_acceleration(cap)",
+                                     "overhang_fan_active(pre_processed_point.overlap",
                "std::adjacent_find(new_points.begin(), last_point", "wall_order->placed, wall_order->next"],
                ["pre_fan_enabled && cur_fan_enabled"])
     check_text(engine / "GCode/SeamPlacer.cpp", ["!follows_direction && !turns_before_outer_wall"])

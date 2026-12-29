@@ -1,0 +1,43 @@
+--- a/src/libslic3r/GCode.cpp
++++ b/src/libslic3r/GCode.cpp
+@@ -5468,2 +5468,19 @@
+ // Do not process this piece of G-code by the time estimator, it already knows the values through another sources.
++// iPad Orca: A1 legacy Marlin emits shared M204 S updates. Respect both
++// normal-mode limits without changing the preset or other Marlin printers.
++static unsigned int a1_shared_acceleration(const Print &print)
++{
++    const auto &cfg = print.config();
++    if (cfg.gcode_flavor.value != gcfMarlinLegacy ||
++        cfg.machine_max_acceleration_travel.values.empty() ||
++        cfg.machine_max_acceleration_extruding.values.empty())
++        return 0;
++    const auto *model = print.full_print_config().option<ConfigOptionString>("printer_model");
++    if (!model || model->value != "Bambu Lab A1")
++        return 0;
++    const double limit = std::min(cfg.machine_max_acceleration_travel.values.front(),
++                                  cfg.machine_max_acceleration_extruding.values.front());
++    return limit >= 1 && limit <= std::numeric_limits<int>::max() ? static_cast<unsigned int>(limit) : 0;
++}
++
+ void GCode::print_machine_envelope(GCodeOutputStream &file, Print &print)
+@@ -5515,2 +5532,4 @@
+                        : int(MAX_LIMIT(machine_max_acceleration_travel) + 0.5);
++        if (const auto cap = a1_shared_acceleration(print))
++            travel_acc = std::min(travel_acc, static_cast<int>(cap));
+         if (flavor == gcfRepRapFirmware)
+@@ -8270,2 +8289,5 @@
+     m_writer.apply_print_config(print_config);
++    if (m_print)
++        if (const auto cap = a1_shared_acceleration(*m_print))
++            m_writer.limit_shared_acceleration(cap);
+     m_config.apply(print_config);
+--- a/src/libslic3r/GCodeWriter.hpp
++++ b/src/libslic3r/GCodeWriter.hpp
+@@ -51,2 +51,7 @@
+     void                 apply_print_config(const PrintConfig &print_config);
++    void limit_shared_acceleration(unsigned int cap) {
++        for (auto &value : m_max_acceleration)
++            value = value > 0 ? std::min(value, cap) : cap;
++        m_max_travel_acceleration = m_max_acceleration;
++    }
+     // Extruders are expected to be sorted in an increasing order.

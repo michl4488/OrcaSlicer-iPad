@@ -379,6 +379,8 @@ static void a1_control()
     }
     std::ifstream input(path);
     std::set<std::string> expected{
+        "M204 P12000 R5000 T9000", "M204 S9000",
+        "; machine_max_acceleration_travel = 9000,9000",
         "; curr_bed_type = Textured PEI Plate", "; enable_support = 0",
         "; filament_settings_id = \"Bambu PLA Basic @BBL A1\"", "; nozzle_diameter = 0.4",
         "; print_settings_id = 0.20mm Standard @BBL A1", "; printer_settings_id = Bambu Lab A1 0.4 nozzle",
@@ -387,6 +389,7 @@ static void a1_control()
     size_t layers = 0;
     for (std::string line; std::getline(input, line); ) {
         if (line.rfind("; CHANGE_LAYER", 0) == 0) ++layers;
+        if (line.rfind("M204 S", 0) == 0) CHECK(std::stod(line.substr(6)) <= 9000);
         expected.erase(line);
     }
     CHECK(expected.empty());

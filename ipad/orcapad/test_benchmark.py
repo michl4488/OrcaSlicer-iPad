@@ -316,7 +316,7 @@ class OfflineTests(unittest.TestCase):
             ("T9000", "T9000 T100", "M204_syntax"),
             ("T9000", "Tnan", "M204_syntax"),
             ("T9000", "", "missing_limits"),
-            ("G1 X1", "M204 S12001\nG1 X1", "M204_S"),
+            ("G1 X1", "M204 S10000\nG1 X1", "M204_S"),
             ("G1 X1", "M203X510\nG1 X1", "unparsed_limit"),
             ("Z_HEIGHT: 0.2", "Z_HEIGHT: 256.01", "layer_height_limit"),
             ("printable_height = 256", "printable_height = 300", "printable_height"),
@@ -333,7 +333,7 @@ class OfflineTests(unittest.TestCase):
                 for row in result["inputs"].values():
                     self.assertIn(issue, row["limit_issues"])
         for path in (left, right):
-            path.write_text(self.sample() + "M201.2 K1.0\n; M203 X999\nM204 S12000\n")
+            path.write_text(self.sample() + "M201.2 K1.0\n; M203 X999\nM204 S9000\n")
         archive = self.root / "limits.gcode.3mf"
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("Metadata/plate_1.gcode", left.read_text() + "M204 T12000\n")

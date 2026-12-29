@@ -60,6 +60,8 @@ The export comparator locates command and motion differences separately using pe
 
 A1 reference limits are checked against the inherited normal-mode profile at staging. Eleven focused tests passed. The same 100-layer host file in plain and sliced 3MF form triggered thermal review and M204 T12000 on line 767 against the 9000 mm/s² travel setting. Pinned libslic3r GCode.cpp uses the 12000 print acceleration for legacy Marlin travel. No commands were modified. Check this discrepancy against independent desktop output and confirm firmware semantics before judging suitability. XY toolpath bounds remain open.
 
+[A1 acceleration correction](orcapad/a1-acceleration.patch) on the staged legacy Marlin path reduced T12000 and S10000 to 9000 on the A1 control. The comparator caught both original violations and neither in the updated output. All 30 cached-engine Linux output cases and three Python checks passed. Only M204 and M73 commands differed on the 100-layer cube (1176.51 mm filament). Warning 1000C001 remains active. Custom scripts are unchanged. Xcode, independent desktop comparison and physical firmware behavior remain unverified.
+
 For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

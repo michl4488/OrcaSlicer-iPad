@@ -42,6 +42,9 @@ class A1Limits:
             self.seen.add((opcode, axis))
             value = float(arg[1:])
             limit = LIMITS[opcode][axis]
+            if opcode == "M204" and axis == "S":
+                # Legacy Marlin shares S between print and travel.
+                limit = min(limit, LIMITS[opcode]["T"])
             if not 0 < value <= limit:
                 self.issues.setdefault(opcode + "_" + axis, dict(
                     line=line, section=section, limit=limit,
