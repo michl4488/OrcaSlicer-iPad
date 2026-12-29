@@ -24,7 +24,8 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
         let replace: Bool
     }
 
-    enum CodingKeys: String, CodingKey { case kind, name, parent, document, assets }
+    enum CodingKeys: String, CodingKey { case kind, name, parent, document, assets, importIssue }
+    let importIssue: String?
     let assets: [Asset]?
     let id = UUID()
     let kind: Int
@@ -62,6 +63,7 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
         var renamed = [Key: String]()
         var ambiguous = Set<Key>()
         for row in selected {
+            if let issue = row.importIssue { throw Issue(row.name + " · " + issue) }
             let target = Key(kind: row.kind, name: row.destination)
             guard (0...2).contains(row.kind), !target.name.isEmpty, target.name.utf8.count <= 220,
                   !target.name.hasPrefix("."), !target.name.lowercased().hasSuffix(".json"),
@@ -82,9 +84,12 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
             }
             if renamed.updateValue(target.name, forKey: row.key) != nil { ambiguous.insert(row.key) }
         }
+        // An installed namesake must not silently replace a rejected parent in this package.
+        var blockedParents = [UUID: Set<Key>]()
         var bySource = [UUID: [Key: [String]]]()
         for row in rows {
             guard let source = row.sourceID else { continue }
+            if row.importIssue != nil { blockedParents[source, default: []].insert(row.key) }
             let destinations = row.action == .skip ? [] : [row.destination]
             bySource[source, default: [:]][row.key, default: []].append(contentsOf: destinations)
         }
@@ -107,6 +112,10 @@ struct DesktopProfile: Decodable, Sendable, Identifiable {
             let before = pending.count
             var waiting = [Self]()
             for row in pending {
+                if let source = row.sourceID,
+                   blockedParents[source]?.contains(Key(kind: row.kind, name: row.parent)) == true {
+                    throw Issue("Skip \(row.name). Its parent \(row.parent) uses an unsupported setting.")
+                }
                 let inheritsExisting = row.parent == row.name && catalog[row.key] != nil
                 let parent = inheritsExisting ? row.parent : try reference(row.parent, row.kind, for: row)
                 if !parent.isEmpty && !available.contains(Key(kind: row.kind, name: parent)) {
@@ -338,7 +347,9 @@ struct DesktopImportView: View {
         var initial = batch.rows
         for index in initial.indices {
             let key = initial[index].key
-            if installed[key] == nil && counts[key]?.count == 1 { initial[index].action = .add }
+            if initial[index].importIssue == nil && installed[key] == nil && counts[key]?.count == 1 {
+                initial[index].action = .add
+            }
         }
         _rows = State(initialValue: initial)
     }
@@ -381,11 +392,17 @@ struct DesktopImportView: View {
                         if let replaceable = catalog[row.key] {
                             Text(replaceable ? "Local name conflict" : "Protected or selected profile")
                         }
-                        Picker("Action", selection: $row.action) {
-                            Text("Skip").tag(DesktopProfile.Action.skip)
-                            if catalog[row.key] == nil { Text("Add").tag(DesktopProfile.Action.add) }
-                            Text("Rename").tag(DesktopProfile.Action.rename)
-                            if catalog[row.key] == true { Text("Replace").tag(DesktopProfile.Action.replace) }
+                        if let issue = row.importIssue {
+                            Label("Skipped · Unsupported setting", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            Text(issue)
+                        } else {
+                            Picker("Action", selection: $row.action) {
+                                Text("Skip").tag(DesktopProfile.Action.skip)
+                                if catalog[row.key] == nil { Text("Add").tag(DesktopProfile.Action.add) }
+                                Text("Rename").tag(DesktopProfile.Action.rename)
+                                if catalog[row.key] == true { Text("Replace").tag(DesktopProfile.Action.replace) }
+                            }
                         }
                         if row.action == .rename {
                             TextField("New profile name", text: $row.newName).autocorrectionDisabled()

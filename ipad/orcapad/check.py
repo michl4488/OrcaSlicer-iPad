@@ -50,17 +50,21 @@ def check_pom(system, original):
             "POM missing from filament type picker")
 
 
-def compare_profiles(system, original):
+def compare_profiles(system, original, *, with_pom=False):
     def catalog(root):
         return {p.relative_to(root) for p in root.rglob("*.json")}
 
     expected = catalog(original)
     require(expected, "empty OrcaSlicer profile catalog")
-    check_pom(system, original)
-    changed = (expected | POM_PROFILES.keys()) ^ catalog(system)
+    added = set(POM_PROFILES) if with_pom else set()
+    changed = (expected | added) ^ catalog(system)
     if changed:
         raise SystemExit(f"Profile missing or unexpected: {min(changed)}")
-    for path in sorted(expected - {Path("OrcaFilamentLibrary.json")}):
+    if with_pom:
+        check_pom(system, original)
+    for path in sorted(expected):
+        if with_pom and path == Path("OrcaFilamentLibrary.json"):
+            continue
         source = (original / path).read_bytes()
         actual = (system / path).read_bytes()
         if path == Path("Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json"):
@@ -72,7 +76,7 @@ def compare_profiles(system, original):
                     f"unexpected Mini 1 profile or missing end correction: {path}")
         else:
             require(actual == source, f"modified profile: {path}")
-    print(f"Verified {len(expected) + len(POM_PROFILES)} staged JSON files against the pin and approved corrections.")
+    print(f"Verified {len(expected) + len(added)} staged JSON files against the pin and approved corrections.")
 
 
 def check_profiles(system):
@@ -621,7 +625,7 @@ def check(stage, pad):
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:
         require((resources / "Licenses" / name).read_bytes() == (pad / origin).read_bytes(), name)
     require(any((resources / "Licenses/licenses").glob("*.txt")), "empty license bundle")
-    compare_profiles(resources / "system", pad / "upstream/orcaslicer/resources/profiles")
+    compare_profiles(resources / "system", pad / "upstream/orcaslicer/resources/profiles", with_pom=True)
     check_profiles(resources / "system")
     check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")
@@ -666,6 +670,9 @@ def check_preset_catalog(client):
 
 
 def check_preset_files(client):
+    core = client.parents[1] / "Bridge/engine-cxx"
+    check_text(core / "DesktopProfiles.hpp", ['result.back()["importIssue"]', "require(!unsupported_overhang_speed(doc)"])
+    check_text(core / "orca_bridge.cpp", ["ipad_profiles::unsupported_overhang_speed(root)"])
     check_text(client / "Viewer/MetalCanvas.swift", ["scene.bed != coordinator.lastBed"])
     for renderer in ("Renderer", "ToolpathRenderer"):
         check_text(client / f"Viewer/{renderer}.swift", ["artwork.load(", "artwork.draw("])
@@ -682,6 +689,7 @@ def check_preset_files(client):
     check_text(client / "Features/Prepare/DesktopProfiles.swift",
                ["store.exportPrinterPackage(choice)", "$choice.processes", "$choice.filaments", "$0.origin == .user && $0.isCompatible",
                 "NSFileCoordinator()", "startAccessingSecurityScopedResource()", "stopAccessingSecurityScopedResource()",
+                "initial[index].importIssue == nil", "if let issue = row.importIssue",
                 "DesktopProfile.plan(reviewed", "engine.importDesktopProfiles(", "store.withExclusiveSession",
                 "await store.reloadFromEngine()", "entry.origin == .user"])
     check_text(client / "Features/Prepare/PresetFiles.swift",

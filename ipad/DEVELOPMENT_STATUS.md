@@ -50,7 +50,9 @@ The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-wa
 
 [Scheduled build 52444360280](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52444360280) lacked the OCCT seam patch. The Simulator job was cancelled. [b293de0c](https://github.com/michl4488/OrcaSlicer-iPad/commit/b293de0c1367a525a80fe9c3c52517e9b2f9c3b0) includes both inputs in the staged engine. Check the next scheduled build and captures.
 
-Next evaluate full-overhang speed (#18556) in imported process profiles. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Full-overhang speed #18556](orcapad/tests/OverhangImportChecks.cpp) requires newer engine and schema changes. Both Linux bridge import paths dropped an explicit 12% override on 2.5.4. Desktop review now skips incompatible presets, and standalone preset JSON fails with an explanation. Host checks passed for neutral values, per-nozzle arrays, filament overrides, batch rollback and replacement protection. No change to slicing speeds. Vendor bundles, INI and 3MF are outside this check. The profile comparison now requires the POM additions only for the app catalog. The small test fixture and all 14,951 staged JSON files passed.
+
+For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

@@ -5,7 +5,7 @@ func testPlan() throws {
     let local = Row.Key(kind: 1, name: "Local")
     let installed = [system: false, local: true]
     func row(_ name: String, _ kind: Int, parent: String = "", action: Row.Action = .add,
-             rename: String = "", art: Bool = false, package: UUID? = nil) throws -> Row {
+             rename: String = "", art: Bool = false, package: UUID? = nil, issue: String? = nil) throws -> Row {
         let id = ["printer_settings_id", "filament_settings_id", "print_settings_id"][kind]
         var doc: [String: Any] = ["name": name, "inherits": parent, "version": "2.5.4", id: name]
         if kind == 1 {
@@ -23,6 +23,7 @@ func testPlan() throws {
         }
         let json = String(decoding: try JSONSerialization.data(withJSONObject: doc), as: UTF8.self)
         var info: [String: Any] = ["kind": kind, "name": name, "parent": parent, "document": json]
+        if let issue { info["importIssue"] = issue }
         if art {
             info["assets"] = [["index": 2, "member": "bed/0/model.stl", "option": "bed_custom_model", "bytes": 84]]
         }
@@ -39,6 +40,20 @@ func testPlan() throws {
     let machine = try row("Custom", 0, parent: "A1", action: .rename, rename: "New A1", art: true)
     let child = try row("Child", 0, parent: "Custom")
     let filament = try row("Local", 1, action: .rename, rename: "PLA copy")
+    var unsupported = try row("Curves", 2, issue: "Unsupported full overhang speed")
+    rejected([unsupported, machine])
+    unsupported.action = .rename
+    unsupported.newName = "Copy"
+    rejected([unsupported])
+    unsupported.action = .skip
+    let packageID = UUID()
+    let blocked = try row("Local", 1, action: .skip, package: packageID, issue: "Unsupported speed")
+    rejected([blocked, try row("Dependent", 1, parent: "Local", package: packageID)])
+    let independent = try row("Independent", 1, parent: "Local", package: UUID())
+    let separate = try Row.plan([blocked, independent], catalog: installed)
+    precondition(separate.count == 1)
+    let compatibleOnly = try Row.plan([unsupported, machine], catalog: installed)
+    precondition(compatibleOnly.count == 1 && !compatibleOnly[0].document.contains("Curves"))
     let writes = try Row.plan([child, machine, filament], catalog: installed)
     let values = try writes.map { try JSONSerialization.jsonObject(with: Data($0.document.utf8)) as! [String: Any] }
     precondition(writes[0].assets?.first?.index == 2 && writes[2].assets == nil)

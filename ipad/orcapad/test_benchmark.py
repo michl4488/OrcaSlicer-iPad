@@ -320,6 +320,8 @@ class OfflineTests(unittest.TestCase):
         (original / "unused.png").write_bytes(b"")
         with redirect_stdout(StringIO()):
             compare_profiles(system, original)
+        with self.assertRaisesRegex(SystemExit, "missing or unexpected"):
+            compare_profiles(system, original, with_pom=True)
         copy = system / "vendor/process.json"
         copy.write_bytes(b"[]")
         with self.assertRaisesRegex(SystemExit, "modified profile"):

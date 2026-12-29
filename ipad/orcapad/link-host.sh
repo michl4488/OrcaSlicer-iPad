@@ -38,6 +38,7 @@ case "${2:-}" in
     --geometry) engine_test=true; test_source=GeometryChecks ;;
     --output) engine_test=true; test_source=OutputChecks ;;
     --support) engine_test=true; test_source=SupportChecks ;;
+    --overhang-import) test_source=OverhangImportChecks ;;
     --filament-library) test_source=FilamentLibraryChecks ;;
     --source-lines) test_source=SourceLineChecks ;;
     --plate-rows) test_source=PlateRowChecks ;;
@@ -80,6 +81,8 @@ if [[ -n "$test_source" ]]; then
         if [[ "$2" == --belt || "$2" == --belt-limits ]]; then
             extra+=("$core/BeltGCode.cpp" "$core/PrintObjectSlice.cpp")
         fi
+    fi
+    if [[ "$engine_test" == true || "$2" == --overhang-import ]]; then
         cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$stage/Bridge/engine-cxx/"
         for patch in recipe-bridge restore-profiles desktop-import bed-bridge bed-export; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")

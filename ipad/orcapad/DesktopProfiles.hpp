@@ -26,6 +26,36 @@ inline void require(bool ok, const std::string &reason)
     if (!ok) throw std::runtime_error(reason);
 }
 
+// 2.5.4 silently removes the process option in PrintConfigDef::handle_legacy.
+// Do not flatten an explicit speed to the bridge default. Ignore only neutral
+// entries, including unused nozzle variants from desktop exports.
+inline bool unsupported_overhang_speed(const Json &doc)
+{
+    const auto neutral = [](const Json &v) {
+        if (v.is_null()) return true;
+        if (v.is_number()) return v.get<double>() == 0.;
+        if (!v.is_string()) return false;
+        auto text = v.get<std::string>();
+        if (text == "nil") return true;
+        if (!text.empty() && text.back() == '%') text.pop_back();
+        return text.find('0') != std::string::npos && text.find_first_not_of("0.") == std::string::npos &&
+               text.find('.') == text.rfind('.');
+    };
+    for (const auto *key : {"overhang_totally_speed", "filament_overhang_totally_speed"}) {
+        const auto it = doc.find(key);
+        if (it == doc.end()) continue;
+        if (it->is_array()) {
+            for (const auto &value : *it)
+                if (!neutral(value)) return true;
+        } else if (!neutral(*it)) return true;
+    }
+    return false;
+}
+
+constexpr const char *overhang_issue =
+    "OrcaSlicer 2.5.4 cannot apply the separate 100% overhang speed. "
+    "Keep the original file and choose a compatible preset.";
+
 inline int kind(const Json &doc)
 {
     int result = -1;
@@ -66,6 +96,7 @@ inline Json inspect(ipad_orca_bed_files *review, const uint8_t *bytes, size_t le
         require(!name.empty() && result.size() < max_profiles, "Empty name or too many profiles.");
         result.push_back({{"name", name}, {"kind", k}, {"parent", doc.value("inherits", "")},
                           {"document", doc.dump()}});
+        if (unsupported_overhang_speed(doc)) result.back()["importIssue"] = overhang_issue;
     };
     if (!archive) {
         require(length <= max_profile, "Oversized profile.");
@@ -244,6 +275,7 @@ inline void apply(orca_presets *live, const ipad_orca_bed_files *review, const J
         auto doc = parse(item.at("document").get<std::string>());
         const int k = kind(doc);
         const auto name = doc.at("name").get<std::string>();
+        require(!unsupported_overhang_speed(doc), name + ": " + overhang_issue);
         const bool replace = item.at("replace").get<bool>();
         auto &collection = next.collection(k);
         require(!name.empty() && name.size() <= 220 && name.find('\0') == std::string::npos && name.front() != '.' &&

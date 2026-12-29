@@ -8,6 +8,15 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +#include "DesktopProfiles.hpp"
 
  /// Preset json → collection kind. Preset files carry NO `type` header (the
+@@ -1819,4 +1821,8 @@
+             return false;
+         }
++        if (ipad_profiles::unsupported_overhang_speed(root)) {
++            *out_error = ipad_profiles::overhang_issue;
++            return false;
++        }
+         const bool has_machine = root.contains("printer_model") ||
+                                   root.contains("printable_area") ||
 diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
 --- a/Bridge/engine-cxx/orca_bridge.h
 +++ b/Bridge/engine-cxx/orca_bridge.h
