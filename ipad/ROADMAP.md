@@ -98,6 +98,16 @@ Development builds remain in the 0.0.x series until the print succeeds. A signed
 
 ## Beyond 0.1
 
+### Optional Orca Cloud preset sync
+
+For 0.2.0, extend [OrcaPad’s native Swift sync](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/Sources/OrcaPad/App/AppEnvironment%2BCloud.swift). Use [Orca Mobile by angelo-hub](https://github.com/angelo-hub/orcaslicer/tree/27e37d759cad2987abee6a76a63b47e1e26c177b/mobile/apps/orca/lib/cloud) as a protocol and behavior reference. Keep SwiftUI, the existing C++ preset engine and the native iOS runtime. Local slicing, profile management and export must remain available without an account.
+
+1. Verify service terms and desktop compatibility. Offer opt-in sign-in, Keychain session storage and separate local and per-account preset folders. Start with a manual sync preview.
+2. Sync user printer, filament and process presets in both directions. After opt-in, sync on foreground and after saves or deletions. Keep a **Sync now** action and retry pending changes after reconnecting.
+3. Ask before resolving conflicting edits or a deletion against a modified copy. Preserve local changes on incomplete responses, authentication failures and account switches. Test these cases with fixtures, then verify round trips with desktop OrcaSlicer using a dedicated test account.
+
+### Other plans
+
 Future work includes supports, AMS Lite and multicolor printing, network transfers, Bambu Cloud sign-in and remote control. These features are outside the first print milestone.
 
 ## How to help
