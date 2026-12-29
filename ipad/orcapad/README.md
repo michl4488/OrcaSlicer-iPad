@@ -515,6 +515,12 @@ The offline path removes plugin resources, skips the Python runtime and disables
 
 <a id="inspect-a-blocked-slice"></a>
 
+### Review traditional timelapse
+
+On i3 printers, the [layer-end fallback](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L8241-L8246) can insert a snapshot after the last extrusion when no earlier insertion point was found. The [desktop send dialog](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/SelectMachine.cpp#L2870-L2880) shows one notice if timelapse is enabled. The [local export check](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L2062-L2080) checks plate readiness separately. This comparison is based on source.
+
+In Prepare or Preview, use **Review Timelapse…** on the Pyramid warning. Both 10018003 and 1000C003 should appear under one explanation even when 1000C001 is hidden. Both remain critical on iPad. The sheet uses the existing process editor and never changes a setting on open. [Smooth requires a prime tower on every layer](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Tab.cpp#L2361-L2389). Check the space and material cost before changing the process. Verify that an edit makes the old slice stale and that both export formats stay blocked until a fresh eligible slice exists. Leave the reference process unchanged for desktop comparisons.
+
 ### Inspect a bed temperature warning
 
 OrcaSlicer 2.5.4 records [1000C001 as a level 3 warning](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8452-L8466). The [desktop export menu](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L3168-L3170) uses [can_export_gcode](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L2062-L2080) and [plate readiness](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/PartPlate.hpp#L675-L682). This warning alone does not invalidate the plate. The [local file path](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L19533-L19608) checks for slicing errors and invalid state.

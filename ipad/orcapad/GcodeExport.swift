@@ -19,6 +19,39 @@ enum LocalExportWarning: Equatable {
     }
 }
 
+// OrcaSlicer 2.5.4 emits a second code for older A-series firmware.
+// Group only the recognized processor records for display. Keep the raw
+// warnings and their blocking ABI 45 levels for every export decision.
+enum TimelapseReview {
+    static let keys: Set<String> = ["timelapse_type", "enable_prime_tower", "wipe_tower_no_sparse_layers"]
+    static let codes: Set<String> = ["10018003", "1000C003"]
+
+    static func identifier(critical: Bool, gcode: Bool, code: String, message: String, detail: String) -> String? {
+        guard critical, gcode, code == "not_support_traditional_timelapse", detail.isEmpty,
+              codes.contains(message) else { return nil }
+        return message
+    }
+
+    // Desktop Tab.cpp requires a full-height prime tower for Smooth.
+    // These are instructions only. The existing editor owns all changes.
+    static func guidance(_ values: [String: String]) -> String {
+        guard let mode = values["timelapse_type"], ["0", "1"].contains(mode),
+              let tower = values["enable_prime_tower"], ["0", "1"].contains(tower),
+              let sparse = values["wipe_tower_no_sparse_layers"], ["0", "1"].contains(sparse) else {
+            return "Check the active process in Prepare. Some timelapse settings are unavailable."
+        }
+        if mode == "0" {
+            return "Traditional timelapse can leave marks on thin walls. To try Smooth, allow space and material for a prime tower on every layer."
+        }
+        if tower == "0" && sparse == "1" {
+            return "Smooth needs a prime tower on every layer. Enable the prime tower and turn off No sparse layers."
+        }
+        if tower == "0" { return "Enable the prime tower for Smooth timelapse." }
+        if sparse == "1" { return "Turn off No sparse layers so the prime tower reaches every layer." }
+        return "Check the prime tower position in Prepare. Slice the plate again and review all warnings."
+    }
+}
+
 /// A device-local display choice. Keep the original result for export checks,
 /// diagnostics and archived reports, even when every visible warning is hidden.
 enum BedWarningDisplay {
@@ -638,6 +671,11 @@ import SwiftUI
 import UIKit
 
 extension SliceWarning {
+    var traditionalTimelapseCode: String? {
+        TimelapseReview.identifier(critical: level == .critical, gcode: source == .gcode,
+                                   code: code, message: message, detail: detail)
+    }
+
     var localExportWarning: LocalExportWarning {
         LocalExportWarning(critical: level == .critical, gcode: source == .gcode, code: code, message: message)
     }
@@ -690,6 +728,66 @@ struct GcodeExportButton<Label: View>: View {
         }
         .disabled(environment.exportBlocker(for: outcome) != nil)
         .accessibilityIdentifier(format == .plain ? "slice.exportGcode" : "slice.exportPlate3mf")
+    }
+}
+
+struct TimelapseReviewButton: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var presented = false
+    let codes: [String]
+
+    private var presets: PresetStore { environment.presets }
+    private var busy: Bool {
+        !presets.isReady || presets.isSelecting || environment.slicing.isSlicing || environment.document.isBusy
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Traditional timelapse may leave surface marks", systemImage: "exclamationmark.octagon.fill")
+                .font(.subheadline.bold()).foregroundStyle(.red)
+            Text(verbatim: codes.joined(separator: " · ")).font(.caption.monospaced()).textSelection(.enabled)
+            Text("This slice is blocked for local export. Review the process settings, then slice again.")
+                .font(.caption).fixedSize(horizontal: false, vertical: true)
+            Button {
+                presented = true
+            } label: {
+                Label("Review Timelapse…", systemImage: "slider.horizontal.3")
+                    .frame(minHeight: 44)
+            }
+            .disabled(busy || !environment.canPrintPlate || environment.slicing.lastFailure != nil)
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("slice.reviewTimelapse")
+        }
+        .sheet(isPresented: $presented) {
+            NavigationStack {
+                List {
+                    Section("Active process") {
+                        Text(verbatim: presets.selection.process)
+                        Text(TimelapseReview.guidance(presets.editedConfigs[.process] ?? [:]))
+                            .accessibilityIdentifier("slice.timelapseGuidance")
+                    }
+                    SettingsPagesSections(kind: .process, filter: .expert, search: "",
+                                          includedKeys: TimelapseReview.keys)
+                        .disabled(busy)
+                    Section {
+                        Text("Edits apply to the active process. Check placement and slice again before exporting.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("Timelapse")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            Task {
+                                await presets.settleEdits()
+                                presented = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

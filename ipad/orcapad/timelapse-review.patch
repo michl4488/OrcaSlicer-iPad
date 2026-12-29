@@ -1,0 +1,58 @@
+diff --git a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+index 6b9aa1a..a1720b2 100644
+--- a/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
++++ b/Sources/OrcaPad/Features/Prepare/PrepareTabView.swift
+@@ -1242,7 +1242,12 @@ struct SliceWarningsList: View {
+     var body: some View {
+         if !warnings.isEmpty {
+             VStack(alignment: .leading, spacing: 6) {
+-                ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
++                let codes = warnings.compactMap(\.traditionalTimelapseCode)
++                if !codes.isEmpty {
++                    TimelapseReviewButton(codes: codes)
++                }
++                let remaining = warnings.filter { $0.traditionalTimelapseCode == nil }
++                ForEach(Array(remaining.enumerated()), id: \.offset) { _, warning in
+                     HStack(alignment: .firstTextBaseline, spacing: 6) {
+                         Image(systemName: warning.localExportWarning == .blocking
+                               ? "exclamationmark.octagon.fill"
+diff --git a/Sources/OrcaPad/Features/Prepare/SettingsPagesView.swift b/Sources/OrcaPad/Features/Prepare/SettingsPagesView.swift
+index 8b8dac6..dda49a6 100644
+--- a/Sources/OrcaPad/Features/Prepare/SettingsPagesView.swift
++++ b/Sources/OrcaPad/Features/Prepare/SettingsPagesView.swift
+@@ -14,6 +14,8 @@ struct SettingsPagesSections: View {
+     let search: String
+     /// External page selection (the top pill's page chips drive it).
+     var externalSelectedPage: Binding<String?>? = nil
++    /// Optional focused review using the same schema, controls and engine edit queue.
++    var includedKeys: Set<String>? = nil
+
+     @Environment(AppEnvironment.self) private var environment
+     @State private var collapsedGroups: Set<String> = []
+@@ -29,9 +31,10 @@ struct SettingsPagesSections: View {
+     private var presets: PresetStore { environment.presets }
+
+     var body: some View {
++        let edited = presets.editedConfigs[kind] ?? [:]
+         switch SettingsPageModel.build(
+             kind: kind,
+-            edited: presets.editedConfigs[kind] ?? [:],
++            edited: includedKeys.map { keys in edited.filter { keys.contains($0.key) } } ?? edited,
+             modified: presets.modifiedKeys(in: kind),
+             filter: filter,
+             search: search
+@@ -58,12 +61,12 @@ struct SettingsPagesSections: View {
+     private func content(_ pages: [SettingsPageModel]) -> some View {
+         // While searching, show every matching page; otherwise one page.
+         let current = pages.first { $0.title == selectedPage.wrappedValue } ?? pages[0]
+-        let visible = search.isEmpty ? [current] : pages
++        let visible = search.isEmpty && includedKeys == nil ? [current] : pages
+
+         Section {
+             // The pill's page chips drive selection when bound externally —
+             // no duplicate strip in the body (user spec).
+-            if externalSelectedPage == nil {
++            if externalSelectedPage == nil && includedKeys == nil {
+                 PageStrip(
+                     pages: pages,
+                     selected: current.title,

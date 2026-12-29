@@ -4,7 +4,40 @@ import Foundation
 
 @main
 struct ExportChecks {
+    static func checkTimelapse() {
+        let code = "not_support_traditional_timelapse"
+        for id in ["10018003", "1000C003"] {
+            for critical in [true, false] {
+                for gcode in [true, false] {
+                    let recognized = TimelapseReview.identifier(
+                        critical: critical, gcode: gcode, code: code, message: id, detail: "")
+                    precondition(recognized == (critical && gcode ? id : nil))
+                }
+            }
+            precondition(TimelapseReview.identifier(critical: true, gcode: true, code: code,
+                                                      message: id, detail: "extra") == nil)
+            precondition(TimelapseReview.identifier(critical: true, gcode: true, code: "other",
+                                                      message: id, detail: "") == nil)
+            let warning = LocalExportWarning(critical: true, gcode: true, code: code, message: id)
+            precondition(warning == .blocking && BedWarningDisplay.shows(warning, hidden: true))
+        }
+        precondition(TimelapseReview.identifier(critical: true, gcode: true, code: code,
+                                                  message: "1000C001", detail: "") == nil)
+        for (mode, tower, sparse, expected) in [
+            ("0", "0", "0", "Traditional"), ("1", "0", "0", "Enable the prime tower"),
+            ("1", "0", "1", "turn off No sparse layers"), ("1", "1", "1", "Turn off No sparse layers"),
+            ("1", "1", "0", "Slice the plate again"), ("2", "1", "0", "unavailable")
+        ] {
+            let config = ["timelapse_type": mode, "enable_prime_tower": tower,
+                          "wipe_tower_no_sparse_layers": sparse]
+            precondition(Set(config.keys) == TimelapseReview.keys)
+            precondition(TimelapseReview.guidance(config).contains(expected))
+        }
+        precondition(TimelapseReview.guidance([:]).contains("unavailable"))
+    }
+
     static func main() throws {
+        checkTimelapse()
         try checkPackage()
         try checkBedReview()
         try checkComparison()

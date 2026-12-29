@@ -184,7 +184,28 @@ def check_plate_package(client):
         ["exportGcode3mfPlate(", "exportGcode3mfCurrentPlate("])
 
 
+def check_timelapse(client):
+    check_text(client / "Features/Prepare/PrepareTabView.swift",
+               ["TimelapseReviewButton(codes:", "traditionalTimelapseCode"])
+    check_text(client / "Features/Prepare/SettingsPagesView.swift",
+               ["includedKeys", "presets.queueValue", "presets.resetValue"])
+    check_text(client / "Services/GcodeExport.swift",
+               ["10018003", "1000C003", "TimelapseReview.keys", "slice.reviewTimelapse",
+                "SettingsPagesSections(kind: .process"])
+    resources = client / "Resources"
+    schema = {entry["key"]: entry for entry in json.loads((resources / "config-schema.json").read_bytes())}
+    pages = json.loads((resources / "settings-layout.json").read_bytes())["layout"]["process"]
+    keys = {key for page in pages for group in page["groups"] for key in group["options"]}
+    require({"timelapse_type", "enable_prime_tower", "wipe_tower_no_sparse_layers"} <= keys,
+            "missing process settings for timelapse review")
+    require(schema["timelapse_type"]["enum_values"] == ["0", "1"] and
+            schema["timelapse_type"]["enum_labels"] == ["Traditional", "Smooth"] and
+            all(schema[key]["type"] == 8 for key in ("enable_prime_tower", "wipe_tower_no_sparse_layers")),
+            "unexpected timelapse or prime tower schema")
+
+
 def check_local_export(client):
+    check_timelapse(client)
     check_text(client.parents[1] / "Bridge/engine-cxx/orca_bridge.cpp",
                ["processor_result.toolpath_outside", "processor_result.gcode_check_result.error_code != 0",
                 "processor_result.filament_printable_reuslt.has_value()", "warning.msg, warning.error_code, detail",

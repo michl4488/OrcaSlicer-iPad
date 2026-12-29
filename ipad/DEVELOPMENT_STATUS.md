@@ -78,7 +78,9 @@ The offline A1 heater audit found first-layer targets of 220 °C and 65 °C and 
 
 [Startup and shutdown](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) matched the pinned A1 templates across four fixtures and 398 layer blocks. The three fresh Linux diagnostics matched recorded desktop motion and material. Tests caught altered purge, park, fan, heater and motor commands. No firmware or physical behavior was tested.
 
-Next trace the Pyramid traditional timelapse fallback and compare the two warning codes with desktop export handling. Retain all warnings and the A1 acceleration guard. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Traditional timelapse](orcapad/README.md#review-traditional-timelapse) now groups the two critical Pyramid codes for display and opens the three relevant process settings through the original editor. Both local exports retain the original blockers. The pinned desktop send dialog groups the message separately from plate readiness. Staged patch, schema and arm64 Swift parsing checks passed. Swift runtime tests require the full toolchain. Running UI behavior is unverified.
+
+Next check the two warning IDs in individual sliced 3MF plate reports. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

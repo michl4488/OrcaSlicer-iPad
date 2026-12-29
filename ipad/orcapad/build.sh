@@ -114,6 +114,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/bed-export.patch"
     git apply --no-index --whitespace=error "$here/plate-rows.patch"
     git apply --no-index --whitespace=error "$here/bed-warning-display.patch"
+    git apply --no-index --whitespace=error "$here/timelapse-review.patch"
     git apply --no-index --whitespace=error "$here/source-navigation.patch"
     git apply --no-index --unidiff-zero --whitespace=error "$here/pom.patch"
     git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch"
