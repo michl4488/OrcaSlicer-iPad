@@ -12,7 +12,14 @@ dest="$stage/upstream/orcaslicer"
 [[ "$core" = 74449c731fb5ebcbb13dd950aa2016feef83a76c && "$(git -C "$engine" rev-parse HEAD)" = "$core" ]]
 mkdir -p "$stage/upstream"
 mkdir "$dest"
-git -C "$engine" archive "$core" src version.inc | tar -xf - -C "$dest"
+git -C "$engine" archive "$core" src version.inc deps/OCCT | tar -xf - -C "$dest"
+# fetch-occt.sh reads both files from the staged engine, even on a cold runner.
+for input in 0001-BRepMesh-seam-pcurve-selection.patch OCCT.cmake; do
+    if [[ ! -s "$dest/deps/OCCT/$input" || ! -r "$dest/deps/OCCT/$input" ]]; then
+        echo "Missing or empty staged OCCT input: deps/OCCT/$input" >&2
+        exit 1
+    fi
+done
 export GIT_CEILING_DIRECTORIES="$stage"
 (cd "$dest" && git apply --no-index --whitespace=error "$here/desktop-fixes.patch" &&
     git apply --no-index --whitespace=error "$here/geometry-fixes.patch" &&
