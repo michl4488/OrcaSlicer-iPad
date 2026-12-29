@@ -84,6 +84,8 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
                     # Prefix digests at each boundary locate the first divergence in one pass.
                     checkpoints.append((commands.digest(), motions.digest()))
                 heights.append(float(line.partition(":")[2]))
+            elif limits is not None and line.startswith(";"):
+                limits.xy.marker(line, line_number, len(heights))
             elif line and not line.startswith(";"):
                 words = line.partition(";")[0].split()
                 # The pinned template uses space-separated targets. Never truncate a
@@ -91,6 +93,8 @@ def inspect_gcode(path, *, audit=None, lines=None, limits=None):
                 numbered = len(words) > 1 and re.fullmatch(r"[Nn][0-9]+", words[0])
                 command_index = 1 if numbered else 0
                 opcode = words[command_index].upper()
+                if limits is not None and opcode.startswith("G"):
+                    limits.xy.observe(opcode, words[command_index + 1:], line_number, len(heights))
                 if limits is not None and opcode.startswith("M20"):
                     limits.observe(opcode, words[command_index + 1:], line_number, len(heights))
                 if re.match(r"^M(?:140|190)(?![0-9])", opcode):

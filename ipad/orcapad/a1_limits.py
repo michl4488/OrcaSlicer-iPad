@@ -21,6 +21,7 @@ def field(code, axis):
 class A1Limits:
     def __init__(self):
         self.issues = {}
+        self.xy = ObjectXY(self.issues)
         self.seen = set()
 
     def observe(self, opcode, args, line, section):
@@ -76,3 +77,136 @@ class A1Limits:
                 self.issues["layer_height_limit"] = dict(section=index, height=height, limit=256)
                 break
         return self.issues
+
+
+class OutsideArea(Exception):
+    pass
+
+
+class ObjectXY:
+    """Track centerlines within OrcaSlicer object comments, in millimeters."""
+
+    def __init__(self, issues):
+        self.issues = issues
+        self.active = self.script = False
+        self.absolute = True
+        self.mm = self.xy_plane = self.incremental_center = True
+        self.pos = (None, None)
+        self.moves = self.arcs = self.blocks = 0
+
+    def marker(self, line, number, section):
+        if line in ("; SKIPPABLE_START", "; SKIPPABLE_END"):
+            entering = line == "; SKIPPABLE_START"
+            if self.script == entering:
+                self.issues.setdefault("script_markers", dict(line=number, section=section))
+            self.script = entering
+            return
+        start = line.startswith("; printing object ")
+        if not start and not line.startswith("; stop printing object "):
+            return
+        if start == self.active:
+            self.issues.setdefault("object_markers", dict(line=number, section=section))
+        self.active = start
+        self.blocks += int(start)
+
+    def observe(self, op, args, number, section):
+        if op in ("G90", "G91"):
+            self.absolute = op == "G90"
+            return
+        if op in ("G90.1", "G91.1"):
+            self.incremental_center = op == "G91.1"
+            return
+        if op in ("G17", "G18", "G19"):
+            self.xy_plane = op == "G17"
+            return
+        if op in ("G20", "G21"):
+            self.mm = op == "G21"
+            return
+        if not section or op in ("G28", "G29"):
+            self.pos = (None, None)
+            if self.active:
+                self.record("xy_unknown", number, section)
+            return
+        try:
+            self.move(op, args)
+        except (ValueError, OverflowError):
+            self.pos = (None, None)
+            if self.active:
+                self.record("xy_unknown", number, section)
+        except OutsideArea:
+            self.record("xy_outside", number, section)
+
+    def record(self, issue, number, section):
+        if self.script:
+            issue = "script_" + issue
+        self.issues.setdefault(issue, dict(line=number, section=section))
+
+    def move(self, op, args):
+        if op not in ("G0", "G1", "G2", "G3", "G92") or not self.mm:
+            raise ValueError
+        values = {}
+        for arg in args:
+            key = arg[0].upper()
+            if key in values or not re.fullmatch(r"[XYZEFIJP][-+]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)", arg.upper()):
+                raise ValueError
+            values[key] = float(arg[1:])
+            if not math.isfinite(values[key]):
+                raise ValueError
+        if op == "G92":
+            if "X" in values or "Y" in values or not values:
+                raise ValueError
+            return
+        arc = op in ("G2", "G3")
+        if not arc and not ("X" in values or "Y" in values):
+            return
+        start = self.pos
+        end = []
+        for axis, old in zip("XY", start):
+            value = values.get(axis, old)
+            if not self.absolute and axis in values:
+                value = None if old is None else old + value
+            end.append(value)
+        self.pos = tuple(end)
+        if not self.active:
+            return
+        if None in end or (None in start and (arc or "E" in values)):
+            raise ValueError
+        self.moves += 1
+        self.point(*end)
+        if None not in start:
+            self.point(*start)
+        if not arc:
+            return
+        if not self.xy_plane or not self.incremental_center or values.get("P", 1) != 1:
+            raise ValueError
+        self.arcs += 1
+        cx = start[0] + values.get("I", 0)
+        cy = start[1] + values.get("J", 0)
+        r = math.hypot(start[0] - cx, start[1] - cy)
+        other = math.hypot(end[0] - cx, end[1] - cy)
+        if not math.isfinite(r) or not r or abs(r - other) > 0.01:
+            raise ValueError
+        angle = math.atan2(start[1] - cy, start[0] - cx)
+        direction = 1 if op == "G3" else -1
+        sweep = direction * (math.atan2(end[1] - cy, end[0] - cx) - angle) % math.tau
+        if self.pos == start:
+            sweep = math.tau
+        elif not sweep:
+            raise ValueError
+        # The extrema of a circular sweep can only occur at its ends or cardinal angles.
+        radius = max(r, other)
+        for index, (dx, dy) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+            if direction * (index * math.pi / 2 - angle) % math.tau <= sweep:
+                self.point(cx + dx * radius, cy + dy * radius)
+
+    @staticmethod
+    def point(x, y):
+        if not (0 <= x <= 256 and 0 <= y <= 256):
+            raise OutsideArea
+
+    def summary(self):
+        if self.script:
+            self.issues.setdefault("script_markers", {})
+        if self.active or not self.blocks or not self.moves:
+            self.issues.setdefault("object_markers", {})
+        return dict(blocks=self.blocks, moves=self.moves, arcs=self.arcs)

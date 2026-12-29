@@ -71,6 +71,7 @@ def checked_lines(source, size, expected):
 def inspect_input(path, index, info):
     limits = A1Limits()
     row = read_plate(path, index, info, limits)
+    info["object_xy"] = limits.xy.summary()
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
     return row
 
@@ -159,7 +160,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+        for key in ("object_xy", "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or

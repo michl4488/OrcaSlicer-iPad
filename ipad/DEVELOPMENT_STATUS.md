@@ -62,6 +62,8 @@ A1 reference limits are checked against the inherited normal-mode profile at sta
 
 [A1 acceleration correction](orcapad/a1-acceleration.patch) on the staged legacy Marlin path reduced T12000 and S10000 to 9000 on the A1 control. The comparator caught both original violations and neither in the updated output. All 30 cached-engine Linux output cases and three Python checks passed. Only M204 and M73 commands differed on the 100-layer cube (1176.51 mm filament). Warning 1000C001 remains active. Custom scripts are unchanged. Xcode, independent desktop comparison and physical firmware behavior remain unverified.
 
+The A1 XY audit covered 100 object blocks, 10,008 moves and 4,327 arcs in the same pre-acceleration-fix host export and its 3MF copy. Both retained review for the old M204 values, thermal risk, a conditional timelapse excursion (line 1444) and an unsupported G39 command (line 1886). No excursion was detected in marked object moves outside those scripts. Eleven focused tests passed. Verify the conditional scripts against the desktop template and firmware documentation. This does not certify printer safety.
+
 For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
