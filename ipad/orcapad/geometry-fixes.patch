@@ -20,41 +20,51 @@ diff --git a/src/libslic3r/LayerRegion.cpp b/src/libslic3r/LayerRegion.cpp
 @@ -472,4 +472,5 @@
      std::vector<ExpansionZone>& expansion_zones,
      const float closing_radius,
-+    const ExPolygons& fill_boundaries,
++    const ExPolygons* fill_boundaries,
      const double bridge_angle = -1
  )
-@@ -495,9 +496,13 @@
+@@ -495,9 +496,17 @@
      }
 
 -    std::vector<ExPolygon> expanded = merge_expansions_into_expolygons(std::move(src), std::move(expansions));
-+    std::vector<ExPolygon> expanded = merge_expansions_into_expolygons(ExPolygons(src), std::move(expansions));
++    std::vector<ExPolygon> expanded = merge_expansions_into_expolygons(
++        fill_boundaries ? ExPolygons(src) : std::move(src), std::move(expansions));
      //NOTE: The current regularization of the shells can create small unasigned regions in the object (E.G. benchy)
      // without the following closing operation, those regions will stay unfilled and cause small holes in the expanded surface.
      // look for narrow_ensure_vertical_wall_thickness_region_radius filter.
 -    expanded = closing_ex(expanded, closing_radius);
-+    const ExPolygons closed = closing_ex(expanded, closing_radius);
-+    // Closing regularizes the expansion and must not remove its classified
-+    // source surfaces through offset rounding. Only added coverage is clipped
-+    // to the fill boundary; the sources were already clipped when classified.
-+    expanded = union_ex(src, intersection_ex(closed, fill_boundaries));
++    if (fill_boundaries) {
++        // Preserve the classified source along shared modifier boundaries.
++        const ExPolygons closed = closing_ex(expanded, closing_radius);
++        expanded = union_ex(src, intersection_ex(closed, *fill_boundaries));
++    } else {
++        // Preserve the original single-region contours and their rounding.
++        expanded = closing_ex(expanded, closing_radius);
++    }
      // Trim the zones by the expanded expolygons.
      for (ExpansionZone& expansion_zone : expansion_zones)
-@@ -578,5 +583,5 @@
+@@ -522,4 +531,5 @@
+ #endif /* SLIC3R_DEBUG_SLICE_PROCESSING */
+
++    const ExPolygons* shared_fill = this->layer()->regions().size() > 1 ? &this->fill_expolygons : nullptr;
+     // Width of the perimeters.
+     float shell_width = 0;
+@@ -578,5 +588,5 @@
 
          bridges.surfaces = (custom_angle_deg > 0.0 && !relative_angle) ?
 -            expand_merge_surfaces(this->fill_surfaces.surfaces, stBottomBridge, expansion_zones, closing_radius, custom_angle_rad + align_offset_rad) :
-+            expand_merge_surfaces(this->fill_surfaces.surfaces, stBottomBridge, expansion_zones, closing_radius, this->fill_expolygons, custom_angle_rad + align_offset_rad) :
++            expand_merge_surfaces(this->fill_surfaces.surfaces, stBottomBridge, expansion_zones, closing_radius, shared_fill, custom_angle_rad + align_offset_rad) :
              expand_bridges_detect_orientations(this->fill_surfaces.surfaces, expansion_zones, closing_radius);
          if (custom_angle_deg > 0.0 && relative_angle) {
-@@ -605,8 +610,8 @@
+@@ -605,8 +615,8 @@
 
      expansion_zones.at(0).parameters = RegionExpansionParameters::build(expansion_bottom, expansion_step, max_nr_expansion_steps);
 -    Surfaces bottoms = expand_merge_surfaces(this->fill_surfaces.surfaces, stBottom, expansion_zones, closing_radius);
-+    Surfaces bottoms = expand_merge_surfaces(this->fill_surfaces.surfaces, stBottom, expansion_zones, closing_radius, this->fill_expolygons);
++    Surfaces bottoms = expand_merge_surfaces(this->fill_surfaces.surfaces, stBottom, expansion_zones, closing_radius, shared_fill);
 
      expansion_zones.at(0).parameters = RegionExpansionParameters::build(expansion_top, expansion_step, max_nr_expansion_steps);
 -    Surfaces tops = expand_merge_surfaces(this->fill_surfaces.surfaces, stTop, expansion_zones, closing_radius);
-+    Surfaces tops = expand_merge_surfaces(this->fill_surfaces.surfaces, stTop, expansion_zones, closing_radius, this->fill_expolygons);
++    Surfaces tops = expand_merge_surfaces(this->fill_surfaces.surfaces, stTop, expansion_zones, closing_radius, shared_fill);
 
      // turn too small internal regions into solid regions according to the user setting
 diff --git a/src/libslic3r/PrintObject.cpp b/src/libslic3r/PrintObject.cpp

@@ -89,7 +89,7 @@ On a signed device, run the [touch, profile and preview checks](orcapad/README.m
 ## What remains before release
 
 - [ ] Run a signed build on the reference iPad. Import an STL and inspect layers, travel and material estimates. Record the device, iPadOS version and build.
-- [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Investigate Step layer 50 and the CLI-specific acceleration limits before accepting parity.
+- [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. Reconcile CLI-specific acceleration limits and progress timing before accepting parity.
 - [ ] Verify extrusion, retraction, motion limits, cooling and A1 start and end sequences in the original exporter.
 - [ ] Export the file offline on the iPad. Compare the output with desktop OrcaSlicer and check the printer limits and machine commands before testing.
 - [ ] Obtain the user's confirmation of a successful A1 print from that file without desktop re-slicing. Development and validation must never connect to a printer or send a job.

@@ -66,7 +66,9 @@ The A1 XY audit covered 100 object blocks, 10,008 moves and 4,327 arcs in the sa
 
 [Independent desktop 2.5.4 comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29) covered four small fixtures. All layer heights and material totals matched. Three motion digests matched exactly. Step differed on eight layer-50 moves. The original LayerRegion object removed the difference in a control run. M73 sequences passed. The CLI applies lower X/Y and travel limits but exceeds its own travel setting in M204. All four comparisons still require review, including conditional script movements and 1000C001.
 
-Next isolate the Step top-surface difference without losing modifier coverage, then check equivalent effective acceleration settings. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [single-region correction](orcapad/HOST_RESULTS.md#single-region-correction) restored exact motion matches on all four fixtures while retaining all 47 geometry checks. The regression test detected the original Step mismatch and rejected a different STL.
+
+Next compare both paths with equivalent effective acceleration settings, then review M73 timing and conditional XY commands. Keep 1000C001 visible for review. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

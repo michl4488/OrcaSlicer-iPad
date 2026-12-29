@@ -531,7 +531,8 @@ def check_engine(stage):
     check_text(engine / "Arachne/SkeletalTrapezoidation.cpp", ["&& is_odd"],
                ["Reversing even wall line causes"])
     check_text(engine / "PrintObject.cpp", ["std::move(region_tops[idx_layer][region_id])"])
-    check_text(engine / "LayerRegion.cpp", ["union_ex(src, intersection_ex(closed, fill_boundaries))"])
+    check_text(engine / "LayerRegion.cpp", ["regions().size() > 1 ? &this->fill_expolygons : nullptr",
+                                            "union_ex(src, intersection_ex(closed, *fill_boundaries))"])
     check_text(engine / "PerimeterGenerator.cpp", ["apply_extra_perimeters(infill_exp, surface.expolygon)",
                "apply_extra_perimeters(result.infill, all_surfaces[surface_idx].expolygon)",
                "detect_bridging_direction(hanging, lower_slices_below_walls)"])
