@@ -1,0 +1,558 @@
+diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
+--- a/Bridge/engine-cxx/orca_bridge.cpp
++++ b/Bridge/engine-cxx/orca_bridge.cpp
+@@ -8204,10 +8204,30 @@
+     case Slic3r::EMoveType::Noop:
+     case Slic3r::EMoveType::Count:
+         return false;
+     }
+     return false;
++}
++
++orca_result ipad_orca_gcode_source_lines(const orca_gcode *gcode,
++                                         uint32_t *lines, uint32_t count) {
++    constexpr const char *operation = "ipad_orca_gcode_source_lines";
++    if (!gcode || !lines || count == 0)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "missing source line buffer or handle");
++    // Use the same vertices as orca_gcode_toolpath, including arc subdivisions and events.
++    const auto &moves = gcode->result.moves;
++    uint32_t out = 0;
++    for (size_t i = 1; i < moves.size(); ++i) {
++        if (!orcapad_keep_move(moves[i].type)) continue;
++        if (out == count)
++            return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "source line buffer too small");
++        const auto id = moves[i].gcode_id;
++        lines[out++] = id == UINT32_MAX ? 0 : id;
++    }
++    if (out != count)
++        return orcapad_fail(ORCA_STATUS_INVALID_ARGUMENT, operation, "source line count mismatch");
++    return orcapad_ok();
+ }
+
+ orca_result orca_gcode_toolpath(orca_gcode *gcode,
+                                 orca_toolpath *out_toolpath) {
+     constexpr const char *operation = "orca_gcode_toolpath";
+diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
+--- a/Bridge/engine-cxx/orca_bridge.h
++++ b/Bridge/engine-cxx/orca_bridge.h
+@@ -1660,2 +1660,6 @@
+                                 orca_toolpath *out_toolpath);
++/// One-based engine source line per exported segment. Zero denotes no source.
++/// Additive ABI 45 entry point. The caller owns exactly segment_count slots.
++orca_result ipad_orca_gcode_source_lines(const orca_gcode *gcode,
++                                         uint32_t *lines, uint32_t count);
+ void orca_toolpath_dispose(orca_toolpath *toolpath);
+diff --git a/Sources/OrcaBridge/EngineGcode.swift b/Sources/OrcaBridge/EngineGcode.swift
+--- a/Sources/OrcaBridge/EngineGcode.swift
++++ b/Sources/OrcaBridge/EngineGcode.swift
+@@ -84,4 +84,6 @@
+ public struct GcodeToolpath: Sendable {
+     public let segments: [ToolpathSegment]
++    /// One-based physical source lines. Parallel storage keeps segment alignment unchanged.
++    public let sourceLines: [UInt32]
+     public let layers: [ToolpathLayer]
+     public let estimatedSeconds: Float
+@@ -181,4 +183,10 @@
+         }
+
++        var sourceLines = [UInt32](repeating: 0, count: Int(raw.segment_count))
++        try sourceLines.withUnsafeMutableBufferPointer { buffer in
++            try BridgeResult.consume(
++                ipad_orca_gcode_source_lines(handle, buffer.baseAddress, raw.segment_count),
++                operation: "map toolpath source lines")
++        }
+         var segments: [ToolpathSegment] = []
+         segments.reserveCapacity(Int(raw.segment_count))
+@@ -261,4 +269,5 @@
+         return GcodeToolpath(
+             segments: segments,
++            sourceLines: sourceLines,
+             layers: layers,
+             estimatedSeconds: raw.estimated_time_seconds,
+@@ -279,4 +288,6 @@
+         public let name: String
+         public let layerRange: Range<Int>
++        /// One-based file lines inside the begin/end markers.
++        public let sourceRange: Range<Int>
+         public let estimatedSeconds: Float
+     }
+@@ -310,9 +321,11 @@
+             let plateIndex: Int
+             let name: String
++            let lineOffset: Int
+             var lines: [String]
+         }
+         var open: RawSection?
+         var parsed: [RawSection] = []
+-        for lineSubsequence in text.split(separator: "\n", omittingEmptySubsequences: false) {
++        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
++        for (number, lineSubsequence) in lines.enumerated() {
+             var line = String(lineSubsequence)
+             if line.hasSuffix("\r") { line.removeLast() }
+@@ -327,5 +340,5 @@
+                         diagnostic: "plate marker begins inside a plate section")
+                 }
+-                open = RawSection(plateIndex: begin.index, name: begin.name, lines: [])
++                open = RawSection(plateIndex: begin.index, name: begin.name, lineOffset: number + 1, lines: [])
+             } else if line.hasSuffix(" end") {
+                 guard let section = open else {
+@@ -366,4 +379,5 @@
+         var segments: [ToolpathSegment] = []
+         var layers: [ToolpathLayer] = []
++        var sourceLines: [UInt32] = []
+         var seconds: Float = 0
+         var stealthSeconds: Float = 0
+@@ -405,4 +419,8 @@
+             })
+             segments.append(contentsOf: toolpath.segments)
++            for id in toolpath.sourceLines {
++                let valid = id > 0 && Int(id) <= raw.lines.count
++                sourceLines.append(valid ? (UInt32(exactly: raw.lineOffset + Int(id)) ?? 0) : 0)
++            }
+             seconds += toolpath.estimatedSeconds
+             stealthSeconds += toolpath.estimatedStealthSeconds
+@@ -413,4 +431,5 @@
+                 name: raw.name,
+                 layerRange: layerBase..<(layerBase + toolpath.layers.count),
++                sourceRange: (raw.lineOffset + 1)..<(raw.lineOffset + 1 + raw.lines.count),
+                 estimatedSeconds: toolpath.estimatedSeconds
+             ))
+@@ -419,4 +438,5 @@
+             GcodeToolpath(
+                 segments: segments,
++                sourceLines: sourceLines,
+                 layers: layers,
+                 estimatedSeconds: seconds,
+diff --git a/Sources/OrcaPad/Features/Preview/GcodeLineWindow.swift b/Sources/OrcaPad/Features/Preview/GcodeLineWindow.swift
+--- a/Sources/OrcaPad/Features/Preview/GcodeLineWindow.swift
++++ b/Sources/OrcaPad/Features/Preview/GcodeLineWindow.swift
+@@ -3,5 +3,5 @@
+
+ import OrcaBridge
+-import os
++import UIKit
+ import SwiftUI
+
+@@ -9,5 +9,5 @@
+ /// "Show G-code Window" backing data). Built ONCE by streaming the file
+ /// with FileHandle in bounded chunks — slice outputs can exceed 50 MB, so
+-/// the text is never held in memory; only marker offsets survive:
++/// the text is never held in memory; marker offsets and sparse page offsets survive:
+ ///
+ /// ```text
+@@ -38,4 +38,5 @@
+     let markers: [Marker]
+     let sections: [Section]
++    let pages: GcodeNavigation.Pages
+     let lineCount: Int
+     let byteSize: UInt64
+@@ -129,4 +130,5 @@
+         var openPlateFirstMarker = 0
+         var zAwaitingMarker: Int?
++        var pages = GcodeNavigation.Pages()
+         var lineNumber = 0
+         var pending = Data()
+@@ -140,4 +142,5 @@
+                 var scan = chunk.startIndex
+                 while let newline = chunk[scan...].firstIndex(of: 0x0A) {
++                    pages.record(line: lineNumber, offset: pendingStart)
+                     let text = String(
+                         decoding: pending + chunk[scan..<newline], as: UTF8.self)
+@@ -157,4 +160,5 @@
+             }
+             if !pending.isEmpty {
++                pages.record(line: lineNumber, offset: pendingStart)
+                 consumeLine(
+                     String(decoding: pending, as: UTF8.self), at: pendingStart,
+@@ -187,5 +191,5 @@
+         return GcodeLineIndex(
+             markers: markers, sections: sections,
+-            lineCount: lineNumber, byteSize: max(size, consumed))
++            pages: pages, lineCount: lineNumber, byteSize: max(size, consumed))
+     }
+
+@@ -334,16 +338,10 @@
+ // MARK: - Sheet
+
+-/// Desktop "Show G-code Window" (preview.gcode-window): the G-code TEXT of
+-/// the currently viewed layer — the first ~200 lines from the layer's
+-/// `;LAYER_CHANGE` marker, monospaced with a leading line-number column.
+-/// The index is built once per file (streamed, bounded memory); switching
+-/// layers then reads only that layer's byte range.
+-///
+-/// The sheet shares the preview's layer state: the layer picker writes the
+-/// SAME store the slider writes, and moving the preview's layer (slider,
+-/// jump field, keyboard) scrolls the window to the layer's first line.
++/// Adapted from OrcaSlicer #17171. Scrolling and paging are independent of Metal.
+ struct GcodeLineWindowSheet: View {
+     let store: GcodePreviewStore
+     let url: URL?
++    let identity: String?
++    let onNavigate: (EngineGcode.PlateSection?) -> Void
+
+     @Environment(\.dismiss) private var dismiss
+@@ -351,11 +349,11 @@
+     @State private var failure: String?
+     @State private var rows: [GcodeLineRow] = []
+-    @State private var windowInfo = ""
+-    @State private var displayLayer = 0
+-    @State private var readGeneration = 0
+-
+-    private static let lineLimit = 200
+-    private static let logger = Logger(
+-        subsystem: "ie.duz.OrcaPad", category: "gcode-window")
++    @State private var nav: GcodeNavigation?
++    @State private var entry = ""
++    @State private var page = -1
++    @State private var target = 1
++    @State private var scrollRequest = 0
++    @State private var notice: String?
++    private var displayLayer: Int { store.upperLayer }
+
+     var body: some View {
+@@ -382,21 +380,119 @@
+             }
+         }
+-        .presentationDetents([.large])
+-        .onAppear { displayLayer = store.upperLayer }
++        .presentationDetents([.medium, .large])
++        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+         .task { await buildIndex() }
+-        .onChange(of: indexed) { _, ready in
+-            if ready { Task { await readLayerWindow() } }
+-        }
+-        // Auto-follow: the preview's layer slider (or keyboard) drives the
+-        // window; the picker below drives it back through the same store.
+-        .onChange(of: store.upperLayer) { _, layer in
+-            displayLayer = layer
+-        }
+-        .onChange(of: displayLayer) { _, _ in
+-            Task { await readLayerWindow() }
+-        }
+-    }
+-
+-    private var indexed: Bool { index != nil }
++        .task(id: page) { await readPage() }
++        .onChange(of: store.upperLayer) { _, _ in follow() }
++        .onChange(of: store.topLayerProgress) { _, _ in follow() }
++        .onChange(of: store.loadedIdentity) { _, _ in dismiss() }
++        .onChange(of: store.loadedURL) { _, _ in dismiss() }
++    }
++
++    private var activeLine: Int? {
++        guard let nav, let layer = store.layer(at: store.upperLayer), store.topLayerProgress > 0 else { return nil }
++        let segment = layer.firstSegment + store.topLayerProgress - 1
++        guard nav.lines.indices.contains(segment), nav.lines[segment] > 0 else { return nil }
++        return Int(nav.lines[segment])
++    }
++
++    private var pageBar: some View {
++        HStack(spacing: 12) {
++            Button { browse(page - 1) } label: {
++                Image(systemName: "chevron.left").frame(width: 44, height: 44)
++            }
++            .accessibilityLabel("Previous lines")
++            .disabled(page <= 0)
++            TextField("Line", text: $entry)
++                .keyboardType(.numberPad)
++                .textFieldStyle(.roundedBorder)
++                .frame(maxWidth: 110)
++                .onSubmit { go() }
++                .accessibilityIdentifier("preview.sourceLine")
++            Button("Go") { go() }
++                .disabled(destination == nil)
++                .frame(minWidth: 44, minHeight: 44)
++            Spacer()
++            if let activeLine {
++                Button { show(activeLine) } label: {
++                    Label("Line \(activeLine)", systemImage: "location.fill")
++                        .lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 44)
++                }
++                .accessibilityLabel("Return to move at line \(activeLine)")
++                .accessibilityIdentifier("preview.currentCommand")
++            }
++            Button { browse(page + 1) } label: {
++                Image(systemName: "chevron.right").frame(width: 44, height: 44)
++            }
++            .accessibilityLabel("Next lines")
++            .disabled(page + 1 >= (index?.pages.offsets.count ?? 0))
++        }
++        .padding(.horizontal, 8)
++        .background(.bar)
++    }
++
++    private var destination: Int? {
++        guard let index, let line = Int(entry.trimmingCharacters(in: .whitespaces)),
++              index.pages.position(line: line, count: index.lineCount) != nil else { return nil }
++        return line
++    }
++
++    private func go() {
++        guard let destination else { return }
++        entry = ""
++        show(destination)
++    }
++
++    private func browse(_ next: Int) {
++        guard let index, index.pages.offsets.indices.contains(next) else { return }
++        show(next * GcodeNavigation.Pages.size + 1)
++    }
++
++    private func show(_ line: Int) {
++        guard let index, let next = index.pages.position(line: line, count: index.lineCount) else { return }
++        if next != page { rows = [] }
++        page = next
++        target = line
++        scrollRequest &+= 1
++    }
++
++    private func follow() {
++        if let activeLine {
++            show(activeLine)
++        } else if let index {
++            let z = store.layer(at: displayLayer).map { Double($0.z) }
++            let window = index.window(forLayer: displayLayer, z: z, previewSections: store.sections)
++            show((window?.firstLine ?? 0) + 1)
++        }
++    }
++
++    private func navigate(_ line: Int) {
++        guard let index, let nav, let path = store.toolpath,
++              store.loadedURL == url, store.loadedIdentity == identity else { return }
++        let section = store.sections.first { $0.sourceRange.contains(line) }
++        guard store.sections.isEmpty || section != nil,
++              let hit = nav.destination(line: line, scope: section?.sourceRange ?? 1..<(index.lineCount + 1)),
++              section?.layerRange.contains(hit.layer) ?? true,
++              path.segments.indices.contains(hit.segment),
++              let layer = store.layer(at: hit.layer), hit.progress <= layer.segmentCount else {
++            notice = "No toolpath in this plate section."
++            return
++        }
++        let move = path.segments[hit.segment]
++        switch move.moveType {
++        case .extrude: store.hiddenRoles.remove(move.role)
++        case .travel: store.showTravel = true
++        case .wipe: store.showWipes = true
++        case .seam: store.showSeams = true
++        case .retract, .unretract: store.showRetractions = true
++        case .toolChange, .colorChange, .pausePrint, .customGCode: store.showToolChanges = true
++        }
++        let lower = section?.layerRange.lowerBound ?? 0
++        onNavigate(section)
++        store.setLayerRange(lower: max(lower, min(store.lowerLayer, hit.layer)), upper: hit.layer)
++        store.setTopLayerProgress(hit.progress)
++        notice = nil
++        show(Int(nav.lines[hit.segment]))
++    }
+
+     private var lineList: some View {
+@@ -405,40 +501,53 @@
+                 LazyVStack(alignment: .leading, spacing: 0) {
+                     ForEach(rows) { row in
+-                        HStack(alignment: .top, spacing: 8) {
+-                            Text(verbatim: "\(row.line + 1)")
+-                                .font(.system(.caption2, design: .monospaced))
+-                                .foregroundStyle(.secondary)
+-                                .frame(width: 56, alignment: .trailing)
+-                            Text(verbatim: row.text.isEmpty ? " " : row.text)
+-                                .font(.system(.caption2, design: .monospaced))
+-                                .foregroundStyle(
+-                                    row.text.hasPrefix(";")
+-                                        ? Color.secondary : Color.primary)
+-                                .frame(maxWidth: .infinity, alignment: .leading)
+-                                .textSelection(.enabled)
++                        let number = row.line + 1
++                        let current = number == activeLine
++                        Button { navigate(number) } label: {
++                            HStack(alignment: .firstTextBaseline, spacing: 10) {
++                                Text(verbatim: String(number))
++                                    .foregroundStyle(current ? Color.accentColor : Color.secondary)
++                                    .frame(minWidth: 64, alignment: .trailing)
++                                Text(verbatim: row.text.isEmpty ? " " : row.text)
++                                    .foregroundStyle(row.text.hasPrefix(";") ? Color.secondary : Color.primary)
++                                    .frame(maxWidth: .infinity, alignment: .leading)
++                                    .fixedSize(horizontal: false, vertical: true)
++                            }
++                            .font(.system(.footnote, design: .monospaced))
++                            .frame(minHeight: 44)
++                            .contentShape(Rectangle())
++                            .background(current ? Color.accentColor.opacity(0.16) : Color.clear)
+                         }
+-                        .padding(.vertical, 1)
+-                        .id(row.id)
++                        .buttonStyle(.plain)
++                        .hoverEffect(.highlight)
++                        .accessibilityAddTraits(current ? .isSelected : [])
++                        .accessibilityHint("Show the corresponding toolpath endpoint")
++                        .contextMenu {
++                            Button("Copy line", systemImage: "doc.on.doc") { UIPasteboard.general.string = row.text }
++                        }
++                        .id(number)
+                     }
+                 }
+                 .padding(.horizontal, 10)
+-                .padding(.vertical, 8)
+-            }
+-            .onChange(of: rows) { _, _ in
+-                if let first = rows.first {
+-                    proxy.scrollTo(first.id, anchor: .top)
+-                }
+-            }
+-        }
++            }
++            .scrollDismissesKeyboard(.immediately)
++            .onChange(of: scrollRequest) { _, _ in
++                proxy.scrollTo(target, anchor: .center)
++            }
++        }
++        .safeAreaInset(edge: .top) { pageBar }
+         .safeAreaInset(edge: .bottom) {
+-            Text(windowInfo)
+-                .font(.caption2.monospacedDigit())
+-                .foregroundStyle(.secondary)
+-                .lineLimit(1)
+-                .minimumScaleFactor(0.7)
+-                .frame(maxWidth: .infinity)
+-                .padding(.vertical, 6)
+-                .padding(.horizontal, 12)
+-                .background(.ultraThinMaterial)
++            Group {
++                if let notice {
++                    Text(notice)
++                } else if let first = rows.first, let last = rows.last, let index {
++                    Text("Lines \(first.line + 1)–\(last.line + 1) of \(index.lineCount) · Tap a line to show its move")
++                } else {
++                    ProgressView()
++                }
++            }
++            .font(.caption.monospacedDigit())
++            .frame(maxWidth: .infinity)
++            .padding(8)
++            .background(.bar)
+         }
+     }
+@@ -455,66 +564,41 @@
+
+     private func buildIndex() async {
+-        guard let url else {
+-            failure = "No G-code file is loaded."
++        guard let url, let path = store.toolpath, store.loadedURL == url, store.loadedIdentity == identity else {
++            failure = "No current toolpath is loaded."
+             return
+         }
+-        let result = await BackgroundWork.run(operation: "index gcode layers") {
+-            try GcodeLineIndexer.index(url: url)
+-        }
++        let result = await BackgroundWork.run(operation: "index G-code commands") {
++            let file = try GcodeLineIndexer.index(url: url)
++            let lookup = GcodeNavigation(lines: path.sourceLines, starts: path.layers.map(\.firstSegment))
++            return (file, lookup)
++        }
++        guard !Task.isCancelled, store.loadedIdentity == identity, store.loadedURL == url else { return }
+         switch result {
+-        case .success(let built):
+-            index = built
+-            Self.logger.notice(
+-                "gcode window index: \(built.markers.count) layer markers, \(built.sections.count) plate sections, \(built.lineCount) lines"
+-            )
+-        case .failure(let appFailure):
+-            failure = appFailure.localizedDescription
+-        }
+-    }
+-
+-    private func readLayerWindow() async {
+-        guard let index, let url else { return }
+-        if index.markers.isEmpty {
+-            // No ;LAYER_CHANGE markers (foreign G-code dialect): show the
+-            // file head instead of nothing, and say so.
+-            await read(
+-                url: url,
+-                window: GcodeLineIndex.Window(
+-                    firstLine: 0, start: 0, end: index.byteSize),
+-                layerCount: store.layerCount)
+-            windowInfo = "No layer markers found — showing the file start"
+-            return
+-        }
+-        let layer = displayLayer
+-        let z = store.layer(at: layer).map { Double($0.z) }
+-        let previewSections = store.sections
+-        if let window = index.window(
+-            forLayer: layer, z: z, previewSections: previewSections) {
+-            await read(url: url, window: window, layerCount: store.layerCount)
+-        } else {
+-            failure = "The G-code file contains no layer markers."
+-        }
+-    }
+-
+-    private func read(
+-        url: URL, window: GcodeLineIndex.Window, layerCount: Int
+-    ) async {
+-        readGeneration += 1
+-        let generation = readGeneration
+-        let lineLimit = Self.lineLimit
+-        let result = await BackgroundWork.run(operation: "read gcode lines") {
+-            try GcodeLineReader.readLines(
+-                url: url, firstLine: window.firstLine,
+-                from: window.start, to: window.end, limit: lineLimit)
+-        }
+-        guard generation == readGeneration else { return }
++        case .success(let pair):
++            guard pair.0.lineCount > 0 else { failure = "The G-code file is empty."; return }
++            index = pair.0
++            nav = pair.1
++            follow()
++        case .failure(let error):
++            failure = error.localizedDescription
++        }
++    }
++
++    private func readPage() async {
++        guard let index, let url, let bytes = index.pages.bytes(page: page, size: index.byteSize) else { return }
++        let requested = page
++        let result = await BackgroundWork.run(operation: "read G-code page") {
++            try GcodeLineReader.readLines(url: url, firstLine: requested * GcodeNavigation.Pages.size,
++                                          from: bytes.lowerBound, to: bytes.upperBound,
++                                          limit: GcodeNavigation.Pages.size)
++        }
++        guard !Task.isCancelled, requested == page, store.loadedURL == url, store.loadedIdentity == identity else { return }
+         switch result {
+         case .success(let loaded):
++            guard !loaded.isEmpty else { failure = "G-code changed. Reopen the file."; return }
+             rows = loaded
+-            let truncated = loaded.count >= Self.lineLimit ? "…" : ""
+-            windowInfo = "Layer \(displayLayer + 1) of \(layerCount)"
+-                + " · lines \(window.firstLine + 1)–\(window.firstLine + loaded.count)\(truncated)"
+-        case .failure(let appFailure):
+-            failure = appFailure.localizedDescription
++            scrollRequest &+= 1
++        case .failure(let error):
++            failure = error.localizedDescription
+         }
+     }
+@@ -578,5 +662,9 @@
+     /// picked layer (the lower handle never crosses it).
+     private func selectLayer(_ layer: Int) {
+-        store.setLayerRange(lower: min(store.lowerLayer, layer), upper: layer)
++        let section = store.sections.first { $0.layerRange.contains(layer) }
++        onNavigate(section)
++        let lower = max(section?.layerRange.lowerBound ?? 0, min(store.lowerLayer, layer))
++        store.setLayerRange(lower: lower, upper: layer)
++        follow()
+     }
+ }
+diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -232,5 +232,11 @@
+         }
+         .sheet(isPresented: $lineWindowPresented) {
+-            GcodeLineWindowSheet(store: store, url: store.loadedURL)
++            GcodeLineWindowSheet(store: store, url: store.loadedURL, identity: store.loadedIdentity) { section in
++                stopPlayback()
++                playbackRange = nil
++                savedRange = nil
++                focusedLayers = section?.layerRange
++            }
++            .onAppear { stopPlayback() }
+         }
+         .sheet(item: $sharingOBJ) { share in

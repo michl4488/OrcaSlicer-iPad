@@ -42,7 +42,11 @@ The next relevant scheduled run has an independent arm64 Simulator job. Check it
 
 The [1000C001 display preference](orcapad/README.md#inspect-a-bed-temperature-warning) defaults to showing the warning. It applies to local slices across profiles. Prepare, Preview, the plate workflow, export and new status counts use the same setting. Engine reports and export eligibility remain unchanged. The staged Swift files passed syntax and integration checks. Verify the toggle, sheet dismissal, relaunch and restore on iPad.
 
-Next compare native modifier painting (#18078) and G-code navigation (#17171) against the active client. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Source navigation](orcapad/README.md#navigate-g-code-in-preview) on 2026-12-29 extends the 200-line reader to the whole file. The staged bridge linked against the cached Linux engine reproduced the line IDs of six commands with CRLF, comments, a blank line and no final newline. A single command produced three vertices. Navigation targets its endpoint. Null, undersized and oversized buffers were rejected. Patch staging, Swift syntax and wiring checks passed. Apple compilation, touch, pointer, multi-plate rendering and slider follow remain unverified.
+
+[Modifier painting #18078](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac5d7452b9ae5d10a09339ec09934c8ad20192bb) changes desktop wx selection and deletion of linked painted modifiers. The pinned ModelVolume lacks painted_modifier_host and is_painted_modifier(). The offline bridge uses facet annotations for support, seam and color. No matching deletion path exists to patch.
+
+Next evaluate full-overhang speed (#18556) and Generic POM (#18752) in the active settings and profile paths. For 0.0.8, compare offline exports with independent desktop OrcaSlicer 2.5.4 output and validate printer limits, including 1000C001. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

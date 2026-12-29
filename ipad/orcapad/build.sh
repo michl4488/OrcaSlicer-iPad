@@ -114,6 +114,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/bed-export.patch"
     git apply --no-index --whitespace=error "$here/plate-rows.patch"
     git apply --no-index --whitespace=error "$here/bed-warning-display.patch"
+    git apply --no-index --whitespace=error "$here/source-navigation.patch"
     git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch"
     bash "$here/stage-engine.sh" "$stage"
     python3 - <<'PYTHON'
@@ -144,7 +145,7 @@ PYTHON
     cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" Sources/OrcaPad/App/
-    cp "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
+    cp "$here/GcodeNavigation.swift" "$here/PreviewInspection.swift" "$here/PreviewLayerJump.swift" "$here/PreviewMoves.swift" Sources/OrcaPad/Features/Preview/
     cp "$here/PaintChange.swift" "$here/PencilBrush.swift" "$here/PencilInput.swift" Sources/OrcaPad/Viewer/
     cp "$here/DesktopProfiles.swift" "$here/PresetFiles.swift" "$here/PresetCatalog.swift" Sources/OrcaPad/Features/Prepare/
     cp "$here/GridCopies.swift" "$here/TransformEntry.swift" "$here/RelativeTransform.swift" "$here/ObjectBrowser.swift" Sources/OrcaPad/Features/Plate/

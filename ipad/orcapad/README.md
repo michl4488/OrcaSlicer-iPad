@@ -362,6 +362,20 @@ On the iPad, isolate a wall, scrub halfway through a layer and save a bookmark. 
 
 Open the moves counter and choose **Measure toolpaths…**. Select a whole layer or an inclusive range starting at move 1 or later. Compare extrusion distances by tool and line type. Tap a peak to jump to the corresponding move. Hidden paths contribute to totals without changing visibility. Distances use preview centerlines and exclude bead width.
 
+## Navigate G-code in Preview
+
+Open **G-code** or press **C**. Scroll with a finger or pointer, page with the arrows, or enter a file line and tap **Go** to browse without moving the toolhead. The current line button returns to the move. Tap a row to reveal its path type and jump to the last segment of that command. A comment uses the previous command or the first command if none precedes it. Combined files keep each lookup inside its plate. Long lines wrap. Hold a row to copy it.
+
+The [OrcaSlicer #17171](https://github.com/OrcaSlicer/OrcaSlicer/commit/1d61570d4dd61b2260f0b564fa1885c902afe045) adaptation credits Noisyfox, yw4z and raistlin7447. The patched OrcaPad reader seeks 200-line pages using sparse offsets. The ABI 45 extension passes a separate UInt32 per segment from GCodeProcessor without changing the segment layout. The reference test reads an existing OrcaSlicer export for its configuration and writes only a short local parser fixture.
+
+```bash
+work=$(mktemp -d)
+bash ipad/orcapad/link-host.sh "$work/source" --source-lines
+"$work/source" "$reference_gcode" "$work/lines.gcode"
+```
+
+On iPad, page past line 200, jump to a hidden travel, select a comment and scrub the layer slider. Verify the line follows the slider. In a combined preview, repeat on the second plate and reopen the window after switching files.
+
 ## Rapid preview changes
 
 Run `python3 -B ipad/orcapad/test_benchmark.py -k preview_load_queue -v` with Swift 6 on PATH to exercise the [preview queue](PreviewLoadQueue.swift) in isolation. The test uses the Swift interpreter. A skipped test means the interpreter was unavailable.

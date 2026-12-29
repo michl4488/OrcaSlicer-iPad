@@ -387,6 +387,22 @@ def check_plate_workflow(client):
                ["private struct PlateTypeRow: View"])
 
 
+def check_source_navigation(stage):
+    core = stage / "Bridge/engine-cxx"
+    source = stage / "Sources"
+    preview = source / "OrcaPad/Features/Preview"
+    check_text(core / "orca_bridge.h", ["ipad_orca_gcode_source_lines("])
+    check_text(core / "orca_bridge.cpp", ["ipad_orca_gcode_source_lines(", "const auto id = moves[i].gcode_id;",
+                                          "out != count", "orcapad_keep_move(moves[i].type)"])
+    check_text(source / "OrcaBridge/EngineGcode.swift", ["ipad_orca_gcode_source_lines(handle",
+               "sourceLines: sourceLines", "raw.lineOffset + Int(id)", "sourceRange: (raw.lineOffset + 1)"])
+    check_text(preview / "GcodeNavigation.swift", ["struct GcodeNavigation", "func destination(line:", "func bytes(page:"])
+    check_text(preview / "PreviewTabView.swift", ["GcodeLineWindowSheet(store: store", "focusedLayers = section?.layerRange"])
+    check_text(preview / "GcodeLineWindow.swift", ["pages.record(line: lineNumber", "preview.currentCommand",
+               "nav.destination(line: line", "store.hiddenRoles.remove(move.role)", "store.setTopLayerProgress(hit.progress)",
+               "section?.layerRange.contains(hit.layer)", "store.loadedIdentity == identity", "GcodeLineReader.readLines("])
+
+
 def check_layer_jump(preview):
     check_text(preview.parents[1] / "Viewer/ToolpathRenderer.swift",
                ["PreviewLayerJump.segments(first: layerFirstSegment", "progress: drawRange.topLayerProgress"])
@@ -529,6 +545,7 @@ def check(stage, pad):
     check_grid(client)
     check_plate_workflow(client)
     check_session_revision(client)
+    check_source_navigation(stage)
     check_layer_jump(client / "Features/Preview")
     check_move_jump(client / "Features/Preview")
     check_preview_inspection(client / "Features/Preview")

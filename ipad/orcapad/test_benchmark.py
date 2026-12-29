@@ -88,6 +88,9 @@ class OfflineTests(unittest.TestCase):
     def test_preview_layer_jump(self):
         self.run_swift_checks("PreviewLayerJump.swift", "PreviewLayerJumpChecks.swift")
 
+    def test_source_navigation(self):
+        self.run_swift_checks("GcodeNavigation.swift", "GcodeNavigationChecks.swift")
+
     def test_preview_moves(self):
         self.run_swift_checks("PreviewMoves.swift", "PreviewMoveChecks.swift")
 
