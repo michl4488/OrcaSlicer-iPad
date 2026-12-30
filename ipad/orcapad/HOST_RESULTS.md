@@ -142,3 +142,28 @@ From this directory use `python3 -B tests/A1MotionChecks.py Pyramid ../Pyramid.s
 At the pinned 2.5.4 revision the [desktop Plater](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L11458-L11462) and the [offline bridge](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/Bridge/engine-cxx/orca_bridge.cpp#L8924-L8939) both request the full print configuration with extruder expansion disabled. [PresetBundle](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/PresetBundle.cpp#L5744-L5752) applies the edited printer preset. The stock A1 normal-mode X/Y/travel settings are 12000/12000/9000 mm/s². The [CLI printer-change branch](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/OrcaSlicer.cpp#L3282-L3333) can reduce these to 6000/6000/6000. The source trace does not establish what a running desktop GUI wrote.
 
 The offline comparison now reports `acceleration_mm_s2` for each input. A numeric signature describes the declared profile only. Initial values come from M201 X/Y and M204 T before the first movement or homing command. Peak shared S covers the entire file. A missing startup limit or a mismatch with the declaration requires review even if both files are identical. All four retained pre-fix files declared 9000 travel but emitted T12000 and reached S10000. No preset values or toolpaths were changed.
+
+### Stock A1 slice and package regression, 2026-12-30
+
+Linux x86-64, cached ABI 45 host library with staged bridge packaging, LayerRegion, GCode, GCodeProcessor, SeamPlacer and BeltTransform units. This is a focused integration test. The independent reference is the [recorded 2.5.4 Linux CLI run](tests/a1-desktop-2.5.4.json). No new GUI or iPad output was available.
+
+```sh
+# From ipad/orcapad with the existing Linux host prerequisites and archive
+work=$(mktemp -d)
+bash link-host.sh "$work/plate" --a1-package
+python3 -B tests/A1Reference.py "$work/stock" --host-test "$work/plate"
+```
+
+All four STL and three expanded input profile hashes matched. All four fresh host exports matched desktop motion and command digests excluding M201, M204 and M73, layer counts and filament totals. The separate layer-height comparison is recorded above. The original profiles were unchanged.
+
+| Model | Layers | Host / CLI M73 updates | Host sliced plate result |
+| --- | ---: | ---: | --- |
+| Cube | 100 | 88 / 89 | 44,699 segments |
+| Pyramid | 98 | 82 / 83 | Withheld for 10018003 and 1000C003 |
+| Step | 100 | 89 / 89 | 36,450 segments |
+| Hollow | 100 | 90 / 90 | 45,562 segments |
+
+- The patched host emitted M201 X12000 Y12000, M204 T9000 and peak S9000 mm/s² for all four. The [CLI reduction](#a1-desktop-profile-and-emitted-limits) changes the machine profile. The stock CLI writer also emits T12000 and S10000. Equal counts of M73 updates do not imply equal timestamps. Keep the existing guard. Capture independent GUI files with stock settings before drawing conclusions about the desktop UI.
+- Startup including G29, shutdown and all 398 optional layer blocks matched the A1 templates. Conditional heater and filament state, firmware decisions, X−48.2 parking, X261 Y250 probing and G39 remain review items. No commands were sent.
+- For the three packages, wrong-plate and wrong-length requests failed. Both the original 3MF loader and iPad reader returned the exact standalone bytes. The local archive checksum, layer ranges, outside flag and the single original level-3 thermal record were verified. Pyramid produced quarantined diagnostic G-code only. No local Pyramid package was authorized.
+- [GCodeProcessor](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8451-L8466) checks the highest nonzero bed target against each used filament's nonzero vitrification setting, including equality. Bambu PLA Basic on Textured PEI requests 65 °C for the initial and subsequent layers and inherits 45 °C. All four reported 1000C001. [Plater](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L8562-L8564) describes clog risk in an enclosure. [MainFrame](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L2062-L2080) checks plate readiness separately. Preserve the warning and review the actual enclosure. This evidence does not establish print safety.

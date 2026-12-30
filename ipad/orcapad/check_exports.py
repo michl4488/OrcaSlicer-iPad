@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Compare existing A1 files only. No slicer, printer, network or output file."""
 import argparse
-from hashlib import md5
+from hashlib import md5, sha256
 import json
 from pathlib import Path
 import re
@@ -11,7 +11,7 @@ import zipfile
 import zlib
 
 from benchmark import RESOURCES, inspect_gcode
-from inputs import TEMPLATES, a1_inputs
+from inputs import TEMPLATES, a1_inputs, digest
 from a1_limits import A1Limits
 
 
@@ -63,16 +63,21 @@ def plate_report(archive, index, info):
         timelapse = [w.get("error_code") for w in warnings
                      if w.get("msg") == "not_support_traditional_timelapse"
                      and (w.get("error_code"), w.get("level")) in (("10018003", "2"), ("1000C003", "3"))]
+        info["bed_warning_count"] = sum(
+            w.get("msg") == "bed_temperature_too_high_than_filament" and
+            w.get("level") == "3" and w.get("error_code") == "1000C001" for w in warnings)
         info.update(report="present", outside={"true": True, "false": False}.get(bounds),
                     warning_count=len(warnings), timelapse_codes=timelapse)
         if any(w.get("error_code", "").upper() == "1000C001" for w in warnings):
             info["warning_marker"] = True
 
 
-def checked_lines(source, size, expected):
+def checked_lines(source, size, expected, info):
+    payload = sha256()
     digest = md5(usedforsecurity=False) if expected is not None else None
     count = 0
     while raw := source.readline(1048577):
+        payload.update(raw)
         count += len(raw)
         if len(raw) > 1048576 or count > size:
             raise ValueError("Oversized G-code line or stream")
@@ -81,6 +86,7 @@ def checked_lines(source, size, expected):
         yield raw.decode("utf-8")
     if count != size or (digest and digest.hexdigest() != expected):
         raise ValueError("Incomplete G-code or invalid plate checksum")
+    info["payload_sha256"] = payload.hexdigest()
 
 
 def inspect_input(path, index, info, machine=None):
@@ -145,18 +151,39 @@ def read_plate(path, index, info, limits):
         info.update(plate=index, checksum_present=expected is not None)
         plate_report(archive, index, info)
         with archive.open(member) as stream:
-            return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected))
+            return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected, info))
 
 
-def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False):
-    files = (ipad, desktop)
+def verify_copy(raw, archive, thermal):
+    """Check a local single-plate save, including non-command bytes and warning identity."""
+    if raw.name.lower().endswith(".3mf") or not archive.name.lower().endswith(".gcode.3mf"):
+        raise ValueError("Expected standalone G-code and its sliced archive")
+    info = {}
+    inspect_input(archive, None, info)
+    if (info["plate"] != 1 or not info["checksum_present"] or
+            info["payload_sha256"] != digest(raw)):
+        raise ValueError("Local archive does not contain an intact byte-identical plate 1")
+    if (info.get("outside") is not False or info.get("bed_warning_count") != int(thermal)
+            or info.get("warning_count") != int(thermal)):
+        raise ValueError("Missing or unexpected local plate report, limits or warnings")
+    return dict(byte_identical=True, checksum_present=True, outside=False,
+                bed_warning_count=info["bed_warning_count"])
+
+
+def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
+                    simulator=False, desktop_kind=None, local_package=None):
+    if host and simulator:
+        raise ValueError("Ambiguous source")
+    files = (ipad, desktop) if local_package is None else (ipad, desktop, local_package)
     before = [snapshot(path) for path in files]
-    if before[0][:2] == before[1][:2]:
+    if len({item[:2] for item in before}) != len(files):
         raise ValueError("Choose distinct comparison files")
     details = [{}, {}]
     machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
     rows = [inspect_input(ipad, ipad_plate, details[0], machine),
             inspect_input(desktop, desktop_plate, details[1], machine)]
+    if local_package is not None:
+        details[0]["local_copy"] = verify_copy(ipad, local_package, rows[0]["thermal_review"])
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -190,7 +217,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     if "commands" in differences and not groups:
         groups.append("interleaving")
     review = {}
-    for platform, row, detail in zip(("host" if host else "ipad", "desktop"), rows, details):
+    for platform, row, detail in zip(("host" if host else "simulator" if simulator else "ipad", "desktop"), rows, details):
         review[platform] = {key: row[key] for key in (
             "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
         if machine is not None:
@@ -200,7 +227,9 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
                 if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
+        if platform == "desktop" and desktop_kind:
+            review[platform]["declared_source"] = desktop_kind
+        for key in ("local_copy", "bed_warning_count", "progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
                     "limit_issues", "plate", "report", "outside", "warning_count", "timelapse_codes", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
@@ -216,17 +245,22 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--ipad", type=Path)
+    source.add_argument("--simulator", type=Path, help="Patched app on the iPad Simulator")
     source.add_argument("--host", type=Path, help="Label bridge output separately from real iPad output")
     parser.add_argument("--check-templates", action="store_true",
                         help="Check embedded A1 templates and emitted startup, layer and shutdown commands against the local catalog")
     parser.add_argument("--desktop", required=True, type=Path)
+    parser.add_argument("--desktop-kind", choices=("gui", "cli"), help="Record user-declared source only")
+    parser.add_argument("--local-package", type=Path, help="Verify a local sliced 3MF against its raw G-code")
+
     parser.add_argument("--ipad-plate", "--host-plate", type=int, help="One-based archive plate, required for multiple plates")
     parser.add_argument("--desktop-plate", type=int, help="One-based archive plate, required for multiple plates")
     args = parser.parse_args(argv)
     try:
-        result = compare_exports(args.ipad or args.host, args.desktop, ipad_plate=args.ipad_plate,
+        result = compare_exports(args.ipad or args.host or args.simulator, args.desktop, ipad_plate=args.ipad_plate,
                                  desktop_plate=args.desktop_plate, host=args.host is not None,
-                                 templates=args.check_templates)
+                                 templates=args.check_templates, simulator=args.simulator is not None,
+                                 desktop_kind=args.desktop_kind, local_package=args.local_package)
     except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):
         print("Cannot compare. Check for distinct, complete OrcaSlicer 2.5.4 A1 reference files, "

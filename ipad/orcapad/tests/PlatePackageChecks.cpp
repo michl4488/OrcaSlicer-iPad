@@ -165,13 +165,14 @@ int main(int argc, char **argv)
             require(reopen(argv[3], argv[5], argv[4], false) == expected, "Unexpected layer count");
             return 0;
         }
-        if (argc != 4 && argc != 5) return 2;
+        const bool reference = argc == 6 && std::string(argv[5]) == "--reference";
+        if (argc != 4 && argc != 5 && !reference) return 2;
         const bool second = argc == 5;
         check(orca_engine_set_resources_dir(argv[1]));
         orca_presets *bundle = nullptr;
         check(orca_presets_new(argv[2], &bundle));
         std::unique_ptr<orca_presets, decltype(&orca_presets_free)> presets(bundle, orca_presets_free);
-        if (second)
+        if (second || reference)
             check(ipad_orca_select_recipe(bundle, "Bambu Lab A1 0.4 nozzle", "Bambu PLA Basic @BBL A1",
                                            "0.20mm Standard @BBL A1", 4, "gyroid", "15%", "0", "0"));
         else check(orca_presets_select(bundle, "Bambu Lab A1 0.4 nozzle", "Bambu PLA Basic @BBL A1",
@@ -181,7 +182,11 @@ int main(int argc, char **argv)
         std::unique_ptr<orca_plater, decltype(&orca_plater_free)> owner(plater, orca_plater_free);
         orca_object_id object = 0;
         orca_revision revision = 0;
-        if (second) import_second(plater, argv[4]);
+        if (reference) {
+            uint32_t count = 0;
+            check(orca_plater_import_model(plater, argv[4], 128., 128., &object, &count, &revision));
+            require(count == 1, "expected one reference model");
+        } else if (second) import_second(plater, argv[4]);
         else check(orca_plater_add_shape_object(plater, ORCA_SHAPE_CUBE, 8, 100, 100, &object, &revision));
         const std::string base = std::string(argv[3]) + "/reviewed";
         const std::string source = base + ".gcode", archive = base + ".gcode.3mf";
@@ -194,14 +199,25 @@ int main(int argc, char **argv)
         orca_slice_report original{}, saved{};
         check(orca_plater_slice_to_gcode_with_presets(plater, bundle, source.c_str(), nullptr, nullptr, job, &original));
         const int64_t bytes = original.gcode_bytes;
+        bool thermal = false, blocked = false;
         for (uint32_t i = 0; i < original.warning_count; ++i) {
             const auto &w = original.warnings[i];
-            if (w.level == ORCA_SLICE_WARNING_CRITICAL)
-                require(w.source == ORCA_SLICE_SOURCE_GCODE && w.code.data && w.message.data &&
-                        std::string(w.code.data) == "bed_temperature_too_high_than_filament" &&
-                        std::string(w.message.data) == "1000C001", "unexpected blocking warning");
+            const bool bed = w.source == ORCA_SLICE_SOURCE_GCODE && w.code.data && w.message.data &&
+                std::string(w.code.data) == "bed_temperature_too_high_than_filament" &&
+                std::string(w.message.data) == "1000C001";
+            thermal |= bed;
+            blocked |= w.level == ORCA_SLICE_WARNING_CRITICAL && !bed;
+            if (reference && w.message.data)
+                std::cerr << "Reference warning " << w.level << " " << w.message.data << '\n';
         }
         orca_slice_report_dispose(&original);
+        if (blocked) {
+            std::filesystem::rename(source, source + ".blocked");
+            require(reference && thermal, "unexpected blocking warning");
+            std::cerr << "Quarantined reference, package withheld.\n";
+            return 3;
+        }
+        require(!reference || thermal, "missing reference temperature warning");
         auto package = [&](int plate, int64_t length) {
             return ipad_orca_package_plate(plater, bundle, plate, source.c_str(), length,
                                            archive.c_str(), job, &saved);

@@ -108,6 +108,8 @@ The [offline XY checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/run
 
 The audit now keeps disputed coordinate modes unknown until explicitly reset and separates timelapse and head wrap detection findings. Four targeted Python tests and Swift syntax checks passed. In all four retained pre-fix exports the reported lines matched X-48.2 on layer 1, X261 Y250 and G39 S1 on layer 3. These are conditional script commands. Their execution remains unknown.
 
+The [last Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52721205873) passed. The [stock A1 host regression](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references and the 9000 mm/s² shared and travel cap. Three local archives preserved the exact bytes and 1000C001. Pyramid remained blocked for timelapse. Five focused comparator tests passed, including altered bytes and lost warning metadata. The CLI now accepts a distinct Simulator label, declared desktop source and optional local archive check.
+
 Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

@@ -32,7 +32,7 @@ case "${2:-}" in
     --edits) test_source=ModelEditChecks ;;
     --grid) test_source=GridChecks ;;
     --recipe) test_source=RecipeChecks ;;
-    --package) test_source=PlatePackageChecks ;;
+    --package|--a1-package) test_source=PlatePackageChecks ;;
     --desktop-profiles) engine_test=true; test_source=DesktopProfileChecks ;;
     --desktop-fixes) engine_test=true; test_source=DesktopFixChecks ;;
     --geometry) engine_test=true; test_source=GeometryChecks ;;
@@ -93,7 +93,16 @@ if [[ -n "$test_source" ]]; then
         (cd "$stage" && git apply --no-index --whitespace=error "$here/grid-bridge.patch")
         cp "$here/GridCopies.hpp" "$stage/Bridge/engine-cxx/"
     fi
-    if [[ "$2" == --package ]]; then
+    if [[ "$2" == --a1-package ]]; then
+        # Exercise the staged A1 writer and single-region correction together.
+        # Keep the existing host archive for unchanged parts of the pipeline.
+        bash "$here/stage-engine.sh" "$stage"
+        engine_src="$stage/upstream/orcaslicer/src"
+        core="$engine_src/libslic3r"
+        extra=("$core/LayerRegion.cpp" "$core/GCode.cpp" "$core/GCode/GCodeProcessor.cpp"
+               "$core/GCode/SeamPlacer.cpp" "$core/BeltTransform.cpp")
+    fi
+    if [[ "$2" == --package || "$2" == --a1-package ]]; then
         cp "$here/PlateArchive.hpp" "$stage/Bridge/engine-cxx/"
         for patch in thermal package open-plate recipe-bridge restore-profiles; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")

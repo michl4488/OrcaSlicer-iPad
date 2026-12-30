@@ -299,6 +299,40 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(plate["timelapse_codes"], ["10018003", "1000C003"])
         self.assertIs(plate["outside"], False)
 
+    def test_local_archive_readback(self):
+        raw = self.root / "local.gcode"
+        desktop = self.root / "desktop.gcode"
+        archive = self.root / "local.gcode.3mf"
+        body = self.sample().replace("M140 S40", "M140 S65").encode()
+        raw.write_bytes(body)
+        desktop.write_bytes(body)
+        warning = '<warning msg="bed_temperature_too_high_than_filament" level="3" error_code="1000C001"/>'
+
+        def package(data, record):
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("Metadata/plate_1.gcode", data)
+                z.writestr("Metadata/plate_1.gcode.md5", md5(data, usedforsecurity=False).hexdigest())
+                z.writestr("Metadata/slice_info.config", '<config><plate><metadata key="index" value="1"/>'
+                           '<metadata key="outside" value="false"/>' + record + '</plate></config>')
+
+        package(body, warning)
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(check_files(["--simulator", str(raw), "--desktop", str(desktop),
+                                          "--desktop-kind", "gui", "--local-package", str(archive)]), 1)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["comparison"], "review")
+        self.assertEqual(set(result["inputs"]), {"simulator", "desktop"})
+        self.assertEqual(result["inputs"]["desktop"]["declared_source"], "gui")
+        self.assertTrue(result["inputs"]["simulator"]["local_copy"]["byte_identical"])
+        for data, record in [(body + b"; additional comment\\n", warning), (body, ""), (body, warning * 2),
+                             (body, warning.replace('level="3"', 'level="2"')),
+                             (body, warning.replace('1000C001', '1000C003')),
+                             (body, warning.replace('bed_temperature_too_high_than_filament', 'other'))]:
+            package(data, record)
+            with self.assertRaises(ValueError):
+                compare_exports(raw, desktop, local_package=archive)
+
     def test_selected_plate_timelapse(self):
         machine = self.root / "warnings.gcode.3mf"
         plain = self.root / "desktop.gcode"
