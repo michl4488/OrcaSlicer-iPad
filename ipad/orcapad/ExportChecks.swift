@@ -42,6 +42,7 @@ struct ExportChecks {
         try checkBedReview()
         try checkComparison()
         try checkAcceleration()
+        try checkProgress()
         try checkLayerComparison()
         let bedCode = "bed_temperature_too_high_than_filament"
         func critical(_ code: String, _ id: String, gcode: Bool = true) -> LocalExportWarning {
@@ -293,6 +294,66 @@ struct ExportChecks {
                                                   reference: reference)
         precondition(summary.changedSettings == ["curr_bed_type", "sparse_infill_pattern"])
         precondition(summary.local.settings == ["curr_bed_type": "Textured PEI"])
+    }
+
+    private static func checkProgress() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("local.gcode")
+        let reference = root.appendingPathComponent("desktop.gcode")
+        let sample = """
+        ; CONFIG_BLOCK_START
+        ; printer_model = Bambu Lab A1
+        ; gcode_flavor = marlin
+        ; disable_m73 = 0
+        ; CONFIG_BLOCK_END
+        M73 P0 R17
+        M73.2 R1
+        ; Z_HEIGHT: 0.2
+        M73 L1
+        N10 m73 r9 p50 ; M73 P0 R99
+        ; Z_HEIGHT: 0.4
+        M73 L2
+        M73 P100 R0
+        """
+        try Data(sample.utf8).write(to: source)
+        func read(_ text: String) throws -> GcodeComparison.Summary {
+            try Data(text.utf8).write(to: reference)
+            let report = try GcodeComparison.compare(source: source, bytes: Int64(sample.utf8.count), reference: reference)
+            precondition(report.local.progress.review(layers: report.local.layers, disabled: false).isEmpty)
+            return report.reference
+        }
+        let result = try read(sample)
+        precondition(result.isA1 && result.layers == 2 && result.progress.notices == 2)
+        precondition(result.progress.updates == 3 && result.progress.initialMinutes == 17)
+        precondition(result.progress.percent == 100 && result.progress.minutes == 0)
+        for (original, replacement, expected) in [
+            ("M73 L1", "M73 L2", "Line 9"),
+            ("M73 L2", "", "Layer notices"),
+            ("M73 L2", "M73 L2\nM73 L2", "Line 13"),
+            ("P0 R17", "P1 R17", "Line 6"),
+            ("r9 p50", "r18 p50", "Line 10"),
+            ("r9 p50", "r9 p50\nM73 P49 R8", "Line 11"),
+            ("P100 R0", "P100 R1", "Line 13"),
+            ("P100 R0", "P101 R0", "Line 13"),
+            ("M73 P100 R0", "", "Missing final"),
+            ("N10", "Nbad", "Line 10"),
+            ("P0 R17", "P0 P0", "Line 6"),
+            ("P0 R17", "P0 R-1", "Line 6"),
+            ("M73 L1", "M73L1", "Line 9"),
+            ("M73 L1", "M73 L9999999999", "Line 9")
+        ] {
+            let test = try read(sample.replacingOccurrences(of: original, with: replacement))
+            let issues = test.progress.review(layers: test.layers, disabled: false)
+            precondition(issues.contains { $0.contains(expected) }, "Missed M73 issue \(replacement)")
+        }
+        let disabled = try read(sample.replacingOccurrences(of: "disable_m73 = 0", with: "disable_m73 = 1"))
+        precondition(disabled.settings["disable_m73"] == "1")
+        precondition(disabled.progress.review(layers: 2, disabled: true).count == 1)
+        let onlyLayers = try read("; Z_HEIGHT: 0.2\nM73 L1")
+        precondition(onlyLayers.progress.review(layers: 1, disabled: true).isEmpty)
+        precondition(!onlyLayers.progress.review(layers: 2, disabled: true).isEmpty)
     }
 
     private static func checkAcceleration() throws {

@@ -98,6 +98,10 @@ The [A1 profile trace](orcapad/HOST_RESULTS.md#a1-desktop-profile-and-emitted-li
 
 The [offline checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52666995526) passed. Preview and export comparisons now show A1 startup values, peak shared acceleration, source lines and profile discrepancies during the existing streaming scan. Conflicting declarations fail the comparison. The view does not change export eligibility. Swift 6 parsing passed. Device behavior remains open.
 
+The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) succeeded for d36a9d49. GitHub cancelled the separate Simulator job before allocating an arm64 runner. No screenshots were produced. Later changes still need Xcode verification.
+
+The streaming A1 comparison now checks M73 layer notices, initial and final values, malformed fields and progress regressions. Both the Swift and Python checks flag partial layer notices when the profile disables percentage updates. Two Python checks and Swift 6 parsing passed. No export rule changed.
+
 Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

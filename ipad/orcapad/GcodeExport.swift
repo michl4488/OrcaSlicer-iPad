@@ -227,7 +227,7 @@ struct A1AccelerationReview: Sendable {
     private(set) var initial: [String: Reading] = [:]
     private(set) var peaks: [String: Reading] = [:]
     private(set) var invalidLine: Int?
-    private var moving = false
+    private(set) var moving = false
 
     static let keys = ["X": "machine_max_acceleration_x", "Y": "machine_max_acceleration_y",
                        "T": "machine_max_acceleration_travel", "P": "machine_max_acceleration_extruding"]
@@ -261,24 +261,12 @@ struct A1AccelerationReview: Sendable {
         return issues
     }
 
-    mutating func observe(_ command: String, line: Int) {
-        // Avoid tokenizing moves throughout a large toolpath.
-        switch command.first {
-        case "M", "m", "N", "n": break
-        case "G", "g": if moving { return }
-        default: return
-        }
-        let words = command.split(maxSplits: 10, whereSeparator: \.isWhitespace)
-        guard let head = words.first else { return }
-        let index = (head.first == "N" || head.first == "n") ? 1 : 0
-        guard words.indices.contains(index) else { return }
-        let op = words[index].uppercased()
+    mutating func observe(_ op: String, args: ArraySlice<Substring>, line: Int) {
         if !moving, ["G0", "G1", "G2", "G3", "G00", "G01", "G02", "G03", "G28"].contains(op) {
             moving = true
             return
         }
         guard op != "M201.2", op.hasPrefix("M201") || op.hasPrefix("M204") else { return }
-        let args = words.dropFirst(index + 1)
         guard (op == "M201" || op == "M204"), !args.isEmpty else {
             invalidLine = invalidLine ?? line
             return
@@ -301,6 +289,66 @@ struct A1AccelerationReview: Sendable {
     }
 }
 
+/// Normal-mode M73 output from OrcaSlicer 2.5.4 and one-based A1 layer notices.
+/// Keep only counts, endpoints and the first line of each error kind.
+struct A1ProgressReview: Sendable {
+    private(set) var updates = 0
+    private(set) var notices = 0
+    private(set) var initialMinutes: Int?
+    private(set) var percent: Int?
+    private(set) var minutes: Int?
+    private var errors: [String: Int] = [:]
+
+    private mutating func flag(_ message: String, _ line: Int) {
+        if errors[message] == nil { errors[message] = line }
+    }
+
+    mutating func observe(_ op: String, args: ArraySlice<Substring>, line: Int, layer: Int, validPrefix: Bool) {
+        guard op != "M73.2" else { return }
+        guard validPrefix, op == "M73", (1...2).contains(args.count) else {
+            return flag("Unreadable M73", line)
+        }
+        var fields = [String: Int]()
+        for arg in args {
+            let key = arg.prefix(1).uppercased()
+            let value = arg.dropFirst()
+            guard ["P", "R", "L"].contains(key), fields[key] == nil,
+                  (1...9).contains(value.utf8.count), value.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int(value) else { return flag("Unreadable M73", line) }
+            fields[key] = number
+        }
+        if fields.count == 1, let index = fields["L"] {
+            notices += 1
+            if index != layer || layer != notices { flag("M73 layer sequence differs", line) }
+            return
+        }
+        guard let p = fields["P"], let r = fields["R"] else { return flag("Unreadable M73", line) }
+        if let previous = percent, let remaining = minutes {
+            if p < previous || r > remaining { flag("Progress moved backwards", line) }
+        } else {
+            initialMinutes = r
+            if p != 0 { flag("Progress did not start at 0%", line) }
+        }
+        if p > 100 || (p == 100 && r != 0) { flag("Invalid progress or remaining time", line) }
+        percent = p
+        minutes = r
+        updates += 1
+    }
+
+    func review(layers: Int, disabled: Bool) -> [String] {
+        var issues = errors.map { "\($0.key) · Line \($0.value)" }.sorted()
+        if disabled {
+            if updates > 0 { issues.append("Progress updates present despite disable_m73.") }
+        } else if percent != 100 || minutes != 0 {
+            issues.append("Missing final M73 P100 R0.")
+        }
+        if notices != layers && (!disabled || notices > 0) {
+            issues.append("Layer notices differ from the number of layer markers.")
+        }
+        return issues
+    }
+}
+
 /// Read two exports in lockstep. Never load a plate or a command list into memory.
 /// Use the same OrcaSlicer markers as the offline benchmark checks.
 struct GcodeComparison: Sendable {
@@ -315,6 +363,29 @@ struct GcodeComparison: Sendable {
         var filament: String?
         var settings: [String: String] = [:]
         var acceleration = A1AccelerationReview()
+        var progress = A1ProgressReview()
+
+        mutating func observe(_ command: String) {
+            // Avoid tokenizing moves throughout a large toolpath.
+            switch command.first {
+            case "M", "m", "N", "n": break
+            case "G", "g": if acceleration.moving { return }
+            default: return
+            }
+            let words = command.split(maxSplits: 10, whereSeparator: \.isWhitespace)
+            guard let head = words.first else { return }
+            let numbered = head.first == "N" || head.first == "n"
+            let index = numbered ? 1 : 0
+            guard words.indices.contains(index) else { return }
+            let op = words[index].uppercased()
+            let args = words.dropFirst(index + 1)
+            if op.hasPrefix("M73") {
+                let validPrefix = !numbered || (head.count > 1 && head.dropFirst().allSatisfy { $0.isASCII && $0.isNumber })
+                progress.observe(op, args: args, line: lines, layer: layers, validPrefix: validPrefix)
+            } else {
+                acceleration.observe(op, args: args, line: lines)
+            }
+        }
 
         var isA1: Bool {
             settings["printer_model"] == "Bambu Lab A1" && settings["gcode_flavor"] == "marlin"
@@ -455,7 +526,7 @@ struct GcodeComparison: Sendable {
             "curr_bed_type", "filament_type", "filament_colour", "layer_height", "initial_layer_print_height",
             "sparse_infill_density", "sparse_infill_pattern", "enable_support", "brim_type", "wall_loops",
             "nozzle_temperature", "nozzle_temperature_initial_layer", "temperature_vitrification",
-            "textured_plate_temp", "textured_plate_temp_initial_layer", "gcode_flavor", "printer_model"
+            "textured_plate_temp", "textured_plate_temp_initial_layer", "gcode_flavor", "printer_model", "disable_m73"
         ]).union(A1AccelerationReview.keys.values)
 
         func next(stopAtMarker: Bool = false) throws -> String? {
@@ -466,7 +537,7 @@ struct GcodeComparison: Sendable {
                     let command = row.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces)
                     summary.commands += 1
                     if !stopAtMarker {
-                        summary.acceleration.observe(command, line: summary.lines)
+                        summary.observe(command)
                     }
                     return command
                 }
@@ -1184,6 +1255,13 @@ private struct DesktopGcodeReview: View {
             differenceRows("Layer marker mismatch before command", difference)
         }
         if result.local.isA1 || result.reference.isA1 {
+            DisclosureGroup("A1 print progress (M73)") {
+                if result.local.isA1 { progress(store == nil ? "iPad slice" : "Preview", result.local) }
+                if result.reference.isA1 { progress("Reference file", result.reference) }
+                Text("Different machine limits can change progress timing even when the toolpaths match.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("slice.compareProgress")
             DisclosureGroup("A1 acceleration (mm/s²)") {
                 if result.local.isA1 { acceleration(store == nil ? "iPad slice" : "Preview", result.local) }
                 if result.reference.isA1 { acceleration("Reference file", result.reference) }
@@ -1237,6 +1315,24 @@ private struct DesktopGcodeReview: View {
             Text(verbatim: diff.reference).font(.system(.caption, design: .monospaced))
         }
         .textSelection(.enabled)
+    }
+
+    private func progress(_ title: String, _ info: GcodeComparison.Summary) -> some View {
+        let audit = info.progress
+        let disabled = info.settings["disable_m73"] == "1"
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            LabeledContent("Progress updates", value: String(audit.updates))
+            LabeledContent("Layer notices / markers", value: "\(audit.notices) / \(info.layers)")
+            if disabled { Text("Progress disabled in profile").foregroundStyle(.secondary) }
+            if let start = audit.initialMinutes, let percent = audit.percent, let minutes = audit.minutes {
+                LabeledContent("Initial estimate", value: "\(start) min")
+                LabeledContent("Last update", value: "\(percent)% · \(minutes) min left")
+            }
+            ForEach(audit.review(layers: info.layers, disabled: disabled), id: \.self) { message in
+                Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+        }
     }
 
     private func acceleration(_ title: String, _ info: GcodeComparison.Summary) -> some View {

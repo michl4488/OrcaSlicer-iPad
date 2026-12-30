@@ -66,6 +66,9 @@ class A1Progress:
         if settings.get("disable_m73") == "1":
             if self.updates:
                 self.issues["M73_disabled"] = True
+            # Disabling P/R updates does not remove layer notices in every template.
+            if self.layers and self.layers != layers:
+                self.issues["M73_incomplete"] = True
         elif self.last != (100, 0) or self.layers != layers:
             self.issues["M73_incomplete"] = True
         return dict(layer_notices=self.layers, updates=self.updates, initial_minutes=self.first_minutes)

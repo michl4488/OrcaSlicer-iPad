@@ -648,6 +648,21 @@ M18 X Y Z"""
             row, _ = compare(data + "G39.3 S1\n")
             self.assertIn("unmarked_probe", row["limit_issues"])
 
+    def test_disabled_progress_layer_notices(self):
+        left = self.root / "host.gcode"
+        right = self.root / "reference.gcode"
+        disabled = self.sample().replace("; CONFIG_BLOCK_END", "; disable_m73 = 1\n; CONFIG_BLOCK_END")
+        disabled = disabled.replace("M73 P0 R1\n", "").replace("M73 P100 R0\n", "")
+        disabled = disabled.replace("; stop printing", "; Z_HEIGHT: 0.4\nG1 X2 Y2\n; stop printing")
+        for content, incomplete in [(disabled, True), (disabled.replace("M73 L1\n", ""), False),
+                                    (disabled.replace("G1 X2 Y2", "M73 L2\nG1 X2 Y2"), False)]:
+            left.write_text(content)
+            right.write_text(content)
+            report = compare_exports(left, right, host=True)
+            self.assertEqual("M73_incomplete" in report["inputs"]["host"]["limit_issues"], incomplete)
+            if incomplete:
+                self.assertEqual(report["comparison"], "review")
+
     def test_progress_audit(self):
         left, right = self.root / "host.gcode", self.root / "desktop.gcode"
         sample = self.sample()
