@@ -149,6 +149,7 @@ for suffix in ("printer", "filament"):
     })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
 PYTHON
+    python3 -B "$here/bambu_ids.py" Bridge/engine-cxx/BambuFilamentIDs.hpp
     cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
     cp "$here/PlateFiles.swift" Sources/OrcaPad/Services/
     cp "$here/DeviceCheck.swift" "$here/PlateWorkflow.swift" "$here/SessionRevision.swift" "$here/ProjectSaveSheet.swift" Sources/OrcaPad/App/

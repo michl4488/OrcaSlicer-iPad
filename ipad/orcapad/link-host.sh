@@ -103,6 +103,7 @@ if [[ -n "$test_source" ]]; then
                "$core/GCode/SeamPlacer.cpp" "$core/BeltTransform.cpp")
     fi
     if [[ "$2" == --package || "$2" == --a1-package ]]; then
+        python3 -B "$here/bambu_ids.py" "$stage/Bridge/engine-cxx/BambuFilamentIDs.hpp"
         cp "$here/PlateArchive.hpp" "$stage/Bridge/engine-cxx/"
         for patch in thermal package open-plate recipe-bridge restore-profiles; do
             (cd "$stage" && git apply --no-index --whitespace=error --include='Bridge/engine-cxx/*' "$here/$patch.patch")

@@ -403,6 +403,46 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_exports(raw, desktop, local_package=archive)
 
+    def test_desktop_package_pair(self):
+        # Exercise the parser with synthetic payloads and the real 2.5.4 warning layout.
+        local, desktop = self.root / "local.gcode", self.root / "desktop.gcode"
+        left, right = self.root / "local.gcode.3mf", self.root / "desktop.gcode.3mf"
+        local.write_text(self.sample().replace("M140 S40", "M140 S65"))
+        desktop.write_bytes(local.read_bytes() + b"; separate file\n")
+        report = (Path(__file__).parent / "tests/DesktopPyramid.xml").read_text()
+
+        def save(path, raw, xml):
+            body = raw.read_bytes()
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("Metadata/plate_1.gcode", body)
+                archive.writestr("Metadata/plate_1.gcode.md5", md5(body, usedforsecurity=False).hexdigest())
+                archive.writestr("Metadata/slice_info.config", xml)
+
+        save(left, local, report)
+        save(right, desktop, report)
+        self.assertEqual(compare_exports(left, right)["changed_plate_fields"], [])
+        self.assertIsNone(compare_exports(local, right)["changed_plate_fields"])
+        changed = report.replace("1039", "1035").replace("GFA00", "private-tray")
+        save(right, desktop, changed)
+        with redirect_stdout(StringIO()) as output:
+            status = check_files(["--simulator", str(local), "--desktop", str(desktop),
+                                  "--local-package", str(left), "--desktop-package", str(right),
+                                  "--desktop-kind", "gui", "--expect-timelapse"])
+        self.assertEqual(status, 1)
+        result = json.loads(output.getvalue())
+        self.assertTrue(result["inputs"]["desktop"]["desktop_copy"]["byte_identical"])
+        self.assertEqual(result["changed_plate_fields"], ["filament.tray_info_idx", "prediction"])
+        self.assertIn("plate_report", result["differences"])
+        self.assertNotIn("private-tray", output.getvalue())
+        for raw, xml in [(local, report), (desktop, report.replace("1000C001", "other")),
+                         (desktop, report.replace('level="3"', 'level="1"')),
+                         (desktop, report.replace('outside" value="false', 'outside" value="true'))]:
+            save(right, raw, xml)
+            with self.assertRaises(ValueError):
+                compare_exports(local, desktop, local_package=left, desktop_package=right, expect_timelapse=True)
+        with self.assertRaises(ValueError):
+            compare_exports(local, desktop, local_package=left, desktop_package=left)
+
     def test_selected_plate_timelapse(self):
         machine = self.root / "warnings.gcode.3mf"
         plain = self.root / "desktop.gcode"

@@ -170,11 +170,14 @@ def check_plate_files(client):
 
 def check_plate_package(client):
     bridge = client.parents[1] / "Bridge/engine-cxx"
+    check_text(bridge / "BambuFilamentIDs.hpp", ['{"OFoiVqVM", "GFA00"}', "if (!bambu) return;"])
     check_text(bridge / "orca_bridge.h", ["ipad_orca_package_plate("])
     check_text(bridge / "orca_bridge.cpp", [
         "summary->parse_filament_info(&processor_result)", "summary->gcode_file != gcode",
         "if (!reviewed) {", "data->gcode_file = reviewed->gcode_file",
         "ipad_orca_verify_plate(path", "mz_zip_reader_extract_to_callback",
+        "const bool bambu = presets && presets->bundle->is_bbl_vendor();",
+        "ipad_orca_plate_filament_id(slot.filament_id, bambu);",
         "SaveStrategy::WithGcode", "full_config_secure()", "SaveStrategy::SkipAuxiliary"])
     check_text(client.parent / "OrcaBridge/EnginePlater.swift",
                ["func packagePlate(", "ipad_orca_package_plate(plater, bundle"])

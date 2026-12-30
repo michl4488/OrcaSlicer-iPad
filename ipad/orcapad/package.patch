@@ -69,9 +69,10 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
              if (accumulate) {
                  // slice-all: fold this plate into the aggregate; the final
-@@ -9215,4 +9250,44 @@
+@@ -9215,4 +9250,45 @@
  }
 
++#include "BambuFilamentIDs.hpp"
 +// Stream the archived toolpaths back against the reviewed file. A successful
 +// writer return alone cannot detect an omitted or partially read plate.
 +static bool ipad_orca_verify_plate(const char *path, const char *gcode, int64_t bytes) {
@@ -114,7 +115,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +
  /// Desktop "Export sliced 3MF" (Plater::export_gcode_3mf, ABI v33): slices
  /// every non-empty plate (the slice-all core) and embeds each plate's
-@@ -9228,5 +9303,7 @@
+@@ -9228,5 +9304,7 @@
                                                  void *ctx,
                                                  orca_slice_job *job,
 -                                                orca_slice_report *out_report) {
@@ -123,7 +124,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                                                int64_t reviewed_bytes = 0) {
      constexpr const char *operation = "orca_plater_export_gcode_3mf";
      if (!plater)
-@@ -9290,8 +9367,10 @@
+@@ -9290,8 +9368,10 @@
                           label, ctx);
              }
 -            const orca_result sliced = orcapad_slice_plate(
@@ -138,7 +139,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
 
              auto *data = new Slic3r::PlateData();
-@@ -9301,7 +9380,26 @@
+@@ -9301,7 +9381,26 @@
              data->config = plate.config;
              data->plate_name = plate.name;
 -            data->gcode_file =
@@ -168,26 +169,28 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
              data->is_sliced_valid = true;
              // Membership by derived assignment (same as project save).
-@@ -9342,5 +9440,17 @@
+@@ -9342,5 +9441,19 @@
          params.plate_data_list = plates;
          params.config = &config;
 -        // Plate thumbnail from the job image (same as project save).
 +        if (reviewed) {
 +            // Desktop Plater::export_3mf resolves the actual filament slots
 +            // against the preset bundle. No printer agent is used offline.
++            const bool bambu = presets && presets->bundle->is_bbl_vendor();
 +            const auto *ids = config.option<Slic3r::ConfigOptionStrings>("filament_ids");
 +            const auto *colors = config.option<Slic3r::ConfigOptionStrings>("filament_colour");
 +            for (auto &slot : plates.front()->slice_filaments_info) {
 +                std::string display;
 +                slot.type = config.get_filament_type(display, slot.id);
 +                if (ids && !ids->values.empty()) slot.filament_id = ids->get_at(slot.id);
++                ipad_orca_plate_filament_id(slot.filament_id, bambu);
 +                slot.color = colors && !colors->values.empty() ? colors->get_at(slot.id) : "#FFFFFF";
 +            }
 +        }
 +        Slic3r::ThumbnailData plate_thumbnail;
          if (job) {
              std::lock_guard<std::mutex> lock(job->mutex);
-@@ -9348,6 +9458,6 @@
+@@ -9348,6 +9461,6 @@
                  const uint32_t size = job->thumbnail_size;
                  const std::vector<uint8_t> source = job->thumbnail_rgba;
 -                params.thumbnail_data.push_back(new Slic3r::ThumbnailData(
@@ -196,7 +199,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                params.thumbnail_data.push_back(&plate_thumbnail);
              }
          }
-@@ -9356,11 +9466,10 @@
+@@ -9356,11 +9469,10 @@
                            Slic3r::SaveStrategy::WithGcode |
                            Slic3r::SaveStrategy::SkipModel;
 +        if (reviewed) params.strategy = params.strategy | Slic3r::SaveStrategy::SkipAuxiliary;
@@ -211,7 +214,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            return orcapad_fail(ORCA_STATUS_IO_FAILURE, operation, "sliced 3MF failed readback");
 
          struct stat status;
-@@ -9374,4 +9483,29 @@
+@@ -9374,4 +9486,29 @@
          if (progress) progress(100, "done", ctx);
          return orcapad_ok();
 +    });

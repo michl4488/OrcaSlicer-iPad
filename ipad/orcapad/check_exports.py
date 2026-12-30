@@ -60,6 +60,26 @@ def plate_report(archive, index, info):
             continue
         outside = plate.findall("metadata[@key='outside']")
         bounds = outside[0].get("value") if len(outside) == 1 else None
+        # Compare the selected report only. Keep arbitrary strings and profile
+        # identifiers private, including warning text and tray IDs.
+        fields = {}
+        for key in ("outside", "printer_model_id", "nozzle_diameters", "timelapse_type",
+                    "prediction", "first_layer_time", "weight", "support_used", "filament_maps"):
+            items = plate.findall(f"metadata[@key='{key}']")
+            if len(items) > 1:
+                raise ValueError("Ambiguous plate field")
+            if items:
+                if "value" not in items[0].attrib:
+                    raise ValueError("Missing plate field value")
+                fields[key] = items[0].get("value")
+        fields["warnings"] = [(w.get("error_code"), w.get("level"), w.get("msg")) for w in warnings]
+        filaments = plate.findall("filament")
+        if len(filaments) > 256:
+            raise ValueError("Too many filament records")
+        for key in ("id", "type", "color", "tray_info_idx", "used_m", "used_g",
+                    "nozzle_diameter", "used_for_object", "used_for_support"):
+            fields["filament." + key] = [f.get(key) for f in filaments]
+        info["plate_fields"] = fields
         # Return only the two known IDs. Preserve the count of all records.
         timelapse = [w.get("error_code") for w in warnings
                      if w.get("msg") == "not_support_traditional_timelapse"
@@ -162,21 +182,23 @@ def read_plate(path, index, info, limits):
             return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected, info))
 
 
-def verify_copy(raw, archive, thermal, *, expect_timelapse=False):
-    """Check a local single-plate save, including non-command bytes and warning identity."""
+def verify_copy(raw, archive, thermal, *, expect_timelapse=False, detail=None):
+    """Check a single-plate save, including non-command bytes and warning identity."""
     if raw.name.lower().endswith(".3mf") or not archive.name.lower().endswith(".gcode.3mf"):
         raise ValueError("Expected standalone G-code and its sliced archive")
     info = {}
     inspect_input(archive, None, info)
     if (info["plate"] != 1 or not info["checksum_present"] or
             info["payload_sha256"] != digest(raw)):
-        raise ValueError("Local archive does not contain an intact byte-identical plate 1")
+        raise ValueError("Archive does not contain an intact byte-identical plate 1")
     codes = sorted(info.get("timelapse_codes", []))
     if (info.get("report_plates") != 1 or info.get("outside") is not False
             or info.get("bed_warning_count") != int(thermal)
             or ((codes or expect_timelapse) and codes != ["1000C003", "10018003"])
             or info.get("warning_count") != int(thermal) + len(codes)):
-        raise ValueError("Missing or unexpected local plate report, limits or warnings")
+        raise ValueError("Missing or unexpected plate report, limits or warnings")
+    if detail is not None:
+        detail["plate_fields"] = info["plate_fields"]
     return dict(byte_identical=True, checksum_present=True, outside=False,
                 bed_warning_count=info["bed_warning_count"], timelapse_codes=codes)
 
@@ -199,13 +221,22 @@ def progress_difference(left, right):
     return None
 
 
+def changed_plate_fields(local, desktop):
+    """Only disclose names of differing fields. None means no report pair was available."""
+    if "plate_fields" not in local or "plate_fields" not in desktop:
+        return None
+    left, right = local["plate_fields"], desktop["plate_fields"]
+    return sorted(key for key in left.keys() | right.keys()
+                  if key not in left or key not in right or left[key] != right[key])
+
+
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
-                    simulator=False, desktop_kind=None, local_package=None, expect_timelapse=False):
-    if expect_timelapse and local_package is None:
-        raise ValueError("Timelapse readback requires a local archive")
+                    simulator=False, desktop_kind=None, local_package=None, desktop_package=None, expect_timelapse=False):
+    if expect_timelapse and local_package is None and desktop_package is None:
+        raise ValueError("Timelapse readback requires a companion archive")
     if host and simulator:
         raise ValueError("Ambiguous source")
-    files = (ipad, desktop) if local_package is None else (ipad, desktop, local_package)
+    files = [path for path in (ipad, desktop, local_package, desktop_package) if path is not None]
     before = [snapshot(path) for path in files]
     if len({item[:2] for item in before}) != len(files):
         raise ValueError("Choose distinct comparison files")
@@ -213,9 +244,12 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
     rows = [inspect_input(ipad, ipad_plate, details[0], machine),
             inspect_input(desktop, desktop_plate, details[1], machine)]
-    if local_package is not None:
-        details[0]["local_copy"] = verify_copy(ipad, local_package, details[0]["bed_warning"]["expected_1000C001"],
-                                               expect_timelapse=expect_timelapse)
+    for index, (raw, package, key) in enumerate(((ipad, local_package, "local_copy"),
+                                                  (desktop, desktop_package, "desktop_copy"))):
+        if package is not None:
+            detail = details[index]
+            detail[key] = verify_copy(raw, package, detail["bed_warning"]["expected_1000C001"],
+                                      expect_timelapse=expect_timelapse, detail=detail)
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -225,6 +259,9 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
         "bed_peak": "bed_peak_c", "vitrification": "vitrification_c",
     }
     differences = [name for name, key in fields.items() if left[key] != right[key]]
+    plate_changes = changed_plate_fields(*details)
+    if plate_changes:
+        differences.append("plate_report")
     if details[0]["script_digest"] != details[1]["script_digest"]:
         differences.append("layer_scripts")
     a, b = [info["settings"] for info in details]
@@ -261,18 +298,18 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
         if platform == "desktop" and desktop_kind:
             review[platform]["declared_source"] = desktop_kind
-        for key in ("local_copy", "bed_warning", "bed_warning_count", "progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
+        for key in ("local_copy", "desktop_copy", "bed_warning", "bed_warning_count", "progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
                     "limit_issues", "plate", "report", "outside", "warning_count", "timelapse_codes", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or
                   row["bed_warning"]["expected_1000C001"] or row["warning_marker"] or row.get("warning_count") or
-                  row.get("local_copy", {}).get("timelapse_codes") or
+                  any(row.get(k, {}).get("timelapse_codes") for k in ("local_copy", "desktop_copy")) or
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
                 first_progress_difference=progress_difference(*(d["progress_trace"] for d in details)),
-                first_different_section=sections, changed_command_groups=groups,
+                first_different_section=sections, changed_command_groups=groups, changed_plate_fields=plate_changes,
                 inputs=review, printer_limits_verified=False)
 
 
@@ -287,7 +324,8 @@ def main(argv=None):
     parser.add_argument("--desktop", required=True, type=Path)
     parser.add_argument("--desktop-kind", choices=("gui", "cli"), help="Record user-declared source only")
     parser.add_argument("--expect-timelapse", action="store_true",
-                        help="Require the two traditional timelapse records in --local-package (stock Pyramid)")
+                        help="Require the two traditional timelapse records in each companion archive (stock Pyramid)")
+    parser.add_argument("--desktop-package", type=Path, help="Verify a desktop sliced 3MF against its raw G-code")
     parser.add_argument("--local-package", type=Path, help="Verify a local sliced 3MF against its raw G-code")
 
     parser.add_argument("--ipad-plate", "--host-plate", type=int, help="One-based archive plate, required for multiple plates")
@@ -297,7 +335,7 @@ def main(argv=None):
         result = compare_exports(args.ipad or args.host or args.simulator, args.desktop, ipad_plate=args.ipad_plate,
                                  desktop_plate=args.desktop_plate, host=args.host is not None,
                                  templates=args.check_templates, simulator=args.simulator is not None,
-                                 desktop_kind=args.desktop_kind, local_package=args.local_package,
+                                 desktop_kind=args.desktop_kind, local_package=args.local_package, desktop_package=args.desktop_package,
                                  expect_timelapse=args.expect_timelapse)
     except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):

@@ -14,6 +14,7 @@ This is the active native build path. The earlier preview, tests and [UI concept
 - [workflow.patch](workflow.patch) and [session.patch](session.patch) adapt the original client on 2026-12-27. They connect plate actions, preview requests, document identity and session recovery. Apply them last in the order used by [build.sh](build.sh).
 - [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command, add read-only inspection of bed commands and forward desktop plate checks for local export.
 - [package.patch](package.patch) follows the thermal patch (2026-12-28). The completed plate job retains the summary and thumbnail for the original OrcaSlicer 3MF writer. The bridge checks the embedded G-code against the reviewed source in bounded chunks.
+- [bambu_ids.py](bambu_ids.py) stages the [original ID table](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/resources/printers/bambu_filament_ids.json) from the pinned OrcaSlicer source. It follows [Plater.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L20686-L20709) and [BBLPrinterAgent.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/Utils/BBLPrinterAgent.cpp#L226-L236) for Bambu sliced plate metadata. Unknown IDs and other vendors pass through unchanged. No agent or connection is needed.
 
 ## Prepare a clean checkout
 
@@ -530,7 +531,7 @@ The generated G-code stays in temporary app storage for Preview. Save a copy to 
 
 ### Export a sliced 3MF
 
-After slicing one plate, use **File → Export → Plate sliced file (.gcode.3mf)…** or select **Sliced 3MF** in the **Export G-code** review. Check the source plate, presets and warning list, then choose **Save to Files…**. The archive contains one plate numbered 1, even when the source plate has another index. It uses the existing toolpaths without slicing again. Choose **Generic 3MF** for model geometry.
+After slicing one plate, use **File → Export → Plate sliced file (.gcode.3mf)…** or select **Sliced 3MF** in the **Export G-code** review. Check the source plate, presets and warning list, then choose **Save to Files…**. The archive contains one plate numbered 1, even when the source plate has another index. Before handing the archive to Files, the app checks that the plate report declares valid bounds and preserves the processor warnings in order, including the original severity levels. It uses the existing toolpaths without slicing again. Choose **Generic 3MF** for model geometry.
 
 On the iPad, test the second plate of a multi-plate project. Confirm both formats become unavailable after a preset change or a blocking warning. Reopen the saved archive via **Verify saved file…** and compare it with the exported snapshot. Open the same file in desktop OrcaSlicer and check the layer count, filament and bed settings. Compare the same plate in iPad Orca with the desktop export.
 

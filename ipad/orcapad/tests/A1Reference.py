@@ -70,6 +70,11 @@ def exercise(root, binary, selected=None):
                 set(info["limit_issues"]) != {"conditional_firmware_review", "conditional_heater",
                                               "conditional_filament_review", "script_xy_outside", "script_xy_unknown"}):
             raise ValueError(f"{name} reference regression")
+        # The desktop translates only the sliced Bambu report. Preserve the
+        # actual Orca profile ID in the raw plate, even on an A1.
+        if (info["settings"].get("filament_ids") != "OFoiVqVM" or
+                info.get("plate_fields", {}).get("filament.tray_info_idx") != ["GFA00"]):
+            raise ValueError(f"{name} A1 filament ID mismatch")
         if (not info["checksum_present"] or info.get("outside") is not False or
                 info.get("warning_count") != len(case["host_warnings"]) or info.get("bed_warning_count") != 1 or
                 info.get("timelapse_codes") != expected_pair or info["payload_sha256"] != digest(raw) or
