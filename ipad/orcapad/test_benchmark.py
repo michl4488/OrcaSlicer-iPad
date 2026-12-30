@@ -280,6 +280,48 @@ class OfflineTests(unittest.TestCase):
         self.assertTrue(parsed["inputs"]["desktop"]["outside"])
         self.assertEqual(set(self.root.iterdir()), {machine, plain})
 
+    def test_selected_plate_timelapse(self):
+        machine = self.root / "warnings.gcode.3mf"
+        plain = self.root / "desktop.gcode"
+        plain.write_text(self.sample())
+        pair = ('<warning msg="not_support_traditional_timelapse" level="2" error_code ="10018003" />'
+                '<warning msg="not_support_traditional_timelapse" level="3" error_code ="1000C003" />')
+
+        def archive(warnings, orphan=""):
+            with zipfile.ZipFile(machine, "w", zipfile.ZIP_DEFLATED) as z:
+                for plate in (1, 3):
+                    z.writestr(f"Metadata/plate_{plate}.gcode", self.sample())
+                z.writestr("Metadata/slice_info.config", '<config>' + orphan +
+                           '<plate><metadata key="index" value="3"/><metadata key="outside" value="false"/>' +
+                           warnings + '</plate><plate><metadata key="index" value="1"/>'
+                           '<metadata key="outside" value="false"/></plate></config>')
+
+        archive(pair)
+        first = compare_exports(machine, plain, ipad_plate=1)
+        self.assertEqual(first["comparison"], "matched")
+        self.assertEqual(first["inputs"]["ipad"]["timelapse_codes"], [])
+        for records, expected, count in [
+            (pair, ["10018003", "1000C003"], 2),
+            (pair.replace('level="2"', 'level="3"'), ["1000C003"], 2),
+            (pair.replace("1000C003", "1000C001"), ["10018003"], 2),
+            (pair.replace("not_support_traditional_timelapse", "private"), [], 2),
+            (pair + '<warning msg="private" level="7" error_code="private"/>', ["10018003", "1000C003"], 3)
+        ]:
+            with self.subTest(records=records):
+                archive(records)
+                result = compare_exports(plain, machine, desktop_plate=3)
+                self.assertEqual(result["comparison"], "review")
+                detail = result["inputs"]["desktop"]
+                self.assertEqual(detail["timelapse_codes"], expected)
+                self.assertEqual(detail["warning_count"], count)
+                self.assertEqual(detail["warning_marker"], "1000C001" in records)
+                self.assertNotIn("private", json.dumps(result))
+        for warnings, extra in [(pair, "<warning/>"), ("<wrapper>" + pair + "</wrapper>", ""),
+                                ("<warning/>" * 257, ""), ("<plate/>", "")]:
+            archive(warnings, extra)
+            with self.assertRaises(ValueError):
+                compare_exports(machine, plain, ipad_plate=1)
+
     def test_archive_review_and_integrity(self):
         path = self.root / "plate.gcode.3mf"
         plain = self.root / "reference.gcode"

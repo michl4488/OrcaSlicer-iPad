@@ -35,8 +35,19 @@ def plate_report(archive, index, info):
     root = ET.fromstring(xml)
     if root.tag != "config":
         raise ValueError("Unknown plate report")
+    # The 2.5.4 writer stores each warning directly on a single plate.
+    # An unassigned warning cannot establish a clean plate, even when the
+    # selected G-code matches a separate warning-free file.
+    plates = root.findall("plate")
+    if len(plates) != sum(1 for _ in root.iter("plate")):
+        raise ValueError("Nested plate report")
+    if sum(len(p.findall("warning")) for p in plates) != sum(1 for _ in root.iter("warning")):
+        raise ValueError("Unassigned plate warning")
     seen = set()
-    for plate in root.findall("plate"):
+    for plate in plates:
+        warnings = plate.findall("warning")
+        if len(warnings) > 256:
+            raise ValueError("Too many plate warnings")
         numbers = plate.findall("metadata[@key='index']")
         if len(numbers) != 1 or not re.fullmatch(r"[1-9][0-9]{0,2}", numbers[0].get("value", "")):
             raise ValueError("Invalid plate metadata index")
@@ -48,9 +59,12 @@ def plate_report(archive, index, info):
             continue
         outside = plate.findall("metadata[@key='outside']")
         bounds = outside[0].get("value") if len(outside) == 1 else None
-        warnings = plate.findall(".//warning")
+        # Return only the two known IDs. Preserve the count of all records.
+        timelapse = [w.get("error_code") for w in warnings
+                     if w.get("msg") == "not_support_traditional_timelapse"
+                     and (w.get("error_code"), w.get("level")) in (("10018003", "2"), ("1000C003", "3"))]
         info.update(report="present", outside={"true": True, "false": False}.get(bounds),
-                    warning_count=len(warnings))
+                    warning_count=len(warnings), timelapse_codes=timelapse)
         if any(w.get("error_code", "").upper() == "1000C001" for w in warnings):
             info["warning_marker"] = True
 
@@ -186,7 +200,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
         for key in ("progress", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
-                    "limit_issues", "plate", "report", "outside", "warning_count", "checksum_present"):
+                    "limit_issues", "plate", "report", "outside", "warning_count", "timelapse_codes", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or

@@ -52,6 +52,24 @@ func archiveReportChecks() {
     func read(_ body: String) -> [Int: ArchivePlateInfo] {
         ArchivePlateInfo.read(Data("<config>\(body)</config>".utf8))
     }
+    let paired = """
+    <plate><metadata key="index" value="2"/><metadata key="outside" value="false"/>
+    <warning msg="not_support_traditional_timelapse" level="2" error_code ="10018003" />
+    <warning msg="not_support_traditional_timelapse" level="3" error_code ="1000C003" /></plate>
+    """
+    let archive = read(third + paired + first)
+    precondition(archive[1]?.timelapseCodes == [] && archive[3]?.timelapseCodes == [])
+    precondition(archive[2]?.timelapseCodes == ["10018003", "1000C003"])
+    precondition(archive[2]?.heading == "Review timelapse" && archive[2]?.needsReview == true)
+    let mixed = paired.replacingOccurrences(of: "</plate>", with:
+        "<warning msg=\"other\" level=\"7\" error_code=\"unknown\"/></plate>")
+    precondition(read(mixed)[2]?.heading == "Warnings (3)" && read(mixed)[2]?.warnings.last?.message == "other")
+    let wrong = paired.replacingOccurrences(of: "level=\"2\"", with: "level=\"3\"")
+    precondition(read(wrong)[2]?.timelapseCodes == ["1000C003"])
+    precondition(read(paired.replacingOccurrences(of: "not_support_traditional_timelapse", with: "other"))[2]?.timelapseCodes == [])
+    precondition(read(paired.replacingOccurrences(of: "</plate>", with: "<other><warning/></other></plate>")).isEmpty)
+    precondition(read(paired.replacingOccurrences(of: "</plate>", with:
+        String(repeating: "<warning/>", count: 255) + "</plate>")).isEmpty)
     let report = read(third + first)
     precondition(report.count == 2 && report[2] == nil)
     precondition(report[1]?.machine == "N2S" && report[1]?.seconds == 1183 && report[1]?.grams == 3.56817)

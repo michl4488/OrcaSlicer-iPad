@@ -80,7 +80,9 @@ The offline A1 heater audit found first-layer targets of 220 °C and 65 °C and 
 
 [Traditional timelapse](orcapad/README.md#review-traditional-timelapse) now groups the two critical Pyramid codes for display and opens the three relevant process settings through the original editor. Both local exports retain the original blockers. The pinned desktop send dialog groups the message separately from plate readiness. Staged patch, schema and arm64 Swift parsing checks passed. Swift runtime tests require the full toolchain. Running UI behavior is unverified.
 
-Next check the two warning IDs in individual sliced 3MF plate reports. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [timelapse editor checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52641433472) passed on GitHub. Sliced 3MF reports now recognize the two original timelapse levels per plate and keep all warning records. Five offline tests covered synthetic multi-plate data, invalid ownership and command review. The retained Cube archive matched its plain readback with 1000C001 and no timelapse warning. The Pyramid pair was tested with fixtures, not a desktop-generated Pyramid archive.
+
+Next inspect the editable 3MF round trip for multiple plates, process overrides, painting and modifiers. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

@@ -13,6 +13,12 @@ struct ArchivePlateInfo: Sendable {
         let code: String
         let message: String
         let level: String
+
+        // Original archive levels differ from the live ABI 45 levels.
+        var traditionalTimelapse: Bool {
+            message == "not_support_traditional_timelapse" &&
+                ((code == "10018003" && level == "2") || (code == "1000C003" && level == "3"))
+        }
     }
     struct Filament: Sendable {
         let slot: String
@@ -28,10 +34,15 @@ struct ArchivePlateInfo: Sendable {
     var warnings = [Warning]()
     var filaments = [Filament]()
 
+    var timelapseCodes: [String] {
+        warnings.filter(\.traditionalTimelapse).map(\.code)
+    }
+
     var needsReview: Bool { outside != false || !warnings.isEmpty }
     var heading: String {
         if outside == true { return "Check plate bounds" }
-        if warnings.contains(where: { $0.code == "1000C001" }) { return "Review 1000C001" }
+        if !warnings.isEmpty && warnings.allSatisfy(\.traditionalTimelapse) { return "Review timelapse" }
+        if warnings.count == 1 && warnings.contains(where: { $0.code == "1000C001" }) { return "Review 1000C001" }
         if !warnings.isEmpty { return "Warnings (\(warnings.count))" }
         return outside == nil ? "Bounds unknown" : "Plate details"
     }
@@ -381,6 +392,14 @@ struct ArchiveReportButton: View {
                             if report.outside != false {
                                 Label(report.outside == true ? "Toolpath outside the print area." : "Plate bounds unknown.",
                                       systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            }
+                            if !report.timelapseCodes.isEmpty {
+                                Section("Traditional timelapse") {
+                                    Text("This plate may show surface marks if traditional timelapse is enabled. Review the original process and slice again after any changes.")
+                                    Text("Smooth timelapse requires a prime tower on every layer. Changing the current process cannot change this archive.")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                .accessibilityIdentifier("preview.archiveTimelapse")
                             }
                             Section("Recorded warnings") {
                                 if report.warnings.isEmpty { Text("No warnings listed in this report.") }
