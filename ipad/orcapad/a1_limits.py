@@ -223,6 +223,8 @@ class ObjectXY:
         self.mm = self.xy_plane = self.incremental_center = True
         self.pos = (None, None)
         self.moves = self.arcs = self.blocks = 0
+        self.script_kind = None
+        self.conditional_paths = {}
         self.branches = []
         self.entry = None
 
@@ -233,7 +235,12 @@ class ObjectXY:
         # The printer may skip the block. After the join only coordinates
         # common to both paths can anchor a relative move or an arc.
         position, modes = skipped
-        if modes != self.state()[1]:
+        current = self.state()[1]
+        if modes != current:
+            # A complete XY move cannot resolve a disputed unit, axis or arc
+            # mode. Only an unconditional modal command can select it again.
+            self.absolute, self.mm, self.xy_plane, self.incremental_center = (
+                a if a == b else None for a, b in zip(modes, current))
             self.issues.setdefault("script_coordinate_mode", dict(line=number, section=section))
             self.pos = (None, None)
         else:
@@ -265,6 +272,13 @@ class ObjectXY:
                 self.entry = None
             self.branches.clear()
             self.script = entering
+            self.script_kind = "other" if entering else None
+            return
+        if self.script and line.startswith("; SKIPTYPE:"):
+            # Preserve both A1 park and probe locations without trusting the
+            # comment as evidence that the firmware executed either branch.
+            self.script_kind = {"; SKIPTYPE: timelapse": "timelapse",
+                                "; SKIPTYPE: head_wrap_detect": "head_wrap_detect"}.get(line, "other")
             return
         start = line.startswith("; printing object ")
         if not start and not line.startswith("; stop printing object "):
@@ -303,6 +317,9 @@ class ObjectXY:
 
     def record(self, issue, number, section):
         if self.script:
+            if issue in ("xy_unknown", "xy_outside"):
+                locations = self.conditional_paths.setdefault(self.script_kind, {})
+                locations.setdefault(issue, dict(line=number, section=section))
             issue = "script_" + issue
         self.issues.setdefault(issue, dict(line=number, section=section))
 
@@ -324,6 +341,8 @@ class ObjectXY:
         arc = op in ("G2", "G3")
         if not arc and not ("X" in values or "Y" in values):
             return
+        if self.absolute is None:
+            raise ValueError
         start = self.pos
         end = []
         for axis, old in zip("XY", start):
@@ -377,4 +396,4 @@ class ObjectXY:
             self.issues.setdefault("script_markers", {})
         if self.active or not self.blocks or not self.moves:
             self.issues.setdefault("object_markers", {})
-        return dict(blocks=self.blocks, moves=self.moves, arcs=self.arcs)
+        return dict(blocks=self.blocks, moves=self.moves, arcs=self.arcs, conditional_paths=self.conditional_paths)

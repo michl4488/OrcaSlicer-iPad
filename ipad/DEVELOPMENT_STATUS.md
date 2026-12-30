@@ -104,7 +104,9 @@ The streaming A1 comparison now checks M73 layer notices, initial and final valu
 
 The [M73 checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678356355) passed. After optional parking moves the offline A1 XY audit keeps only coordinates shared by the executed and skipped paths. Three targeted tests passed. All 398 layer templates still matched in the retained pre-fix Cube, Pyramid, Step and Hollow exports. Conditional XY and firmware warnings remain active.
 
-The [offline XY checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678735987) passed. The streaming A1 comparison now reports the first object and conditional XY issues per category, including G17 arc extrema and uncertain moves after firmware branches. Preview navigation requires matching local layer counts and Z. Swift 6 syntax passed for the host and iOS 17. Functional Swift checks and live UI behavior await verification. No export rule changed.
+The [offline XY checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678735987) passed. The streaming A1 comparison now reports the first object and conditional XY issues per category, including G17 arc extrema and uncertain moves after firmware branches. Preview navigation requires matching local layer counts and Z. Swift 6 syntax passed for the host and iOS 17. The [Linux regression checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52720845849) passed. Live UI behavior awaits verification. No export rule changed.
+
+The audit now keeps disputed coordinate modes unknown until explicitly reset and separates timelapse and head wrap detection findings. Four targeted Python tests and Swift syntax checks passed. In all four retained pre-fix exports the reported lines matched X-48.2 on layer 1, X261 Y250 and G39 S1 on layer 3. These are conditional script commands. Their execution remains unknown.
 
 Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 

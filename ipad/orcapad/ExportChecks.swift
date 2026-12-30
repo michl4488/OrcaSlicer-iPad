@@ -360,6 +360,25 @@ struct ExportChecks {
             let audit = try scan(motion)
             precondition(audit.findings.first?.issue == issue, "Unexpected XY result for \(motion)")
         }
+        let scripted = try scan("""
+        ; SKIPPABLE_START
+        ; SKIPTYPE: timelapse
+        M622 J1
+        G1 X-48.2 F3000 ; move to safe pos
+        G1 X0
+        M623
+        ; SKIPTYPE: head_wrap_detect
+        M622 J1
+        G0 X261 Y250 F20000
+        G39 S1
+        M623
+        ; SKIPPABLE_END
+        """)
+        precondition(scripted.findings.map(\.script) == [.timelapse, .probe, .probe])
+        precondition(scripted.findings.map(\.command) == ["G1 X-48.2 F3000", "G0 X261 Y250 F20000", "G39 S1"])
+        precondition(Set(scripted.findings.map(\.id)).count == 3)
+        let unresolved = try scan("G91\n; SKIPPABLE_START\nG90\n; SKIPPABLE_END\nG1 X10 Y10")
+        precondition(unresolved.findings.map(\.issue) == [.mode, .unknown])
         let unfinished = try scan("; SKIPPABLE_START")
         precondition(unfinished.incomplete)
     }

@@ -360,12 +360,20 @@ struct A1XYReview: Sendable {
         case structure = "Unbalanced object or firmware markers"
         case mode = "Coordinate mode depends on firmware"
     }
+    // Fixed labels bound the report size even for arbitrary imported comments.
+    enum Script: String, Sendable {
+        case timelapse = "Timelapse"
+        case probe = "Head wrap detection"
+        case other = "Other conditional motion"
+    }
     struct Finding: Identifiable, Sendable {
+        let script: Script?
+        let command: String?
         let issue: Issue
         let line: Int
         let layer: Int
         let z: Double?
-        var id: String { issue.rawValue }
+        var id: String { (script?.rawValue ?? "") + issue.rawValue }
     }
     private struct Position: Sendable {
         var x: Double?
@@ -379,6 +387,7 @@ struct A1XYReview: Sendable {
 
     private var position = Position()
     private var entry: Position?
+    private var script: Script?
     private var branches: [Position] = []
     private var object = false
     private var sawObject = false
@@ -388,9 +397,10 @@ struct A1XYReview: Sendable {
     private(set) var findings: [Finding] = []
     var incomplete: Bool { !sawObject || object || entry != nil || moves == 0 }
 
-    private mutating func flag(_ issue: Issue, _ line: Int, _ layer: Int, _ z: Double?) {
-        guard !findings.contains(where: { $0.issue == issue }) else { return }
-        findings.append(Finding(issue: issue, line: line, layer: layer, z: z))
+    private mutating func flag(_ issue: Issue, _ line: Int, _ layer: Int, _ z: Double?, command: String? = nil) {
+        guard !findings.contains(where: { $0.issue == issue && $0.script == script }) else { return }
+        let excerpt = command.map { String($0.prefix(96)) }
+        findings.append(Finding(script: script, command: excerpt, issue: issue, line: line, layer: layer, z: z))
     }
 
     private mutating func merge(_ skipped: Position, _ line: Int, _ layer: Int, _ z: Double?) {
@@ -411,7 +421,15 @@ struct A1XYReview: Sendable {
         if text == "; SKIPPABLE_START" {
             if entry != nil { flag(.structure, line, layer, z) }
             entry = position
+            script = .other
             scripts += 1
+            if position.absolute != true || position.mm != true { flag(.mode, line, layer, z) }
+        } else if entry != nil && text.hasPrefix("; SKIPTYPE:") {
+            switch text {
+            case "; SKIPTYPE: timelapse": script = .timelapse
+            case "; SKIPTYPE: head_wrap_detect": script = .probe
+            default: script = .other
+            }
         } else if text == "; SKIPPABLE_END" {
             if !branches.isEmpty || entry == nil {
                 flag(.structure, line, layer, z)
@@ -420,6 +438,7 @@ struct A1XYReview: Sendable {
             }
             if let entry { merge(entry, line, layer, z) }
             entry = nil
+            script = nil
         } else {
             let start = text.hasPrefix("; printing object ")
             guard start || text.hasPrefix("; stop printing object ") else { return }
@@ -429,7 +448,7 @@ struct A1XYReview: Sendable {
         }
     }
 
-    mutating func observe(_ op: String, args: ArraySlice<Substring>, line: Int, layer: Int, z: Double?) {
+    mutating func observe(_ op: String, args: ArraySlice<Substring>, command: String, line: Int, layer: Int, z: Double?) {
         if entry != nil && (op == "M622" || op == "M623") {
             if op == "M622", branches.count < 16 {
                 branches.append(position)
@@ -452,10 +471,10 @@ struct A1XYReview: Sendable {
             do {
                 try move(op, args)
             } catch MotionError.outside {
-                flag(entry == nil ? .outside : .parking, line, layer, z)
+                flag(entry == nil ? .outside : .parking, line, layer, z, command: command)
             } catch {
                 position.forget()
-                if object || entry != nil { flag(entry == nil ? .unknown : .firmware, line, layer, z) }
+                if object || entry != nil { flag(entry == nil ? .unknown : .firmware, line, layer, z, command: command) }
             }
         }
     }
@@ -557,7 +576,7 @@ struct GcodeComparison: Sendable {
             guard words.indices.contains(index) else { return }
             let op = words[index].uppercased()
             let args = words.dropFirst(index + 1)
-            if isA1 { xy.observe(op, args: args, line: lines, layer: layers, z: height) }
+            if isA1 { xy.observe(op, args: args, command: command, line: lines, layer: layers, z: height) }
             if op.hasPrefix("M73") {
                 let validPrefix = !numbered || (head.count > 1 && head.dropFirst().allSatisfy { $0.isASCII && $0.isNumber })
                 progress.observe(op, args: args, line: lines, layer: layers, validPrefix: validPrefix)
@@ -1521,8 +1540,12 @@ private struct DesktopGcodeReview: View {
             }
             ForEach(audit.findings) { finding in
                 VStack(alignment: .leading, spacing: 4) {
+                    if let script = finding.script { Text(script.rawValue).font(.subheadline.bold()) }
                     Label(finding.issue.rawValue, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text("First occurrence · Line \(finding.line) · Layer \(finding.layer)").font(.caption)
+                    if let command = finding.command {
+                        Text(verbatim: command).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }
                     if local, let store, let inspect,
                        let index = GcodeComparison.previewIndex(layer: finding.layer, z: finding.z,
                            layerCount: store.layerCount, markerCount: info.layers, height: { store.layer(at: $0)?.z }) {

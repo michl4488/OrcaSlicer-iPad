@@ -400,6 +400,41 @@ class OfflineTests(unittest.TestCase):
         for block in ("M623", "M622 J1", "M622 J1\n" * 17 + "M623\n" * 17):
             self.assertIn("script_branch_structure", inspect(block, "G1 X1 Y1"))
 
+    def test_a1_park_and_probe_locations(self):
+        left, right = self.root / "left.gcode", self.root / "right.gcode"
+        commands = ["; SKIPPABLE_START", "; SKIPTYPE: timelapse", "M622 J1", "G1 X-48.2", "G1 X0",
+                    "M623", "; SKIPTYPE: head_wrap_detect", "M622 J1", "G0 X261 Y250", "G39 S1", "M623",
+                    "; SKIPPABLE_END", "; stop printing"]
+        text = self.sample().replace("; stop printing", "\n".join(commands))
+        left.write_text(text)
+        right.write_text(text)
+        info = compare_exports(left, right, host=True)["inputs"]["host"]
+        paths = info["object_xy"]["conditional_paths"]
+        self.assertEqual(paths["timelapse"]["xy_outside"], info["limit_issues"]["script_xy_outside"])
+        for name, issue, code in [("timelapse", "xy_outside", "G1 X-48.2"),
+                                  ("head_wrap_detect", "xy_outside", "G0 X261 Y250"),
+                                  ("head_wrap_detect", "xy_unknown", "G39 S1")]:
+            self.assertEqual(paths[name][issue]["line"], text.splitlines().index(code) + 1)
+
+    def test_conditional_coordinate_modes(self):
+        left, right = self.root / "left.gcode", self.root / "right.gcode"
+        for original, optional, move in [
+            ("G91", "G90", "G1 X10 Y10"),
+            ("G20", "G21", "G1 X10 Y10"),
+            ("G18", "G17", "G1 X10 Y10\nG2 I2"),
+            ("G90.1", "G91.1", "G1 X10 Y10\nG2 I2"),
+        ]:
+            for reset in (False, True):
+                with self.subTest(original=original, reset=reset):
+                    commands = [original, "; SKIPPABLE_START", "M622 J1", optional, "M623",
+                                "; SKIPPABLE_END", *([optional] if reset else []), move, "; stop printing"]
+                    text = self.sample().replace("; stop printing", "\n".join(commands))
+                    left.write_text(text)
+                    right.write_text(text)
+                    issues = compare_exports(left, right, host=True)["inputs"]["host"]["limit_issues"]
+                    self.assertIn("script_coordinate_mode", issues)
+                    self.assertEqual("xy_unknown" in issues, not reset)
+
     def test_xy_envelope(self):
         left, right = self.root / "left.gcode", self.root / "right.gcode"
         for code, issue in [
