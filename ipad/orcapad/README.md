@@ -167,6 +167,10 @@ For a trusted single-plate fixture generated locally by desktop 2.5.4, use the s
 
 See the [desktop archive results](HOST_RESULTS.md#sliced-plate-readback) for the distinction between the CLI model inspector and the sliced plate importer.
 
+## Local Simulator and engine reuse
+
+On Apple silicon, `bash ipad/orcapad/build.sh simulator` generates an interactive Simulator project using the same offline client. Choose an iPad Simulator in Xcode. Use `project` for hardware. Both print a fresh local stage. For Swift-only changes, set `IPAD_ORCA_REUSE_STAGE` for one command to the absolute path of a previously built, trusted local stage for the same destination. A source, header, toolchain, slice or framework mismatch stops reuse. Omit the variable to build a new slice. CI never uses this option.
+
 ## Generate the signing project
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.

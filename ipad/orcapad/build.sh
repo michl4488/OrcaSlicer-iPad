@@ -10,9 +10,13 @@ pin=7e5e564a063a2d63226db25960a82c1b5247d181
 core=74449c731fb5ebcbb13dd950aa2016feef83a76c
 mode="${1:-check}"
 fail() { echo "iPad Orca: $*" >&2; exit 1; }
-case "$mode" in check|host|doctor|project|device|screenshots) ;; *) fail "usage: bash $0 [check|host|doctor|project|device|screenshots]" ;; esac
-if [ "$mode" = screenshots ]; then
+case "$mode" in check|host|doctor|project|simulator|device|screenshots) ;; *) fail "usage: bash $0 [check|host|doctor|project|simulator|device|screenshots]" ;; esac
+export ORCAPAD_SLICES=device
+if [ "$mode" = screenshots ] || [ "$mode" = simulator ]; then
     [ "$(uname -m)" = arm64 ] || fail "simulator requires an arm64 Mac"
+    export ORCAPAD_SLICES=simulator
+fi
+if [ "$mode" = screenshots ]; then
     [ -n "${SCREENSHOT_DIR:-}" ] || fail "set SCREENSHOT_DIR to a new absolute path"
     bash "$here/sim-screenshots.sh" prepare
 fi
@@ -165,29 +169,48 @@ PYTHON
 )
 if [ "$mode" = check ]; then exit 0; fi
 export RUNNER_TEMP="$stage/work" OUT_DIR="$stage/output"
-export ORCAPAD_SLICES=device
-if [ "$mode" = screenshots ]; then export ORCAPAD_SLICES=simulator; fi
-# Build the staged bridge with the pinned engine and the normal dependency cache.
-mkdir -p "$pad/Bridge/cache"
-ln -s "$pad/Bridge/cache" "$stage/Bridge/cache"
-# Populate the same cache build-core checks, before the lengthy OCCT build.
-"$brew_bash" "$here/prefetch.sh" "$stage/Bridge/engine-sources.sh"
-"$brew_bash" "$stage/Bridge/build-xcframework.sh" "$stage/Prebuilt"
+# Only local builds can opt into reuse. Never substitute a device library for Simulator.
+fingerprint=""
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+    echo "Local stage: $stage"
+    sdk=iphoneos
+    if [ "$ORCAPAD_SLICES" = simulator ]; then sdk=iphonesimulator; fi
+    xcode="$(xcodebuild -version)"
+    sdk_build="$(xcrun --sdk "$sdk" --show-sdk-build-version)"
+    compiler="$(xcrun --sdk "$sdk" clang++ --version)"
+    tools="$xcode / $sdk_build / $compiler"
+    fingerprint="$(python3 -B "$here/engine_reuse.py" key "$stage" "$ORCAPAD_SLICES" "$tools" "$pin" "$core" \
+        "${ORCAPAD_GMP_H:-$(brew --prefix gmp)/include/gmp.h}" "${ORCAPAD_MPFR_H:-$(brew --prefix mpfr)/include/mpfr.h}")"
+fi
+if [ -n "$fingerprint" ] && [ -n "${IPAD_ORCA_REUSE_STAGE:-}" ]; then
+    python3 -B "$here/engine_reuse.py" reuse "$stage" "$fingerprint" "$IPAD_ORCA_REUSE_STAGE"
+    echo "Reused verified $ORCAPAD_SLICES XCFramework"
+else
+    # Build the staged bridge with the pinned engine and the normal dependency cache.
+    mkdir -p "$pad/Bridge/cache"
+    ln -s "$pad/Bridge/cache" "$stage/Bridge/cache"
+    # Populate the same cache build-core checks, before the lengthy OCCT build.
+    "$brew_bash" "$here/prefetch.sh" "$stage/Bridge/engine-sources.sh"
+    "$brew_bash" "$stage/Bridge/build-xcframework.sh" "$stage/Prebuilt"
+fi
 slice="$stage/Prebuilt/OrcaBridgeCore.xcframework/ios-arm64"
-if [ "$mode" = screenshots ]; then slice="$slice-simulator"; fi
+if [ "$ORCAPAD_SLICES" = simulator ]; then slice="$slice-simulator"; fi
 cmp "$stage/Bridge/engine-cxx/orca_bridge.h" "$slice/Headers/orca_bridge.h" ||
     fail "packaged bridge header does not match the pinned source"
 archive="$slice/libOrcaBridgeCore.a"
 xcrun lipo "$archive" -verify_arch arm64
 xcrun ar -t "$archive" > "$stage/members.txt"
 grep -Fq 'oneTBB_src_tbb_task_dispatcher.cpp.o' "$stage/members.txt" || fail "missing oneTBB dispatcher"
+if [ -n "$fingerprint" ]; then
+    python3 -B "$here/engine_reuse.py" record "$stage" "$fingerprint"
+fi
 if [ "$mode" = screenshots ]; then
     # Only this temporary simulator project gets the offline UI test target.
     mv "$stage/Distribution/UITests" "$stage/Distribution/OrcaPadTests"
     mkdir "$stage/Distribution/UITests"
     cp "$here/simulator/WorkflowTests.swift" "$stage/Distribution/UITests/"
     exec bash "$here/sim-screenshots.sh" capture "$stage"
-elif [ "$mode" = project ]; then
+elif [ "$mode" = project ] || [ "$mode" = simulator ]; then
     bash "$stage/Distribution/build-sideload.sh" --project-only
 else
     bash "$stage/Distribution/build-sideload.sh"

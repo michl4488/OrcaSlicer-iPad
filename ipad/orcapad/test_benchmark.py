@@ -299,6 +299,46 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(plate["timelapse_codes"], ["10018003", "1000C003"])
         self.assertIs(plate["outside"], False)
 
+    def test_local_engine_reuse(self):
+        from engine_reuse import FRAMEWORK, key, record, reuse
+        prior = self.root / "client.first"
+        stage = self.root / "client.second"
+        for folder in (prior, stage):
+            for name in ("Bridge/engine-cxx/header", "upstream/orcaslicer/src/engine.cpp",
+                         "upstream/orcaslicer/deps/OCCT/patch", "upstream/orcaslicer/version.inc",
+                         "Sources/View.swift", "gmp.h", "mpfr.h"):
+                item = folder / name
+                item.parent.mkdir(parents=True, exist_ok=True)
+                item.write_text(name)
+
+        def fingerprint(folder, target="device", tools="Xcode A"):
+            return key(folder, target, tools, "pin", "core", folder / "gmp.h", folder / "mpfr.h")
+
+        binary = prior / FRAMEWORK / "ios-arm64/libOrcaBridgeCore.a"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"fixture")
+        record(prior, fingerprint(prior))
+        (stage / "Sources/View.swift").write_text("new client")
+        expected = fingerprint(stage)
+        for different in (fingerprint(stage, "simulator"), fingerprint(stage, tools="Xcode B")):
+            with self.assertRaises(ValueError):
+                reuse(stage, different, prior)
+        for name in ("Bridge/engine-cxx/header", "upstream/orcaslicer/src/engine.cpp",
+                     "upstream/orcaslicer/deps/OCCT/patch", "mpfr.h"):
+            (stage / name).write_text("changed")
+            with self.assertRaises(ValueError):
+                reuse(stage, fingerprint(stage), prior)
+            (stage / name).write_text(name)
+        binary.write_bytes(b"damaged")
+        with self.assertRaises(ValueError):
+            reuse(stage, expected, prior)
+        self.assertFalse((stage / FRAMEWORK).exists())
+        binary.write_bytes(b"fixture")
+        reuse(stage, expected, prior)
+        copied = stage / binary.relative_to(prior)
+        self.assertEqual(copied.read_bytes(), binary.read_bytes())
+        self.assertFalse(copied.samefile(binary))
+
     def test_local_archive_readback(self):
         raw = self.root / "local.gcode"
         desktop = self.root / "desktop.gcode"
