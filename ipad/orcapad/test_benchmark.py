@@ -716,6 +716,39 @@ M18 X Y Z"""
             self.assertEqual(compare_exports(left, right, templates=True)["inputs"]["ipad"]["template_mismatches"],
                              list(TEMPLATES))
 
+    def test_acceleration_provenance(self):
+        left, right = self.root / "host.gcode", self.root / "desktop.gcode"
+        stock = self.sample() + "M204 S9000\n"
+        cli = stock.replace("X12000 Y12000", "X6000 Y6000").replace("T9000", "T12000")
+        for axis in ("x", "y", "travel"):
+            key = "machine_max_acceleration_" + axis
+            cli = cli.replace(f"{key} = " + ("9000" if axis == "travel" else "12000"), f"{key} = 6000,6000")
+        left.write_text(stock)
+        right.write_text(cli)
+        result = compare_exports(left, right, host=True)
+        a, b = [result["inputs"][key] for key in ("host", "desktop")]
+        self.assertEqual(a["acceleration_mm_s2"]["signature"], "catalog")
+        self.assertEqual(a["acceleration_mm_s2"]["peak_shared_s"], 9000)
+        self.assertFalse(a["limit_issues"])
+        self.assertEqual(b["acceleration_mm_s2"]["signature"], "cli_reduction")
+        self.assertEqual(b["acceleration_mm_s2"]["initial"], dict(x=6000, y=6000, travel=12000))
+        self.assertEqual(b["limit_issues"]["initial_M204_T"], dict(declared=6000, emitted=12000))
+        self.assertIn("declared_M204_S", b["limit_issues"])
+        self.assertEqual(result["comparison"], "review")
+
+        for source, issue in [
+            (stock.replace("X12000", "X6000"), "initial_M201_X"),
+            (stock.replace("M201 X", "G28\nM201 X"), "late_machine_limits"),
+            (stock.replace("T9000", "T7000"), "initial_M204_T"),
+            (stock.replace("M203 X", "G01 X1\nM203 X"), "late_machine_limits"),
+        ]:
+            with self.subTest(issue=issue):
+                left.write_text(source)
+                right.write_text(source)
+                result = compare_exports(left, right)
+                self.assertEqual(result["comparison"], "review")
+                self.assertIn(issue, result["inputs"]["desktop"]["limit_issues"])
+
     def test_reduced_cli_limits(self):
         left, right = self.root / "host.gcode", self.root / "desktop.gcode"
         desktop = self.sample().replace("machine_max_acceleration_travel = 9000",

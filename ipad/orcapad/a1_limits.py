@@ -16,6 +16,8 @@ LIMITS = {
 }
 FIELDS = {"P": "extruding", "R": "retracting", "T": "travel", "S": "extruding"}
 AREA = "0x0,256x0,256x256,0x256"
+# BBL/cli_config.json, applied by OrcaSlicer.cpp on printer changes.
+CLI_REDUCTIONS = {"x": 6000, "y": 6000, "travel": 6000}
 
 
 def field(code, axis):
@@ -81,6 +83,9 @@ class A1Limits:
         self.progress = A1Progress(self.issues)
         self.streams = {name: sha256() for name in ("M73", "M201", "M204", "other")}
         self.peaks = {}
+        self.initial = {}
+        self.started = False
+        self.declared = {}
 
     def marker(self, text, line, heights):
         self.xy.marker(text, line, len(heights))
@@ -106,6 +111,12 @@ class A1Limits:
         elif opcode.startswith("M20"):
             self.observe(opcode, args, line, section)
         elif opcode.startswith("G"):
+            if not self.started and opcode in ("G0", "G1", "G2", "G3", "G00", "G01", "G02", "G03", "G28"):
+                self.started = True
+                missing = [code + "_" + axis for code, axes in LIMITS.items()
+                           for axis in axes if axis != "S" and (code, axis) not in self.initial]
+                if missing:
+                    self.issues["late_machine_limits"] = dict(line=line, section=section, missing=missing)
             self.xy.observe(opcode, args, line, section)
 
     def observe(self, opcode, args, line, section):
@@ -126,6 +137,8 @@ class A1Limits:
             seen.add(axis)
             self.seen.add((opcode, axis))
             value = float(arg[1:])
+            if not self.started and math.isfinite(value):
+                self.initial[opcode, axis] = value
             limit = LIMITS[opcode][axis]
             if opcode == "M204" and axis == "S":
                 # Legacy Marlin shares S between print and travel.
@@ -148,6 +161,12 @@ class A1Limits:
                 key = field(code, axis)
                 value = settings.get(key, "").split(",")[0].strip('" ')
                 declared = float(value) if re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", value) else None
+                if declared is not None and not math.isfinite(declared):
+                    declared = None
+                self.declared[code, axis] = declared
+                initial = self.initial.get((code, axis))
+                if initial is not None and declared is not None and initial != declared:
+                    self.issues["initial_" + code + "_" + axis] = dict(declared=declared, emitted=initial)
                 if declared != ceiling:
                     self.issues[key] = dict(expected=ceiling)
                     if declared and declared < ceiling:
@@ -171,6 +190,18 @@ class A1Limits:
                 self.issues["layer_height_limit"] = dict(section=index, height=height, limit=256)
                 break
         return self.issues
+
+
+    def acceleration_report(self):
+        """Describe numeric evidence only. A matching signature cannot prove the writer."""
+        axes = {"x": ("M201", "X"), "y": ("M201", "Y"), "travel": ("M204", "T")}
+        declared = {name: self.declared.get(key) for name, key in axes.items()}
+        catalog = {name: LIMITS[code][axis] for name, (code, axis) in axes.items()}
+        signature = ("catalog" if declared == catalog else
+                     "cli_reduction" if declared == CLI_REDUCTIONS else "other")
+        return dict(signature=signature, declared=declared,
+                    initial={name: self.initial.get(key) for name, key in axes.items()},
+                    peak_shared_s=self.peaks.get(("M204", "S"), (None,))[0])
 
 
 class OutsideArea(Exception):

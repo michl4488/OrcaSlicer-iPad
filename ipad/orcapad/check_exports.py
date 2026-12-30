@@ -98,6 +98,7 @@ def inspect_input(path, index, info, machine=None):
     info["material_audit"] = limits.material.finish(info["settings"], row["filament_mm"])
     info["object_xy"] = limits.xy.summary()
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
+    info["acceleration_mm_s2"] = limits.acceleration_report()
     return row
 
 
@@ -199,7 +200,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
                 if detail["settings"].get(key) != json.dumps(machine[key], ensure_ascii=False)[1:-1]
             ]
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
-        for key in ("progress", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
+        for key in ("progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
                     "limit_issues", "plate", "report", "outside", "warning_count", "timelapse_codes", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]

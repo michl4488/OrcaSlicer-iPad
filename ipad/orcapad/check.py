@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 from inputs import a1_inputs
-from a1_limits import AREA, LIMITS, field
+from a1_limits import AREA, CLI_REDUCTIONS, LIMITS, field
 
 
 def require(ok, message):
@@ -85,6 +85,10 @@ def check_profiles(system):
     require(",".join(machine["printable_area"]) == AREA and machine["bed_exclude_area"] == []
             and float(machine["printable_height"]) == 256 and machine["gcode_flavor"] == "marlin",
             "A1 reference volume or flavor changed")
+    cli = json.loads((system / "BBL/cli_config.json").read_bytes())["printer"]["Bambu Lab A1"]["machine_limits"]
+    for axis, expected in CLI_REDUCTIONS.items():
+        limit = float(cli["cli_safe_acceleration_" + axis].split(",")[0])
+        require(limit == expected, f"A1 CLI printer-change limit changed: {axis}")
     for code, axes in LIMITS.items():
         for axis, expected in axes.items():
             key = field(code, axis)

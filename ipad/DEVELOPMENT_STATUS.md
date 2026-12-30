@@ -94,7 +94,9 @@ The [archive checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/5
 
 The [Pyramid X/Y control](orcapad/HOST_RESULTS.md#pyramid-xy-control) reproduced desktop M201 and all M73 updates while preserving the M204 guard. Stock and diagnostic regression checks passed. The pre-fix file and a mislabelled profile failed as expected.
 
-Next verify how the desktop GUI selects machine limits compared with the CLI printer-change path. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [A1 profile trace](orcapad/HOST_RESULTS.md#a1-desktop-profile-and-emitted-limits) distinguishes the GUI preset path from CLI reductions. The comparator now flags late and mismatched initial limits. Nine targeted tests, pinned profile checks and four pre-fix controls passed. A live GUI export is still needed.
+
+Next expose the acceleration comparison in the on-device desktop file review. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
