@@ -401,6 +401,8 @@ struct A1XYReview: Sendable {
         case firmware = "Conditional path needs review"
         case structure = "Unbalanced object or firmware markers"
         case mode = "Coordinate mode depends on firmware"
+        case leveling = "Invalid or repeated A1 bed leveling area"
+        case calibration = "Unexpected homing or bed leveling after layer start"
     }
     // Fixed labels bound the report size even for arbitrary imported comments.
     enum Script: String, Sendable {
@@ -437,6 +439,21 @@ struct A1XYReview: Sendable {
     private(set) var arcs = 0
     private(set) var scripts = 0
     private(set) var findings: [Finding] = []
+    private(set) var levelingArea: String?
+
+    private static func validLevelArea(_ args: ArraySlice<Substring>) -> Bool {
+        guard args.count == 5, args.first == "A1" else { return false }
+        var values: [Double] = []
+        for (axis, word) in zip("XYIJ", args.dropFirst()) {
+            let digits = word.dropFirst()
+            guard word.first == axis,
+                  digits.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
+                  let value = Double(digits), value.isFinite else { return false }
+            values.append(value)
+        }
+        return values[2] > 0 && values[3] > 0 &&
+            values[0] + values[2] <= 256 && values[1] + values[3] <= 256
+    }
     var incomplete: Bool { !sawObject || object || entry != nil || moves == 0 }
 
     private mutating func flag(_ issue: Issue, _ line: Int, _ layer: Int, _ z: Double?, command: String? = nil) {
@@ -503,6 +520,15 @@ struct A1XYReview: Sendable {
             return
         }
         guard op.first == "G" else { return }
+        if layer > 0 && (op == "G28" || op == "G29") {
+            flag(.calibration, line, layer, z, command: command)
+        } else if op == "G29" {
+            if levelingArea == nil && Self.validLevelArea(args) {
+                levelingArea = String(command.prefix(96))
+            } else {
+                flag(.leveling, line, layer, z, command: command)
+            }
+        }
         switch op {
         case "G90", "G91": position.absolute = op == "G90"
         case "G90.1", "G91.1": position.relativeCenter = op == "G91.1"
@@ -1581,6 +1607,10 @@ private struct DesktopGcodeReview: View {
             Text(title).font(.headline)
             LabeledContent("Checked moves / arcs", value: "\(audit.moves) / \(audit.arcs)")
             LabeledContent("Conditional blocks", value: String(audit.scripts))
+            if let area = audit.levelingArea {
+                LabeledContent("Bed leveling area (mm)", value: area)
+                    .font(.caption.monospaced())
+            }
             if audit.incomplete {
                 Label("Incomplete path coverage", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }

@@ -2,6 +2,7 @@
 """Read-only checks for OrcaSlicer 2.5.4, A1 0.4 mm, PLA Basic and Textured PEI."""
 import math
 import re
+import struct
 
 
 class A1Heaters:
@@ -11,6 +12,8 @@ class A1Heaters:
         self.issues = issues
         self.depth = 0
         self.peak = 0.0
+        self.bed_s = 0
+        self.bed_r = None
         self.targets = {"bed": None, "nozzle": None}
         self.off = {}
         self.ready = None
@@ -51,6 +54,14 @@ class A1Heaters:
         heater = "nozzle" if op in ("M104", "M109") else "bed"
         if heater == "nozzle":
             self.peak = max(self.peak, target)
+        elif fields[0][0] == "S":
+            # 2.5.4 GCodeProcessor::process_M140/M190 reads a float S then casts
+            # to int. R waits remain part of the independent thermal audit.
+            if target > 2147483520:
+                raise ValueError("Bed target outside the processor's integer range")
+            self.bed_s = max(self.bed_s, int(struct.unpack("f", struct.pack("f", target))[0]))
+        else:
+            self.bed_r = max(self.bed_r or 0, target)
         if target > (220 if heater == "nozzle" else 65):
             flag(heater + "_target")
         if self.depth:

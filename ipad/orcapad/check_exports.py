@@ -43,6 +43,7 @@ def plate_report(archive, index, info):
         raise ValueError("Nested plate report")
     if sum(len(p.findall("warning")) for p in plates) != sum(1 for _ in root.iter("warning")):
         raise ValueError("Unassigned plate warning")
+    info["report_plates"] = len(plates)
     seen = set()
     for plate in plates:
         warnings = plate.findall("warning")
@@ -93,16 +94,23 @@ def inspect_input(path, index, info, machine=None):
     limits = A1Limits(machine)
     row = read_plate(path, index, info, limits)
     info["progress"] = limits.progress.finish(info["settings"], row["layers"])
+    info["progress_trace"] = limits.progress
     info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
     info["layer_scripts"] = limits.scripts.summary(info["settings"], row["layers"])
     info["script_digest"] = limits.scripts.stream.digest()
     if limits.sequences:
         info["machine_sequences"] = limits.sequences.finish(info["heights"], limits.scripts.center, info["settings"])
     info["heater_audit"] = limits.heaters.finish(row["layers"])
+    # Single used filament in the A1 reference. Never use this prediction
+    # to clear the conservative bed review or ignore an actual warning.
+    info["bed_warning"] = dict(peak_s_c=limits.heaters.bed_s, peak_r_c=limits.heaters.bed_r,
+                               expected_1000C001=limits.heaters.bed_s >= row["vitrification_c"])
     if row["vitrification_c"] != 45:
         limits.issues["temperature_vitrification"] = dict(expected=45)
     info["material_audit"] = limits.material.finish(info["settings"], row["filament_mm"])
     info["object_xy"] = limits.xy.summary()
+    if limits.leveling is not None:
+        info["object_xy"]["level_area_mm"] = limits.leveling
     info["limit_issues"] = limits.finish(info["settings"], info["heights"])
     info["acceleration_mm_s2"] = limits.acceleration_report()
     return row
@@ -164,12 +172,31 @@ def verify_copy(raw, archive, thermal, *, expect_timelapse=False):
             info["payload_sha256"] != digest(raw)):
         raise ValueError("Local archive does not contain an intact byte-identical plate 1")
     codes = sorted(info.get("timelapse_codes", []))
-    if (info.get("outside") is not False or info.get("bed_warning_count") != int(thermal)
+    if (info.get("report_plates") != 1 or info.get("outside") is not False
+            or info.get("bed_warning_count") != int(thermal)
             or ((codes or expect_timelapse) and codes != ["1000C003", "10018003"])
             or info.get("warning_count") != int(thermal) + len(codes)):
         raise ValueError("Missing or unexpected local plate report, limits or warnings")
     return dict(byte_identical=True, checksum_present=True, outside=False,
                 bed_warning_count=info["bed_warning_count"], timelapse_codes=codes)
+
+
+def progress_difference(left, right):
+    """Compare emitted P/R estimates at move boundaries, not measured execution times."""
+    def describe(event):
+        if event is None:
+            return None
+        section, moves, percent, minutes, line = event
+        return dict(section=section, moves_before=moves, percent=percent, minutes=minutes, line=line)
+
+    for index in range(max(len(left.events), len(right.events))):
+        a = left.events[index] if index < len(left.events) else None
+        b = right.events[index] if index < len(right.events) else None
+        if a is None or b is None or a[:4] != b[:4]:
+            return dict(update=index + 1, local=describe(a), desktop=describe(b))
+    if left.truncated or right.truncated:
+        return dict(truncated_after=len(left.events))
+    return None
 
 
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
@@ -187,7 +214,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     rows = [inspect_input(ipad, ipad_plate, details[0], machine),
             inspect_input(desktop, desktop_plate, details[1], machine)]
     if local_package is not None:
-        details[0]["local_copy"] = verify_copy(ipad, local_package, rows[0]["thermal_review"],
+        details[0]["local_copy"] = verify_copy(ipad, local_package, details[0]["bed_warning"]["expected_1000C001"],
                                                expect_timelapse=expect_timelapse)
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
@@ -234,15 +261,17 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
         review[platform]["warning_marker"] = detail.get("warning_marker", False)
         if platform == "desktop" and desktop_kind:
             review[platform]["declared_source"] = desktop_kind
-        for key in ("local_copy", "bed_warning_count", "progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
+        for key in ("local_copy", "bed_warning", "bed_warning_count", "progress", "acceleration_mm_s2", "object_xy", "layer_scripts", "material_audit", "heater_audit", "machine_sequences",
                     "limit_issues", "plate", "report", "outside", "warning_count", "timelapse_codes", "checksum_present"):
             if key in detail:
                 review[platform][key] = detail[key]
-    flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
+    flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or
+                  row["bed_warning"]["expected_1000C001"] or row["warning_marker"] or row.get("warning_count") or
                   row.get("local_copy", {}).get("timelapse_codes") or
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
+                first_progress_difference=progress_difference(*(d["progress_trace"] for d in details)),
                 first_different_section=sections, changed_command_groups=groups,
                 inputs=review, printer_limits_verified=False)
 

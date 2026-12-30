@@ -6,7 +6,7 @@ import re
 
 from a1_scripts import A1Scripts
 from a1_material import A1Material
-from a1_machine import A1Heaters, A1Sequences
+from a1_machine import A1Heaters, A1Sequences, level_area
 
 # BBL machine inheritance: fdm_machine_common -> fdm_bbl_3dp_001_common -> A1.
 LIMITS = {
@@ -33,6 +33,9 @@ class A1Progress:
         self.layers = self.updates = 0
         self.last = None
         self.first_minutes = None
+        self.moves = 0
+        self.events = []
+        self.truncated = False
 
     def observe(self, args, line, section):
         at = dict(line=line, section=section)
@@ -59,6 +62,12 @@ class A1Progress:
                 self.issues.setdefault("M73_range", at)
             self.last = percent, remaining
             self.updates += 1
+            # Bound diagnostic storage independently of file size. Continue auditing
+            # the full stream even for files with excessive progress updates.
+            if len(self.events) < 4096:
+                self.events.append((section, self.moves, percent, remaining, line))
+            else:
+                self.truncated = True
         else:
             self.issues.setdefault("M73_syntax", at)
 
@@ -84,6 +93,7 @@ class A1Limits:
         self.heaters = A1Heaters(self.issues)
         self.seen = set()
         self.progress = A1Progress(self.issues)
+        self.leveling = None
         self.streams = {name: sha256() for name in ("M73", "M201", "M204", "other")}
         self.peaks = {}
         self.initial = {}
@@ -116,6 +126,15 @@ class A1Limits:
         elif opcode.startswith("M20"):
             self.observe(opcode, args, line, section)
         elif opcode.startswith("G"):
+            if section and opcode in ("G28", "G29"):
+                self.issues.setdefault("unexpected_calibration", dict(line=line, section=section))
+            elif opcode == "G29":
+                if self.leveling is not None or not level_area(" ".join([opcode, *args])):
+                    self.issues.setdefault("level_area", dict(line=line, section=section))
+                else:
+                    self.leveling = dict(zip(("x", "y", "width", "depth"), (float(v[1:]) for v in args[1:])))
+            if opcode in ("G0", "G1", "G2", "G3", "G00", "G01", "G02", "G03"):
+                self.progress.moves += 1
             if not self.started and opcode in ("G0", "G1", "G2", "G3", "G00", "G01", "G02", "G03", "G28"):
                 self.started = True
                 missing = [code + "_" + axis for code, axes in LIMITS.items()

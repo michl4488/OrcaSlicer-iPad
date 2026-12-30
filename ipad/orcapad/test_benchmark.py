@@ -373,6 +373,11 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare_exports(raw, desktop, local_package=archive)
 
+        # A second report can hide unrelated warnings even with just one G-code payload.
+        package(body, warning + '</plate><plate><metadata key="index" value="2"/><warning msg="other"/>')
+        with self.assertRaises(ValueError):
+            compare_exports(raw, desktop, local_package=archive)
+
         regular = '<warning msg="not_support_traditional_timelapse" level="2" error_code="10018003"/>'
         legacy = '<warning msg="not_support_traditional_timelapse" level="3" error_code="1000C003"/>'
         package(body, warning + regular + legacy)
@@ -385,6 +390,18 @@ class OfflineTests(unittest.TestCase):
             package(body, warning + records)
             with self.assertRaises(ValueError):
                 compare_exports(raw, desktop, local_package=archive, expect_timelapse=True)
+
+        # A high wait alone requires review but cannot fabricate an S warning.
+        wait = body.replace(b"M140 S65", b"M140 S40\nM190 R65")
+        raw.write_bytes(wait)
+        package(wait, "")
+        result = compare_exports(raw, desktop, local_package=archive)
+        self.assertTrue(result["inputs"]["ipad"]["thermal_review"])
+        self.assertFalse(result["inputs"]["ipad"]["bed_warning"]["expected_1000C001"])
+        self.assertEqual(result["comparison"], "review")
+        package(wait, warning)
+        with self.assertRaises(ValueError):
+            compare_exports(raw, desktop, local_package=archive)
 
     def test_selected_plate_timelapse(self):
         machine = self.root / "warnings.gcode.3mf"
@@ -521,6 +538,23 @@ class OfflineTests(unittest.TestCase):
                     issues = compare_exports(left, right, host=True)["inputs"]["host"]["limit_issues"]
                     self.assertIn("script_coordinate_mode", issues)
                     self.assertEqual("xy_unknown" in issues, not reset)
+
+    def test_bed_leveling_area(self):
+        left, right = self.root / "host.gcode", self.root / "desktop.gcode"
+        sample = self.sample()
+        right.write_text(sample)
+        area = "G29 A1 X116.05 Y116.05 I23.9 J23.9"
+        for command in [area, "G29 A1 X255 Y0 I2 J1", "G29 A1 X1 Y1 I0 J1", area + "\n" + area]:
+            left.write_text(sample.replace("M83", "M83\nG29.2 S1\n" + command + "\nG29.1 Z-0.02"))
+            info = compare_exports(left, right, host=True)["inputs"]["host"]
+            self.assertEqual("level_area" in info["limit_issues"], command != area)
+            if command == area:
+                self.assertEqual(info["object_xy"]["level_area_mm"],
+                                 dict(x=116.05, y=116.05, width=23.9, depth=23.9))
+        for command in ["G28", area]:
+            left.write_text(sample.replace("M73 L1", "M73 L1\n" + command))
+            info = compare_exports(left, right, host=True)["inputs"]["host"]
+            self.assertIn("unexpected_calibration", info["limit_issues"])
 
     def test_xy_envelope(self):
         left, right = self.root / "left.gcode", self.root / "right.gcode"
@@ -813,6 +847,23 @@ M18 X Y Z"""
             if incomplete:
                 self.assertEqual(report["comparison"], "review")
 
+    def test_progress_placement(self):
+        left, right = self.root / "host.gcode", self.root / "desktop.gcode"
+        sample = self.sample().replace("G1 X1 Y2", "M73 P50 R1\nG1 X1 Y2")
+        left.write_text(sample)
+        right.write_text(sample.replace("M73 P50 R1", "; comment\nN10 m73 r1 p50"))
+        self.assertIsNone(compare_exports(left, right)["first_progress_difference"])
+        right.write_text(sample.replace("M73 P50 R1", "M73 P50 R0"))
+        delta = compare_exports(left, right)["first_progress_difference"]
+        self.assertEqual((delta["update"], delta["local"]["minutes"], delta["desktop"]["minutes"]), (2, 1, 0))
+        right.write_text(sample.replace("G1 X0 Y0\nM73 P50 R1", "M73 P50 R1\nG1 X0 Y0"))
+        report = compare_exports(left, right)
+        self.assertEqual(report["changed_command_groups"], ["interleaving"])
+        delta = report["first_progress_difference"]
+        self.assertEqual((delta["local"]["moves_before"], delta["desktop"]["moves_before"]), (1, 0))
+        right.write_text(sample.replace("M73 P100 R0", ""))
+        self.assertIsNone(compare_exports(left, right)["first_progress_difference"]["desktop"])
+
     def test_progress_audit(self):
         left, right = self.root / "host.gcode", self.root / "desktop.gcode"
         sample = self.sample()
@@ -962,6 +1013,22 @@ M18 X Y Z"""
         detail = result["inputs"]["ipad"]["limit_issues"]["M204_T"]
         self.assertEqual(detail["section"], 1)
         self.assertEqual(detail["line"], len(left.read_text().splitlines()) + 1)
+
+    def test_a1_bed_warning_source(self):
+        left, right = self.root / "host.gcode", self.root / "desktop.gcode"
+        for command, peak, wait, expected in [
+            ("M190 R65", 40, 65, False), ("M140 S45", 45, None, True),
+            ("M190 S44.95", 44, None, False), ("M190 S44.999999", 45, None, True),
+            ("M140 S65\nM190 R70\nM140 S0", 65, 70, True),
+        ]:
+            with self.subTest(command=command):
+                for path in (left, right):
+                    path.write_text(self.sample().replace("M140 S40", "M140 S40\n" + command))
+                result = compare_exports(left, right, host=True)
+                self.assertEqual(result["inputs"]["host"]["bed_warning"],
+                                 dict(peak_s_c=peak, peak_r_c=wait, expected_1000C001=expected))
+                if expected or wait:
+                    self.assertEqual(result["comparison"], "review")
 
     def test_reference_warnings(self):
         paths = [self.root / name for name in ("ipad.gcode", "desktop.gcode")]

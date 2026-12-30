@@ -329,13 +329,24 @@ struct ExportChecks {
         """
         let suffix = "\n; stop printing object Cube.stl\n"
         try (prefix + "\nG1 X256 Y0" + suffix).write(to: desktop, atomically: true, encoding: .utf8)
-        func scan(_ motion: String) throws -> A1XYReview {
-            let code = prefix + "\n" + motion + suffix
+        func scan(_ motion: String, startup: String = "G1 X-48") throws -> A1XYReview {
+            let code = prefix.replacingOccurrences(of: "G1 X-48", with: startup) + "\n" + motion + suffix
             try code.write(to: local, atomically: true, encoding: .utf8)
             let report = try GcodeComparison.compare(source: local, bytes: Int64(code.utf8.count), reference: desktop)
             precondition(report.reference.xy.moves == 2 && report.reference.xy.findings.isEmpty)
             precondition(!report.reference.xy.incomplete)
             return report.local.xy
+        }
+        let area = "G29 A1 X116.05 Y116.05 I23.9 J23.9"
+        let leveling = try scan("G1 X255", startup: "G29.2 S1\n" + area + "\nG29.1 Z-0.02")
+        precondition(leveling.levelingArea == area && leveling.findings.isEmpty)
+        for command in ["G29 A1 X250 Y116 I24 J24", "G29 A1 X1 Y2 I0 J3", area + "\n" + area] {
+            let invalid = try scan("G1 X255", startup: command)
+            precondition(invalid.findings.first?.issue == .leveling)
+        }
+        for command in ["G28", area] {
+            let late = try scan(command)
+            precondition(late.findings.first?.issue == .calibration)
         }
         let park = """
         ; SKIPPABLE_START
