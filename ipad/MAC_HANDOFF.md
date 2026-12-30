@@ -1,8 +1,8 @@
 # iPad Orca on the Mac mini M4
 
-**0.0.7 (build 7)** · [Handoff code f95d897a](https://github.com/michl4488/OrcaSlicer-iPad/commit/f95d897adf2de75f05ae720d7e14995fa2d0939a) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
+**0.0.7 (build 7)** · [Handoff code 4ad80249](https://github.com/michl4488/OrcaSlicer-iPad/commit/4ad802498f0717204b6ebe9840315a89ae080fe6) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
 
-Work on current `main`. Record `git rev-parse HEAD` for every comparison. The Linux bridge matched the recorded desktop CLI motion on all four fixtures. All four host archives reopened byte for byte after the [Pyramid fix](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review). **0.0.8 is open** pending stock desktop GUI comparison, limits review and running-client checks. The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. The [A1 checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52765197919) passed on Linux. The new local modes still need Apple verification.
+Work on current `main`. Record `git rev-parse HEAD` for every comparison. The Linux bridge matched the recorded desktop CLI motion on all four fixtures. All four host archives reopened byte for byte after the [Pyramid fix](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review). **0.0.8 is open** pending stock desktop GUI comparison, limits review and running-client checks. The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. See the [sliced plate comparison](orcapad/HOST_RESULTS.md#sliced-plate-metadata-and-warning-integrity) for the latest Linux evidence. The new local modes still need Apple verification.
 
 ## First session
 
@@ -54,7 +54,7 @@ Stop on a dirty or conflicting checkout. Expect OrcaPad `7e5e564a` and nested Or
 
 1. Run `bash ipad/orcapad/build.sh simulator`. This stages the patched client, fetches dependencies, builds OCCT and the arm64 Simulator XCFramework, checks the header, archive and oneTBB, then runs XcodeGen. Open the **printed** `Distribution/OrcaPad.xcodeproj`. Select **OrcaPadApp** and an iPad Simulator. Run with ⌘R. No signing is needed. Verify Metal and import the actual STL via Files. Keep the printed `Local stage` path.
 2. Keep the generated project for incremental Xcode runs. Edit tracked files under `ipad/orcapad`. Generated `ipad/.build/orcapad/client.*` trees are disposable. Commit reviewed integration edits before generating a fresh project. For Swift-only changes, use the previous trusted stage in this checkout as shown below. This also lets the optional screenshot test use the existing Simulator engine.
-3. Reuse verifies the staged engine and bridge, pins, SDK, compiler, host headers, destination and framework contents. A mismatch stops the command. Investigate before rebuilding without the variable. Use separate stages for device and Simulator. Never reuse an unknown binary or the upstream prebuilt archive.
+3. Reuse verifies the staged engine and bridge, pins, SDK, compiler, host headers, destination and framework contents. A mismatch stops the command. Investigate before rebuilding without the variable. Use separate stages for device and Simulator. Stages created before the offline Bambu ID lookup lack the generated bridge header and need a fresh framework for the selected destination. Never reuse an unknown binary or the upstream prebuilt archive.
 
 ```bash
 # Replace the example with the absolute Local stage directory, without /Distribution.
@@ -77,21 +77,24 @@ mkdir "$RUN/gui" "$RUN/simulator"
 
 - In each app import Cube, Pyramid, Step and Hollow separately from this folder. Use stock **Bambu Lab A1 0.4 nozzle**, **Textured PEI Plate**, **Bambu PLA Basic @BBL A1**, **0.20mm Standard @BBL A1**, 15% Gyroid, one slot, supports and prime tower off. Center at X128 Y128, original scale and orientation. Leave timelapse and limits unchanged. Use the JSON files only for CLI controls. Use the same filenames. Record versions, profile revisions and every warning.
 - Check touch transforms, camera gestures, support painting and blocking, seam, color, variable layers, undo, pressure fallback and tool selection. With a wide brush, lift after a short final drag. Check the endpoint, a stationary tap, cancellation and single-step undo. Reset edits before the reference slice. Inspect real layers and compare the UI with [the design](docs/ui-preview.png). Physical pressure and double-tap belong to 0.0.9.
-- Save eligible raw and sliced files from **one slice** via File → Export. Reopen both from Files. Check layer navigation, times, material and warning records. Test cancellation and stale-slice rejection. Keep 1000C001 visible (65 °C bed versus 45 °C threshold). On Pyramid verify both 10018003 and 1000C003 are visible and saving requires explicit acknowledgement of the surface risk. Reopen the sheet to check the acknowledgement resets. Test both formats. The comparison below requires both timelapse records for Pyramid. Any unrelated critical warning must still block export. Compare each available pair using matching base names.
+- Save eligible raw and sliced files from **one slice** via File → Export. Reopen both from Files. Check layer navigation, times, material and warning records. Test cancellation and stale-slice rejection. Keep 1000C001 visible (65 °C bed versus 45 °C threshold). On Pyramid verify both 10018003 and 1000C003 are visible and saving requires explicit acknowledgement of the surface risk. Reopen the sheet to check the acknowledgement resets. Test both formats. The comparison below requires both timelapse records for Pyramid. In the desktop GUI also save the sliced archive from the same slice as `gui/<model>.gcode.3mf` when available. Keep separate exports from separate slices in different folders. Any unrelated critical warning must still block export. Compare each available pair using matching base names.
 
 ```bash
 for m in Cube Pyramid Step Hollow; do
-  extra=""
-  if [ "$m" = Pyramid ]; then extra=--expect-timelapse; fi
+  extra=()
+  if [ "$m" = Pyramid ]; then extra+=(--expect-timelapse); fi
+  if [ -f "$RUN/gui/$m.gcode.3mf" ]; then
+    extra+=(--desktop-package "$RUN/gui/$m.gcode.3mf")
+  fi
   comparison_exit=0
-  python3 -B ipad/orcapad/check_exports.py --check-templates ${extra:+"$extra"} \
+  python3 -B ipad/orcapad/check_exports.py --check-templates "${extra[@]}" \
     --simulator "$RUN/simulator/$m.gcode" --local-package "$RUN/simulator/$m.gcode.3mf" \
     --desktop "$RUN/gui/$m.gcode" --desktop-kind gui > "$RUN/$m.json" || comparison_exit=$?
   printf '%s comparison exit %s\n' "$m" "$comparison_exit"
 done
 ```
 
-Exit 1 means review, 2 means invalid input. Even 0 does not certify print safety. Inspect changed settings, motion, M201 X/Y (12000), M204 travel/shared (≤9000), `first_progress_difference` (M73 update, layer, prior moves and estimated minutes), `object_xy.level_area_mm` (G29), conditional X−48.2 and X261 Y250, G39 and heater/filament branches. Check `bed_warning.expected_1000C001` against the plate report. An R wait can trigger thermal review independently of the S target. The desktop **CLI** can reduce limits to 6000 while emitting T12000/S10000. Never tune profiles to force a match. Keep GUI, CLI, Linux, Simulator and device evidence separate. Advance only after documenting and resolving differences per the roadmap.
+Exit 1 means review, 2 means invalid input. Each companion archive must contain its own byte-identical standalone file and checksum. If the desktop application rewrites the file on export, preserve the failed pair and compare the two archives directly with `--simulator` and `--desktop` without the companion options. Inspect `changed_plate_fields` for differences in warnings, printer, filament, weight and timing. A null result means the report pair is unavailable. Verify Bambu PLA Basic uses `GFA00` in the sliced report and `OFoiVqVM` in the Orca profile. Even 0 does not certify print safety. Inspect changed settings, motion, M201 X/Y (12000), M204 travel/shared (≤9000), `first_progress_difference` (M73 update, layer, prior moves and estimated minutes), `object_xy.level_area_mm` (G29), conditional X−48.2 and X261 Y250, G39 and heater/filament branches. Check `bed_warning.expected_1000C001` against the plate report. An R wait can trigger thermal review independently of the S target. The desktop **CLI** can reduce limits to 6000 while emitting T12000/S10000. Never tune profiles to force a match. Keep GUI, CLI, Linux, Simulator and device evidence separate. Advance only after documenting and resolving differences per the roadmap.
 
 ## 0.0.9 on the M1 iPad
 
