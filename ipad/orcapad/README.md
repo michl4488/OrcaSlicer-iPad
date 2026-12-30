@@ -1,6 +1,6 @@
 # iPad Orca offline build
 
-This is the active native build path. The earlier preview, tests and [UI concept](../docs/ui-preview.png) remain available for comparison. No prototype engine is linked here.
+This is the active native build path. The [Prepare screenshot](../docs/ui-preview.png) shows this client on an M1 iPad Pro. No prototype engine is linked here.
 
 ## Sources and local changes
 

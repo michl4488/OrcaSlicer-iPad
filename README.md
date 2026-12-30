@@ -10,6 +10,12 @@ An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exporte
 
 [Unsigned iPad builds and signing instructions](ipad/orcapad/README.md#unsigned-device-archive)
 
+## iPad Orca on iPad Pro
+
+![Prepare view on an M1 iPad Pro showing the cube on the A1 plate with Bambu PLA Basic selected](ipad/docs/ui-preview.png)
+
+*Device screenshot, 30 December 2026. The Prepare view shows the cube before slicing. The earlier Pyramid export is disabled for this plate.*
+
 <div align="center">
 
 <picture>
