@@ -122,12 +122,16 @@ enum PencilBrush {
     }
 
     /// Resample fast motion in screen space, then ray-test each point.
-    static func next(from start: CGPoint, toward end: CGPoint, spacing: CGFloat) -> CGPoint? {
+    static func next(from start: CGPoint, toward end: CGPoint, spacing: CGFloat,
+                     finishing: Bool = false) -> CGPoint? {
         let distance = hypot(end.x - start.x, end.y - start.y)
-        guard distance.isFinite, spacing > 0, distance >= spacing else { return nil }
+        guard distance.isFinite, spacing.isFinite, spacing > 0 else { return nil }
+        // On lift, close the last partial interval once. Ignore subpoint jitter.
+        if distance < spacing { return finishing && distance >= 0.5 ? end : nil }
         let step = spacing / distance
-        return CGPoint(x: start.x + (end.x - start.x) * step,
-                       y: start.y + (end.y - start.y) * step)
+        let point = CGPoint(x: start.x + (end.x - start.x) * step,
+                            y: start.y + (end.y - start.y) * step)
+        return point == start ? nil : point
     }
 
     static func spacing(projectedRadius: CGFloat) -> CGFloat {

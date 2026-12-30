@@ -277,7 +277,8 @@ final class PencilStrokeRecognizer: UIGestureRecognizer {
             return
         }
         while !budget.exceeded, state == .began || state == .changed, let start = previous,
-              let next = PencilBrush.next(from: start, toward: end, spacing: spacing) {
+              let next = PencilBrush.next(from: start, toward: end, spacing: spacing,
+                                          finishing: touch.phase == .ended) {
             sample(next, touch: touch)
         }
     }

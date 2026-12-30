@@ -24,6 +24,19 @@ precondition(midpoint == CGPoint(x: 15, y: 20))
 precondition(PencilBrush.next(from: end, toward: .zero, spacing: 50) == .zero)
 precondition(PencilBrush.next(from: end, toward: .zero, spacing: 51) == nil)
 precondition(PencilBrush.next(from: end, toward: end, spacing: 0) == nil)
+// A short final leg can be almost 32 points with a large projected brush.
+let lastLeg = CGPoint(x: 18, y: 24)
+precondition(PencilBrush.next(from: .zero, toward: lastLeg, spacing: 32) == nil)
+precondition(PencilBrush.next(from: .zero, toward: lastLeg, spacing: 32, finishing: true) == lastLeg)
+precondition(PencilBrush.next(from: lastLeg, toward: lastLeg, spacing: 32, finishing: true) == nil)
+precondition(PencilBrush.next(from: .zero, toward: CGPoint(x: 0.1, y: 0.1), spacing: 4, finishing: true) == nil)
+precondition(PencilBrush.next(from: .zero, toward: end, spacing: .infinity, finishing: true) == nil)
+var freehandPoints: [CGPoint] = [.zero]
+while let step = PencilBrush.next(from: freehandPoints.last!, toward: end, spacing: 30, finishing: true) {
+    precondition(freehandPoints.count < 3)
+    freehandPoints.append(step)
+}
+precondition(freehandPoints == [.zero, lastLeg, end])
 precondition(PencilBrush.maxDabs == 128)
 
 // Fill modes must never send a drag as dozens of fill commands.
