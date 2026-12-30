@@ -373,6 +373,19 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare_exports(raw, desktop, local_package=archive)
 
+        regular = '<warning msg="not_support_traditional_timelapse" level="2" error_code="10018003"/>'
+        legacy = '<warning msg="not_support_traditional_timelapse" level="3" error_code="1000C003"/>'
+        package(body, warning + regular + legacy)
+        result = compare_exports(raw, desktop, local_package=archive, expect_timelapse=True)
+        self.assertEqual(result["comparison"], "review")
+        self.assertCountEqual(result["inputs"]["ipad"]["local_copy"]["timelapse_codes"], ["10018003", "1000C003"])
+        for records in ["", regular, legacy, regular * 2, regular + legacy * 2,
+                        regular + legacy.replace('level="3"', 'level="2"'),
+                        regular.replace('not_support_traditional_timelapse', 'other') + legacy]:
+            package(body, warning + records)
+            with self.assertRaises(ValueError):
+                compare_exports(raw, desktop, local_package=archive, expect_timelapse=True)
+
     def test_selected_plate_timelapse(self):
         machine = self.root / "warnings.gcode.3mf"
         plain = self.root / "desktop.gcode"

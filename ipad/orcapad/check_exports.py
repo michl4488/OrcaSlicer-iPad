@@ -154,7 +154,7 @@ def read_plate(path, index, info, limits):
             return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected, info))
 
 
-def verify_copy(raw, archive, thermal):
+def verify_copy(raw, archive, thermal, *, expect_timelapse=False):
     """Check a local single-plate save, including non-command bytes and warning identity."""
     if raw.name.lower().endswith(".3mf") or not archive.name.lower().endswith(".gcode.3mf"):
         raise ValueError("Expected standalone G-code and its sliced archive")
@@ -163,15 +163,19 @@ def verify_copy(raw, archive, thermal):
     if (info["plate"] != 1 or not info["checksum_present"] or
             info["payload_sha256"] != digest(raw)):
         raise ValueError("Local archive does not contain an intact byte-identical plate 1")
+    codes = sorted(info.get("timelapse_codes", []))
     if (info.get("outside") is not False or info.get("bed_warning_count") != int(thermal)
-            or info.get("warning_count") != int(thermal)):
+            or ((codes or expect_timelapse) and codes != ["1000C003", "10018003"])
+            or info.get("warning_count") != int(thermal) + len(codes)):
         raise ValueError("Missing or unexpected local plate report, limits or warnings")
     return dict(byte_identical=True, checksum_present=True, outside=False,
-                bed_warning_count=info["bed_warning_count"])
+                bed_warning_count=info["bed_warning_count"], timelapse_codes=codes)
 
 
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
-                    simulator=False, desktop_kind=None, local_package=None):
+                    simulator=False, desktop_kind=None, local_package=None, expect_timelapse=False):
+    if expect_timelapse and local_package is None:
+        raise ValueError("Timelapse readback requires a local archive")
     if host and simulator:
         raise ValueError("Ambiguous source")
     files = (ipad, desktop) if local_package is None else (ipad, desktop, local_package)
@@ -183,7 +187,8 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     rows = [inspect_input(ipad, ipad_plate, details[0], machine),
             inspect_input(desktop, desktop_plate, details[1], machine)]
     if local_package is not None:
-        details[0]["local_copy"] = verify_copy(ipad, local_package, rows[0]["thermal_review"])
+        details[0]["local_copy"] = verify_copy(ipad, local_package, rows[0]["thermal_review"],
+                                               expect_timelapse=expect_timelapse)
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
@@ -234,6 +239,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
             if key in detail:
                 review[platform][key] = detail[key]
     flagged = any(row.get("template_mismatches") or row["limit_issues"] or row["thermal_review"] or row["warning_marker"] or row.get("warning_count") or
+                  row.get("local_copy", {}).get("timelapse_codes") or
                   ("plate" in row and row.get("outside") is not False) for row in review.values())
     return dict(comparison="review" if differences or flagged else "matched",
                 differences=differences, first_different_layer=first, changed_keys=changed,
@@ -251,6 +257,8 @@ def main(argv=None):
                         help="Check embedded A1 templates and emitted startup, layer and shutdown commands against the local catalog")
     parser.add_argument("--desktop", required=True, type=Path)
     parser.add_argument("--desktop-kind", choices=("gui", "cli"), help="Record user-declared source only")
+    parser.add_argument("--expect-timelapse", action="store_true",
+                        help="Require the two traditional timelapse records in --local-package (stock Pyramid)")
     parser.add_argument("--local-package", type=Path, help="Verify a local sliced 3MF against its raw G-code")
 
     parser.add_argument("--ipad-plate", "--host-plate", type=int, help="One-based archive plate, required for multiple plates")
@@ -260,7 +268,8 @@ def main(argv=None):
         result = compare_exports(args.ipad or args.host or args.simulator, args.desktop, ipad_plate=args.ipad_plate,
                                  desktop_plate=args.desktop_plate, host=args.host is not None,
                                  templates=args.check_templates, simulator=args.simulator is not None,
-                                 desktop_kind=args.desktop_kind, local_package=args.local_package)
+                                 desktop_kind=args.desktop_kind, local_package=args.local_package,
+                                 expect_timelapse=args.expect_timelapse)
     except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):
         print("Cannot compare. Check for distinct, complete OrcaSlicer 2.5.4 A1 reference files, "

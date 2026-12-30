@@ -19,7 +19,7 @@ struct ExportChecks {
             precondition(TimelapseReview.identifier(critical: true, gcode: true, code: "other",
                                                       message: id, detail: "") == nil)
             let warning = LocalExportWarning(critical: true, gcode: true, code: code, message: id)
-            precondition(warning == .blocking && BedWarningDisplay.shows(warning, hidden: true))
+            precondition(warning == .traditionalTimelapse(id) && BedWarningDisplay.shows(warning, hidden: true))
         }
         precondition(TimelapseReview.identifier(critical: true, gcode: true, code: code,
                                                   message: "1000C001", detail: "") == nil)
@@ -58,8 +58,10 @@ struct ExportChecks {
             critical("toolpath_outside", "A toolpath is outside the printable area."),
             critical("gcode_check_failed", "Check the printable area, height, exclusion zones and print weight limits."),
             critical("filament_plate_conflict", "A filament is incompatible with the selected plate."),
-            critical("not_support_traditional_timelapse", "10018003"),
-            critical("not_support_traditional_timelapse", "1000C003")
+            critical("not_support_traditional_timelapse", "10018003", gcode: false),
+            critical("not_support_traditional_timelapse", "1000C002"),
+            LocalExportWarning(critical: true, gcode: true, code: "not_support_traditional_timelapse",
+                               message: "1000C003", detail: "unexpected")
         ]
         precondition(blockers.allSatisfy { $0 == .blocking })
         let suite = "ipad-orca-warning-" + UUID().uuidString
@@ -80,8 +82,20 @@ struct ExportChecks {
         precondition(BedWarningDisplay.statusNote([bed], defaults: defaults) == " · 1 warning(s)")
         precondition(mixed.allSatisfy { BedWarningDisplay.shows($0, hidden: false) })
         print("Bed warning display passed default, hide, reopen, mixed warning and restore checks.")
-        let allowed: [[LocalExportWarning]] = [[], [tip], [bed], [bed, tip], [bed, bed]]
-        let denied = blockers.flatMap { [[$0], [bed, $0], [$0, bed]] }
+        let regular = critical("not_support_traditional_timelapse", "10018003")
+        let legacy = critical("not_support_traditional_timelapse", "1000C003")
+        let pyramid = [bed, regular, legacy]
+        let allowed: [[LocalExportWarning]] = [[], [tip], [bed], [bed, tip], [bed, bed],
+                                                 pyramid, [legacy, regular], [regular, tip, legacy]]
+        let incomplete = [[regular], [legacy], [regular, regular], [legacy, legacy], pyramid + [regular]]
+        let denied = incomplete + blockers.flatMap { [[$0], [bed, $0], [$0, bed], pyramid + [$0]] }
+        for warnings in allowed {
+            precondition(GcodeExport.reviewed(warnings, acknowledged: true))
+            precondition(GcodeExport.reviewed(warnings, acknowledged: false) == !warnings.contains(regular))
+        }
+        for warnings in denied {
+            precondition(!GcodeExport.reviewed(warnings, acknowledged: true))
+        }
         var cases = 0
         for current in [false, true] {
             for single in [false, true] {

@@ -66,7 +66,7 @@ diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/Orc
 +        let list = SliceWarningsList(warnings: outcome.result.warnings, hideBedWarning: hideBedWarning)
 +        // Keep the presenting sheet alive when its last warning is hidden from the detail sheet.
 +        if !list.warnings.isEmpty || presented {
-             let blocked = list.warnings.contains { $0.localExportWarning == .blocking }
+             let blocked = GcodeExport.blocksLocalFile(list.warnings.map(\.localExportWarning))
              Button {
 diff --git a/Sources/OrcaPad/Services/SliceService.swift b/Sources/OrcaPad/Services/SliceService.swift
 --- a/Sources/OrcaPad/Services/SliceService.swift

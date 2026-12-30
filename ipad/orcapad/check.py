@@ -195,7 +195,8 @@ def check_timelapse(client):
                ["includedKeys", "presets.queueValue", "presets.resetValue"])
     check_text(client / "Services/GcodeExport.swift",
                ["10018003", "1000C003", "TimelapseReview.keys", "slice.reviewTimelapse",
-                "SettingsPagesSections(kind: .process"])
+                "SettingsPagesSections(kind: .process", "slice.acknowledgeTimelapse",
+                "!reviewed(outcome)", "reviewed(outcome) else { return }"])
     resources = client / "Resources"
     schema = {entry["key"]: entry for entry in json.loads((resources / "config-schema.json").read_bytes())}
     pages = json.loads((resources / "settings-layout.json").read_bytes())["layout"]["process"]
@@ -222,11 +223,11 @@ def check_local_export(client):
                 "guard current != nil, environment.exportBlocker(for: outcome) == nil"],
                ["Export remains blocked"])
     check_text(client / "Features/Preview/PreviewTabView.swift",
-               ["list.warnings.contains { $0.localExportWarning == .blocking }"])
+               [r"GcodeExport.blocksLocalFile(list.warnings.map(\.localExportWarning))"])
     check_text(client / "Features/Prepare/PrepareTabView.swift",
                ["warning.localExportWarning == .blocking", "warning.message"])
     check_text(client / "App/DeviceCheck.swift",
-               ["guard slice.critical == slice.bedCritical, slice.blocker == nil else { return false }",
+               ["guard slice.critical == slice.reviewableCritical, slice.blocker == nil else { return false }",
                 "blocker: environment.exportBlocker(for: outcome)"])
 
 

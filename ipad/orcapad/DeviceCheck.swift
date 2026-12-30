@@ -104,6 +104,15 @@ struct DeviceCheck {
         let critical: Int
         let blocker: String?
         var bedCritical = 0
+        var pairedTimelapse = false
+        var reviewableCritical: Int { bedCritical + (pairedTimelapse ? 2 : 0) }
+        var exportStatus: String {
+            if let blocker { return blocker }
+            if pairedTimelapse {
+                return bedCritical > 0 ? "Local copy only · review 1000C001 and timelapse" : "Local copy only · review timelapse"
+            }
+            return bedCritical > 0 ? "Local copy only · review 1000C001" : "Eligible for file checks"
+        }
         var evidence = Evidence()
         var checks: Evidence { evidence.forJob(jobID) }
 
@@ -114,7 +123,7 @@ struct DeviceCheck {
             Current G-code · \(bytes) bytes
             Estimated print time · \(estimate) s
             Warnings · \(warnings) total, \(critical) critical
-            Export · \(blocker ?? (bedCritical > 0 ? "Local copy only · review 1000C001" : "Eligible for file checks"))
+            Export · \(exportStatus)
             Preview · \(checks.layers) layers · \(checks.navigated ? "Layer changed" : "Navigation unconfirmed")
             .gcode · \(checks.plain ? "Byte match" : "No verified copy")
             .gcode.3mf · \(checks.archive ? "Byte match" : "No verified copy")
@@ -141,7 +150,7 @@ struct DeviceCheck {
         case .slice, .layers, .export, .archive:
             guard let slice, slice.current, slice.bytes > 0 else { return false }
             if step == .export || step == .archive {
-                guard slice.critical == slice.bedCritical, slice.blocker == nil else { return false }
+                guard slice.critical == slice.reviewableCritical, slice.blocker == nil else { return false }
                 return step == .export ? slice.checks.plain : slice.checks.archive
             }
             return step == .slice || (metal != nil && slice.checks.navigated)
@@ -232,6 +241,7 @@ struct DeviceCheckView: View {
             warnings: result.warnings.count, critical: result.warnings.filter { $0.level == .critical }.count,
             blocker: environment.exportBlocker(for: outcome),
             bedCritical: result.warnings.filter { $0.level == .critical && $0.localExportWarning == .bedTemperature }.count,
+            pairedTimelapse: TimelapseReview.complete(result.warnings.compactMap(\.traditionalTimelapseCode)),
             evidence: environment.plateChecks.forJob(outcome.jobID))
     }
 

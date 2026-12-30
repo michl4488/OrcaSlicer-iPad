@@ -8,11 +8,14 @@ import Foundation
 /// enclosure warning (MainFrame::can_export_gcode, PartPlate.hpp:675).
 /// This classification is only for local files. Keep the engine report intact.
 enum LocalExportWarning: Equatable {
-    case advisory, bedTemperature, blocking
+    case advisory, bedTemperature, traditionalTimelapse(String), blocking
 
-    init(critical: Bool, gcode: Bool, code: String, message: String) {
+    init(critical: Bool, gcode: Bool, code: String, message: String, detail: String = "") {
         if gcode && code == "bed_temperature_too_high_than_filament" && message == "1000C001" {
             self = .bedTemperature
+        } else if let id = TimelapseReview.identifier(critical: critical, gcode: gcode, code: code,
+                                                      message: message, detail: detail) {
+            self = .traditionalTimelapse(id)
         } else {
             self = critical ? .blocking : .advisory
         }
@@ -20,8 +23,8 @@ enum LocalExportWarning: Equatable {
 }
 
 // OrcaSlicer 2.5.4 emits a second code for older A-series firmware.
-// Group only the recognized processor records for display. Keep the raw
-// warnings and their blocking ABI 45 levels for every export decision.
+// GCodeProcessor.cpp:8505 and SelectMachine.cpp:2872 treat this as one
+// surface-quality warning. Keep both ABI records and the original plate report.
 enum TimelapseReview {
     static let keys: Set<String> = ["timelapse_type", "enable_prime_tower", "wipe_tower_no_sparse_layers"]
     static let codes: Set<String> = ["10018003", "1000C003"]
@@ -30,6 +33,10 @@ enum TimelapseReview {
         guard critical, gcode, code == "not_support_traditional_timelapse", detail.isEmpty,
               codes.contains(message) else { return nil }
         return message
+    }
+
+    static func complete(_ identifiers: [String]) -> Bool {
+        identifiers.count == codes.count && Set(identifiers) == codes
     }
 
     // Desktop Tab.cpp requires a full-height prime tower for Smooth.
@@ -80,8 +87,25 @@ struct GcodeExport: Identifiable {
     let url: URL
     let format: GcodeFormat
 
+    static func timelapseIDs(_ warnings: [LocalExportWarning]) -> [String] {
+        warnings.compactMap {
+            if case let .traditionalTimelapse(id) = $0 { return id }
+            return nil
+        }
+    }
+
+    static func blocksLocalFile(_ warnings: [LocalExportWarning]) -> Bool {
+        if warnings.contains(.blocking) { return true }
+        let ids = timelapseIDs(warnings)
+        return !ids.isEmpty && !TimelapseReview.complete(ids)
+    }
+
+    static func reviewed(_ warnings: [LocalExportWarning], acknowledged: Bool) -> Bool {
+        !blocksLocalFile(warnings) && (timelapseIDs(warnings).isEmpty || acknowledged)
+    }
+
     static func blocker(current: Bool, singlePlate: Bool, warnings: [LocalExportWarning], bytes: Int64) -> String? {
-        if warnings.contains(.blocking) { return "Export blocked by critical slicing warnings." }
+        if blocksLocalFile(warnings) { return "Export blocked by critical slicing warnings." }
         if !singlePlate { return "Slice one plate to export G-code." }
         if !current || bytes <= 0 { return "Slice the current plate again to export G-code." }
         return nil
@@ -1045,12 +1069,12 @@ import UIKit
 
 extension SliceWarning {
     var traditionalTimelapseCode: String? {
-        TimelapseReview.identifier(critical: level == .critical, gcode: source == .gcode,
-                                   code: code, message: message, detail: detail)
+        if case let .traditionalTimelapse(id) = localExportWarning { return id }
+        return nil
     }
 
     var localExportWarning: LocalExportWarning {
-        LocalExportWarning(critical: level == .critical, gcode: source == .gcode, code: code, message: message)
+        LocalExportWarning(critical: level == .critical, gcode: source == .gcode, code: code, message: message, detail: detail)
     }
 }
 
@@ -1116,10 +1140,14 @@ struct TimelapseReviewButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Traditional timelapse may leave surface marks", systemImage: "exclamationmark.octagon.fill")
-                .font(.subheadline.bold()).foregroundStyle(.red)
+            let paired = TimelapseReview.complete(codes)
+            Label("Traditional timelapse may leave surface marks",
+                  systemImage: paired ? "exclamationmark.triangle.fill" : "exclamationmark.octagon.fill")
+                .font(.subheadline.bold()).foregroundStyle(paired ? Color.orange : Color.red)
             Text(verbatim: codes.joined(separator: " · ")).font(.caption.monospaced()).textSelection(.enabled)
-            Text("This slice is blocked for local export. Review the process settings, then slice again.")
+            Text(paired
+                 ? "The two codes describe one risk to surface quality. Review it before saving a local file. Export does not change timelapse settings."
+                 : "Unexpected timelapse warning records. Local export is blocked. Review the process and slice again.")
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
             Button {
                 presented = true
@@ -1709,6 +1737,12 @@ struct GcodeExportReview: View {
     @State private var failure: String?
     @State private var comparison = ComparisonSession()
     @State private var submitted: GcodeCopy?
+    @State private var acknowledgedJob: UInt64?
+
+    private func reviewed(_ outcome: CompletedSlice) -> Bool {
+        GcodeExport.reviewed(outcome.result.warnings.map(\.localExportWarning),
+                             acknowledged: acknowledgedJob == outcome.jobID)
+    }
 
     init(request: GcodeExport) {
         self.request = request
@@ -1747,7 +1781,7 @@ struct GcodeExportReview: View {
                         if preparing { ProgressView(format == .plain ? "Checking copy…" : "Packaging and verifying plate…") }
                         else { Label("Save to Files…", systemImage: "folder") }
                     }
-                    .disabled(preparing || copy != nil || environment.exportBlocker(for: outcome) != nil ||
+                    .disabled(preparing || copy != nil || !reviewed(outcome) || environment.exportBlocker(for: outcome) != nil ||
                               (format == .sliced3mf && outcome.packageJob == nil) ||
                               GcodeExport.filename(name, format: format) == nil)
                     .accessibilityIdentifier("slice.saveCopy")
@@ -1821,6 +1855,14 @@ struct GcodeExportReview: View {
         if !list.warnings.isEmpty || hasBedReview {
             Section(list.warnings.isEmpty ? "Bed temperatures" : "Slicing warnings") {
                 list
+                if TimelapseReview.complete(outcome.result.warnings.compactMap(\.traditionalTimelapseCode)),
+                   environment.exportBlocker(for: outcome) == nil {
+                    Toggle("I understand the risk of surface marks with traditional timelapse",
+                           isOn: Binding(get: { acknowledgedJob == outcome.jobID },
+                                         set: { acknowledgedJob = $0 ? outcome.jobID : nil }))
+                        .disabled(preparing)
+                        .accessibilityIdentifier("slice.acknowledgeTimelapse")
+                }
                 BedReviewButton(outcome: outcome)
                 if hasBedReview && !hideBedWarning,
                    environment.exportBlocker(for: outcome) == nil {
@@ -1835,7 +1877,7 @@ struct GcodeExportReview: View {
         defer { preparing = false }
         failure = nil
         await environment.commitPendingEdits()
-        guard current != nil, environment.exportBlocker(for: outcome) == nil else { return }
+        guard current != nil, environment.exportBlocker(for: outcome) == nil, reviewed(outcome) else { return }
         let source = request.url
         let bytes = outcome.result.gcodeBytes
         let requestedName = name
@@ -1849,7 +1891,7 @@ struct GcodeExportReview: View {
             case .sliced3mf:
                 item = try await package(outcome, name: requestedName)
             }
-            guard !Task.isCancelled, current != nil, environment.exportBlocker(for: outcome) == nil,
+            guard !Task.isCancelled, current != nil, reviewed(outcome), environment.exportBlocker(for: outcome) == nil,
                   environment.gcodeExport?.id == request.id else { return }
             copy = item
         } catch {

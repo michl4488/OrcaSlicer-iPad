@@ -80,6 +80,16 @@ temperatureCheck.slice = outcome(critical: 2)
 temperatureCheck.slice?.evidence = evidence
 temperatureCheck.slice?.bedCritical = 1
 precondition(!temperatureCheck.canPass(.export))
+var pyramid = sampleCheck(.iPad)
+pyramid.slice = outcome(critical: 3)
+pyramid.slice?.bedCritical = 1
+pyramid.slice?.pairedTimelapse = true
+precondition(!pyramid.canPass(.export) && !pyramid.canPass(.archive))
+pyramid.slice?.evidence = evidence
+precondition(pyramid.canPass(.export) && pyramid.canPass(.archive))
+precondition(pyramid.summary.contains("1000C001 and timelapse"))
+pyramid.slice?.pairedTimelapse = false
+precondition(!pyramid.canPass(.export) && !pyramid.canPass(.archive))
 var noGPU = sampleCheck(.iPad, metal: nil)
 noGPU.slice = outcome()
 noGPU.slice?.evidence = evidence

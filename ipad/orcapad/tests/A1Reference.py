@@ -31,10 +31,12 @@ def prepare(root):
     print("Four STL and three expanded CLI profile hashes verified.")
 
 
-def exercise(root, binary):
+def exercise(root, binary, selected=None):
     from check_exports import inspect_input
     machine = a1_inputs(RESOURCES / "system")["machine"]
     for name, case in REFERENCE["cases"].items():
+        if selected and name != selected:
+            continue
         folder = root / name
         system = folder / "data/system"
         system.mkdir(parents=True)
@@ -48,14 +50,14 @@ def exercise(root, binary):
                                     cwd=folder, stdout=log, stderr=subprocess.STDOUT, timeout=60)
         warnings = [line.split()[-1] for line in (folder / "host.log").read_text().splitlines()
                     if line.startswith("Reference warning ")]
-        blocked = name == "Pyramid"
+        expected_pair = ["10018003", "1000C003"] if name == "Pyramid" else []
         archive = folder / "reviewed.gcode.3mf"
-        raw = folder / ("reviewed.gcode.blocked" if blocked else "reviewed.gcode")
-        if (result.returncode != (3 if blocked else 0) or archive.exists() == blocked or
+        raw = folder / "reviewed.gcode"
+        if (result.returncode != 0 or not archive.is_file() or
                 sorted(warnings) != sorted(case["host_warnings"])):
             raise ValueError(f"{name} result or warnings differ. Inspect {folder / 'host.log'}")
         info = {}
-        row = inspect_input(raw if blocked else archive, None, info, machine)
+        row = inspect_input(archive, None, info, machine)
         acc = info["acceleration_mm_s2"]
         if (row["motion_sha256"] != case["desktop"]["motion_sha256"] or
                 info["streams"]["other"].hex() != case["desktop"]["other_commands_sha256"] or
@@ -68,22 +70,23 @@ def exercise(root, binary):
                 set(info["limit_issues"]) != {"conditional_firmware_review", "conditional_heater",
                                               "conditional_filament_review", "script_xy_outside", "script_xy_unknown"}):
             raise ValueError(f"{name} reference regression")
-        if not blocked:
-            if (not info["checksum_present"] or info.get("outside") is not False or
-                    info.get("warning_count") != 1 or info.get("bed_warning_count") != 1 or
-                    info["payload_sha256"] != digest(raw) or
-                    digest(raw) != digest(folder / "reviewed-readback/preview.gcode")):
-                raise ValueError(f"{name} sliced plate or warning mismatch")
-        print(name, row["layers"], info["progress"]["updates"], sorted(info["limit_issues"]),
-              "blocked" if blocked else "read back", flush=True)
+        if (not info["checksum_present"] or info.get("outside") is not False or
+                info.get("warning_count") != len(case["host_warnings"]) or info.get("bed_warning_count") != 1 or
+                info.get("timelapse_codes") != expected_pair or info["payload_sha256"] != digest(raw) or
+                digest(raw) != digest(folder / "reviewed-readback/preview.gcode")):
+            raise ValueError(f"{name} sliced plate or warning mismatch")
+        print(name, row["layers"], info["progress"]["updates"], sorted(info["limit_issues"]), "read back", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New directory for diagnostic files only")
     parser.add_argument("--host-test", type=Path, help="Trusted local link-host.sh --a1-package executable")
+    parser.add_argument("--model", choices=REFERENCE["cases"], help="Limit the host run to one fixture")
     args = parser.parse_args()
+    if args.model and not args.host_test:
+        parser.error("--model requires --host-test")
     root = args.directory.absolute()
     prepare(root)
     if args.host_test:
-        exercise(root, args.host_test.resolve(strict=True))
+        exercise(root, args.host_test.resolve(strict=True), args.model)

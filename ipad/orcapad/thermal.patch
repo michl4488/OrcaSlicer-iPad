@@ -40,7 +40,7 @@ diff --git a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift b/Sources/Orc
      var body: some View {
          if !list.warnings.isEmpty {
 -            let critical = list.warnings.contains { $0.level == .critical }
-+            let blocked = list.warnings.contains { $0.localExportWarning == .blocking }
++            let blocked = GcodeExport.blocksLocalFile(list.warnings.map(\.localExportWarning))
              Button {
                  presented = true
              } label: {

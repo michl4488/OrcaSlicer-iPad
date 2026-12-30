@@ -200,18 +200,30 @@ int main(int argc, char **argv)
         check(orca_plater_slice_to_gcode_with_presets(plater, bundle, source.c_str(), nullptr, nullptr, job, &original));
         const int64_t bytes = original.gcode_bytes;
         bool thermal = false, blocked = false;
+        unsigned timelapse = 0, legacy = 0;
         for (uint32_t i = 0; i < original.warning_count; ++i) {
             const auto &w = original.warnings[i];
             const bool bed = w.source == ORCA_SLICE_SOURCE_GCODE && w.code.data && w.message.data &&
                 std::string(w.code.data) == "bed_temperature_too_high_than_filament" &&
                 std::string(w.message.data) == "1000C001";
             thermal |= bed;
-            blocked |= w.level == ORCA_SLICE_WARNING_CRITICAL && !bed;
+            // GCodeProcessor.cpp:8505 emits one advisory and an older A-series
+            // compatibility record. The original levels stay in the 3MF report.
+            if (w.level == ORCA_SLICE_WARNING_CRITICAL && !bed) {
+                if (reference && w.source == ORCA_SLICE_SOURCE_GCODE && !w.detail.length &&
+                    w.code.data && w.message.data &&
+                    std::string(w.code.data, w.code.length) == "not_support_traditional_timelapse") {
+                    const std::string id(w.message.data, w.message.length);
+                    if (id == "10018003") ++timelapse;
+                    else if (id == "1000C003") ++legacy;
+                    else blocked = true;
+                } else blocked = true;
+            }
             if (reference && w.message.data)
                 std::cerr << "Reference warning " << w.level << " " << w.message.data << '\n';
         }
         orca_slice_report_dispose(&original);
-        if (blocked) {
+        if (blocked || timelapse != legacy || timelapse > 1) {
             std::filesystem::rename(source, source + ".blocked");
             require(reference && thermal, "unexpected blocking warning");
             std::cerr << "Quarantined reference, package withheld.\n";
