@@ -499,6 +499,7 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 ## Offline export checks
 
+- Expand **A1 XY paths** to inspect straight moves and G17 I/J arcs inside object markers. Review conditional parking and probe moves separately. Each issue shows its first line and layer. **Show layer in Preview** requires a matching local layer count and Z height. The 256 mm centerline check cannot confirm firmware behavior, nozzle clearance or print safety.
 - Expand **A1 print progress (M73)** to compare layer notices, progress update counts, initial estimates and final readings. Review the first reported line for each issue. Different update counts alone do not prove a geometry difference.
 - For the A1 with legacy Marlin output, expand **A1 acceleration (mm/s²)** in the comparison. Review M201 X/Y and M204 P/T startup values against their profile values and the highest shared M204 S. Check the indicated source lines. These readings cannot authorize export.
 - In **Export G-code**, use **Compare with desktop G-code…** with a plain file or a plate from a sliced 3MF. Check commands, layer markers and settings as in [Preview](#compare-toolpaths).

@@ -104,6 +104,8 @@ The streaming A1 comparison now checks M73 layer notices, initial and final valu
 
 The [M73 checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678356355) passed. After optional parking moves the offline A1 XY audit keeps only coordinates shared by the executed and skipped paths. Three targeted tests passed. All 398 layer templates still matched in the retained pre-fix Cube, Pyramid, Step and Hollow exports. Conditional XY and firmware warnings remain active.
 
+The [offline XY checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678735987) passed. The streaming A1 comparison now reports the first object and conditional XY issues per category, including G17 arc extrema and uncertain moves after firmware branches. Preview navigation requires matching local layer counts and Z. Swift 6 syntax passed for the host and iOS 17. Functional Swift checks and live UI behavior await verification. No export rule changed.
+
 Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

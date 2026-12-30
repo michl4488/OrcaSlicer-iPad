@@ -43,6 +43,7 @@ struct ExportChecks {
         try checkComparison()
         try checkAcceleration()
         try checkProgress()
+        try checkXY()
         try checkLayerComparison()
         let bedCode = "bed_temperature_too_high_than_filament"
         func critical(_ code: String, _ id: String, gcode: Bool = true) -> LocalExportWarning {
@@ -294,6 +295,73 @@ struct ExportChecks {
                                                   reference: reference)
         precondition(summary.changedSettings == ["curr_bed_type", "sparse_infill_pattern"])
         precondition(summary.local.settings == ["curr_bed_type": "Textured PEI"])
+    }
+
+    private static func checkXY() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local.gcode")
+        let desktop = root.appendingPathComponent("desktop.gcode")
+        let prefix = """
+        ; CONFIG_BLOCK_START
+        ; printer_model = Bambu Lab A1
+        ; gcode_flavor = marlin
+        ; CONFIG_BLOCK_END
+        G1 X-48
+        ; Z_HEIGHT: 0.2
+        ; printing object Cube.stl
+        G1 X250 Y2
+        """
+        let suffix = "\n; stop printing object Cube.stl\n"
+        try (prefix + "\nG1 X256 Y0" + suffix).write(to: desktop, atomically: true, encoding: .utf8)
+        func scan(_ motion: String) throws -> A1XYReview {
+            let code = prefix + "\n" + motion + suffix
+            try code.write(to: local, atomically: true, encoding: .utf8)
+            let report = try GcodeComparison.compare(source: local, bytes: Int64(code.utf8.count), reference: desktop)
+            precondition(report.reference.xy.moves == 2 && report.reference.xy.findings.isEmpty)
+            precondition(!report.reference.xy.incomplete)
+            return report.local.xy
+        }
+        let park = """
+        ; SKIPPABLE_START
+        M622 J1
+        G1 X0 Y2
+        G1 X-48.2
+        G1 X0
+        M623
+        ; SKIPPABLE_END
+        """
+        let relative = try scan(park + "\nG91\nG1 X10")
+        precondition(relative.scripts == 1 && relative.findings.map(\.issue) == [.parking, .unknown])
+        let first = relative.findings[0]
+        precondition(first.line == 12 && first.layer == 1 && first.z == 0.2)
+        precondition(GcodeComparison.previewIndex(layer: first.layer, z: first.z, layerCount: 1,
+                                                 markerCount: 1, height: { _ in 0.2 }) == 0)
+        precondition(GcodeComparison.previewIndex(layer: first.layer, z: first.z, layerCount: 1,
+                                                 markerCount: 1, height: { _ in 0.4 }) == nil)
+        let anchored = try scan(park + "\nG1 X250\nG91\nG1 X6")
+        precondition(anchored.findings.map(\.issue) == [.parking])
+        let excursion = try scan(park + "\nG1 Y257\nG1 Y300")
+        precondition(excursion.findings.map(\.issue) == [.parking, .outside])
+        let safe = try scan("G1 X255 Y10\nG2 X255 Y20 I0 J5")
+        precondition(safe.arcs == 1 && safe.findings.isEmpty)
+        for (motion, issue) in [
+            ("G1 X255 Y10\nG3 X255 Y20 I0 J5", A1XYReview.Issue.outside),
+            ("G1 X255 Y10\nG2 I2", .outside),
+            ("G2 X250 Y5 I0 J1", .unknown),
+            ("G1 X1 X2", .unknown),
+            ("G1 Xnan", .unknown),
+            ("N1 g91\nN2 g1 x6.001", .outside),
+            ("; SKIPPABLE_START\nM622 J1\nG91\nM623\n; SKIPPABLE_END", .mode),
+            ("; SKIPPABLE_START\nM622 J1\n; SKIPPABLE_END", .structure),
+            ("; SKIPPABLE_START\nM622 J1\nM622 J1\nG1 X0 Y2\nM623\nG91\nG1 X5\nG90\nM623\n; SKIPPABLE_END", .firmware)
+        ] {
+            let audit = try scan(motion)
+            precondition(audit.findings.first?.issue == issue, "Unexpected XY result for \(motion)")
+        }
+        let unfinished = try scan("; SKIPPABLE_START")
+        precondition(unfinished.incomplete)
     }
 
     private static func checkProgress() throws {

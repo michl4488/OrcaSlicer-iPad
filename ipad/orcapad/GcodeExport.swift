@@ -349,6 +349,183 @@ struct A1ProgressReview: Sendable {
     }
 }
 
+/// Mirrors a1_limits.py ObjectXY for the streaming desktop comparison.
+/// Only inspect the A1 centerline. Never infer which firmware path was taken.
+struct A1XYReview: Sendable {
+    enum Issue: String, Sendable {
+        case outside = "Object path outside 0–256 mm"
+        case unknown = "Object path needs review"
+        case parking = "Conditional path outside 0–256 mm"
+        case firmware = "Conditional path needs review"
+        case structure = "Unbalanced object or firmware markers"
+        case mode = "Coordinate mode depends on firmware"
+    }
+    struct Finding: Identifiable, Sendable {
+        let issue: Issue
+        let line: Int
+        let layer: Int
+        let z: Double?
+        var id: String { issue.rawValue }
+    }
+    private struct Position: Sendable {
+        var x: Double?
+        var y: Double?
+        var absolute: Bool? = true
+        var mm: Bool? = true
+        var xyPlane: Bool? = true
+        var relativeCenter: Bool? = true
+        mutating func forget() { x = nil; y = nil }
+    }
+
+    private var position = Position()
+    private var entry: Position?
+    private var branches: [Position] = []
+    private var object = false
+    private var sawObject = false
+    private(set) var moves = 0
+    private(set) var arcs = 0
+    private(set) var scripts = 0
+    private(set) var findings: [Finding] = []
+    var incomplete: Bool { !sawObject || object || entry != nil || moves == 0 }
+
+    private mutating func flag(_ issue: Issue, _ line: Int, _ layer: Int, _ z: Double?) {
+        guard !findings.contains(where: { $0.issue == issue }) else { return }
+        findings.append(Finding(issue: issue, line: line, layer: layer, z: z))
+    }
+
+    private mutating func merge(_ skipped: Position, _ line: Int, _ layer: Int, _ z: Double?) {
+        if position.x != skipped.x { position.x = nil }
+        if position.y != skipped.y { position.y = nil }
+        var changed = false
+        if position.absolute != skipped.absolute { position.absolute = nil; changed = true }
+        if position.mm != skipped.mm { position.mm = nil; changed = true }
+        if position.xyPlane != skipped.xyPlane { position.xyPlane = nil; changed = true }
+        if position.relativeCenter != skipped.relativeCenter { position.relativeCenter = nil; changed = true }
+        if changed {
+            position.forget()
+            flag(.mode, line, layer, z)
+        }
+    }
+
+    mutating func marker(_ text: String, line: Int, layer: Int, z: Double?) {
+        if text == "; SKIPPABLE_START" {
+            if entry != nil { flag(.structure, line, layer, z) }
+            entry = position
+            scripts += 1
+        } else if text == "; SKIPPABLE_END" {
+            if !branches.isEmpty || entry == nil {
+                flag(.structure, line, layer, z)
+                position.forget()
+                branches.removeAll()
+            }
+            if let entry { merge(entry, line, layer, z) }
+            entry = nil
+        } else {
+            let start = text.hasPrefix("; printing object ")
+            guard start || text.hasPrefix("; stop printing object ") else { return }
+            if start == object { flag(.structure, line, layer, z) }
+            object = start
+            if start { sawObject = true }
+        }
+    }
+
+    mutating func observe(_ op: String, args: ArraySlice<Substring>, line: Int, layer: Int, z: Double?) {
+        if entry != nil && (op == "M622" || op == "M623") {
+            if op == "M622", branches.count < 16 {
+                branches.append(position)
+            } else if op == "M623", let skipped = branches.popLast() {
+                merge(skipped, line, layer, z)
+            } else {
+                flag(.structure, line, layer, z)
+                position.forget()
+            }
+            return
+        }
+        guard op.first == "G" else { return }
+        switch op {
+        case "G90", "G91": position.absolute = op == "G90"
+        case "G90.1", "G91.1": position.relativeCenter = op == "G91.1"
+        case "G17", "G18", "G19": position.xyPlane = op == "G17"
+        case "G20", "G21": position.mm = op == "G21"
+        default:
+            guard layer > 0 else { position.forget(); return }
+            do {
+                try move(op, args)
+            } catch MotionError.outside {
+                flag(entry == nil ? .outside : .parking, line, layer, z)
+            } catch {
+                position.forget()
+                if object || entry != nil { flag(entry == nil ? .unknown : .firmware, line, layer, z) }
+            }
+        }
+    }
+
+    private enum MotionError: Error { case outside, unknown }
+    private static func check(_ x: Double?, _ y: Double?) throws {
+        if let x, !(0...256).contains(x) { throw MotionError.outside }
+        if let y, !(0...256).contains(y) { throw MotionError.outside }
+    }
+
+    private mutating func move(_ op: String, _ args: ArraySlice<Substring>) throws {
+        let arc = op == "G2" || op == "G3"
+        guard position.mm == true, arc || op == "G0" || op == "G1" || op == "G92"
+        else { throw MotionError.unknown }
+        var axes: [Character: Double] = [:]
+        for field in args {
+            guard field.utf8.count <= 64, let axis = field.uppercased().first,
+                  "XYZEFIJP".contains(axis), axes[axis] == nil,
+                  field.dropFirst().utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 || $0 == 43 || $0 == 45 }),
+                  let value = Double(field.dropFirst()), value.isFinite else { throw MotionError.unknown }
+            axes[axis] = value
+        }
+        if op == "G92" {
+            guard !axes.isEmpty, axes["X"] == nil, axes["Y"] == nil else { throw MotionError.unknown }
+            return
+        }
+        guard arc || axes["X"] != nil || axes["Y"] != nil else { return }
+        let start = position
+        guard let absolute = start.absolute else { throw MotionError.unknown }
+        if let x = axes["X"] { position.x = absolute ? x : start.x.map { $0 + x } }
+        if let y = axes["Y"] { position.y = absolute ? y : start.y.map { $0 + y } }
+        guard object || entry != nil else { return }
+        try Self.check(position.x, position.y)
+        guard let x = position.x, let y = position.y else { throw MotionError.unknown }
+        if start.x == nil || start.y == nil {
+            guard !arc, axes["E"] == nil else { throw MotionError.unknown }
+        } else {
+            try Self.check(start.x, start.y)
+        }
+        if arc {
+            guard let sx = start.x, let sy = start.y, start.xyPlane == true, start.relativeCenter == true,
+                  (axes["P"] ?? 1) == 1 else { throw MotionError.unknown }
+            try Self.checkArc(sx, sy, x, y, i: axes["I"] ?? 0, j: axes["J"] ?? 0, clockwise: op == "G2")
+            arcs += 1
+        }
+        moves += 1
+    }
+
+    private static func checkArc(_ sx: Double, _ sy: Double, _ x: Double, _ y: Double,
+                                 i: Double, j: Double, clockwise: Bool) throws {
+        let cx = sx + i, cy = sy + j
+        let r = hypot(sx - cx, sy - cy), other = hypot(x - cx, y - cy)
+        guard r.isFinite, r > 0, abs(r - other) <= 0.01 else { throw MotionError.unknown }
+        let start = atan2(sy - cy, sx - cx)
+        let turn = 2 * Double.pi
+        func distance(_ angle: Double) -> Double {
+            let delta = (clockwise ? start - angle : angle - start).truncatingRemainder(dividingBy: turn)
+            return delta < 0 ? delta + turn : delta
+        }
+        let sweep = sx == x && sy == y ? turn : distance(atan2(y - cy, x - cx))
+        guard sweep > 0 else { throw MotionError.unknown }
+        let radius = max(r, other)
+        // Only cardinal extrema on the actual sweep can exceed both endpoints.
+        for (index, offset) in [(radius, 0.0), (0.0, radius), (-radius, 0.0), (0.0, -radius)].enumerated()
+            where distance(Double(index) * .pi / 2) <= sweep {
+            try check(cx + offset.0, cy + offset.1)
+        }
+    }
+}
+
 /// Read two exports in lockstep. Never load a plate or a command list into memory.
 /// Use the same OrcaSlicer markers as the offline benchmark checks.
 struct GcodeComparison: Sendable {
@@ -364,12 +541,13 @@ struct GcodeComparison: Sendable {
         var settings: [String: String] = [:]
         var acceleration = A1AccelerationReview()
         var progress = A1ProgressReview()
+        var xy = A1XYReview()
 
         mutating func observe(_ command: String) {
-            // Avoid tokenizing moves throughout a large toolpath.
+            // Skip motion parsing on printers without an A1 review.
             switch command.first {
             case "M", "m", "N", "n": break
-            case "G", "g": if acceleration.moving { return }
+            case "G", "g": if acceleration.moving && !isA1 { return }
             default: return
             }
             let words = command.split(maxSplits: 10, whereSeparator: \.isWhitespace)
@@ -379,6 +557,7 @@ struct GcodeComparison: Sendable {
             guard words.indices.contains(index) else { return }
             let op = words[index].uppercased()
             let args = words.dropFirst(index + 1)
+            if isA1 { xy.observe(op, args: args, line: lines, layer: layers, z: height) }
             if op.hasPrefix("M73") {
                 let validPrefix = !numbered || (head.count > 1 && head.dropFirst().allSatisfy { $0.isASCII && $0.isNumber })
                 progress.observe(op, args: args, line: lines, layer: layers, validPrefix: validPrefix)
@@ -471,10 +650,15 @@ struct GcodeComparison: Sendable {
     /// objects may repeat the same height several times.
     static func previewIndex(_ row: LayerDifference, layerCount: Int, markerCount: Int,
                              height: (Int) -> Float?) -> Int? {
-        guard row.id > 0, row.id <= layerCount, markerCount == layerCount,
-              let z = row.leftZ, let actual = height(row.id - 1),
+        previewIndex(layer: row.id, z: row.leftZ, layerCount: layerCount, markerCount: markerCount, height: height)
+    }
+
+    static func previewIndex(layer: Int, z: Double?, layerCount: Int, markerCount: Int,
+                             height: (Int) -> Float?) -> Int? {
+        guard layer > 0, layer <= layerCount, markerCount == layerCount,
+              let z, let actual = height(layer - 1),
               abs(Double(actual) - z) < 0.0005 else { return nil }
-        return row.id - 1
+        return layer - 1
     }
 
     private final class Reader {
@@ -570,6 +754,8 @@ struct GcodeComparison: Sendable {
                     summary.layers += 1
                     summary.height = z
                     if stopAtMarker { return "" }
+                } else if !stopAtMarker && summary.isA1 {
+                    summary.xy.marker(row, line: summary.lines, layer: summary.layers, z: summary.height)
                 }
             }
             finished = true
@@ -1255,6 +1441,13 @@ private struct DesktopGcodeReview: View {
             differenceRows("Layer marker mismatch before command", difference)
         }
         if result.local.isA1 || result.reference.isA1 {
+            DisclosureGroup("A1 XY paths") {
+                if result.local.isA1 { paths(store == nil ? "iPad slice" : "Preview", result.local, local: true) }
+                if result.reference.isA1 { paths("Reference file", result.reference, local: false) }
+                Text("Checks marked paths against the 256 mm square. Line width, offsets and machine clearance are excluded. Firmware may skip conditional moves.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("slice.compareXY")
             DisclosureGroup("A1 print progress (M73)") {
                 if result.local.isA1 { progress(store == nil ? "iPad slice" : "Preview", result.local) }
                 if result.reference.isA1 { progress("Reference file", result.reference) }
@@ -1315,6 +1508,30 @@ private struct DesktopGcodeReview: View {
             Text(verbatim: diff.reference).font(.system(.caption, design: .monospaced))
         }
         .textSelection(.enabled)
+    }
+
+    private func paths(_ title: String, _ info: GcodeComparison.Summary, local: Bool) -> some View {
+        let audit = info.xy
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            LabeledContent("Checked moves / arcs", value: "\(audit.moves) / \(audit.arcs)")
+            LabeledContent("Conditional blocks", value: String(audit.scripts))
+            if audit.incomplete {
+                Label("Incomplete path coverage", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            ForEach(audit.findings) { finding in
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(finding.issue.rawValue, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text("First occurrence · Line \(finding.line) · Layer \(finding.layer)").font(.caption)
+                    if local, let store, let inspect,
+                       let index = GcodeComparison.previewIndex(layer: finding.layer, z: finding.z,
+                           layerCount: store.layerCount, markerCount: info.layers, height: { store.layer(at: $0)?.z }) {
+                        Button("Show layer \(finding.layer) in Preview") { inspect(index) }
+                            .buttonStyle(.borderless).frame(minHeight: 44)
+                    }
+                }
+            }
+        }
     }
 
     private func progress(_ title: String, _ info: GcodeComparison.Summary) -> some View {
