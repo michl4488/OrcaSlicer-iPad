@@ -102,6 +102,8 @@ The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/r
 
 The streaming A1 comparison now checks M73 layer notices, initial and final values, malformed fields and progress regressions. Both the Swift and Python checks flag partial layer notices when the profile disables percentage updates. Two Python checks and Swift 6 parsing passed. No export rule changed.
 
+The [M73 checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52678356355) passed. After optional parking moves the offline A1 XY audit keeps only coordinates shared by the executed and skipped paths. Three targeted tests passed. All 398 layer templates still matched in the retained pre-fix Cube, Pyramid, Step and Hollow exports. Conditional XY and firmware warnings remain active.
+
 Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6

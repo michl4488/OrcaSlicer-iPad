@@ -372,6 +372,34 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(zipfile.BadZipFile):
             compare_exports(path, plain)
 
+    def test_conditional_xy_join(self):
+        left, right = self.root / "host.gcode", self.root / "reference.gcode"
+
+        def inspect(block, after):
+            commands = ("G1 X250 Y2\n; SKIPPABLE_START\n" + block +
+                        "\n; SKIPPABLE_END\n" + after + "\n; stop printing")
+            text = self.sample().replace("; stop printing", commands)
+            for path in (left, right):
+                path.write_text(text)
+            report = compare_exports(left, right, host=True)
+            self.assertEqual(report["comparison"], "review")
+            return report["inputs"]["host"]["limit_issues"]
+
+        park = "M622 J1\nG1 X0 Y2\nM623"
+        # Skipping the park leaves X250. A relative +10 may reach X260.
+        for move in ("G91\nG1 X10", "G1 Y120", "G2 X5 Y5 I1 J1", "G1 X5 Y5 E1"):
+            self.assertIn("xy_unknown", inspect(park, move))
+        self.assertNotIn("xy_unknown", inspect(park, "G1 X100 Y2\nG91\nG1 X10"))
+        self.assertNotIn("xy_unknown", inspect(park, "G1 X100\nG91\nG1 X10"))
+        self.assertNotIn("xy_unknown", inspect("G1 X250 Y2", "G91\nG1 X1"))
+        self.assertIn("xy_outside", inspect(park, "G1 X257 Y2"))
+        self.assertIn("xy_outside", inspect(park, "G1 Y257"))
+        self.assertIn("xy_outside", inspect("G1 Y0", "G1 X-1"))
+        self.assertIn("script_xy_unknown", inspect("M622 J1\n" + park + "\nG91\nG1 X10\nG90\nM623", "G1 X100 Y2"))
+        self.assertIn("script_coordinate_mode", inspect("M622 J1\nG91\nM623", "G90\nG1 X1 Y1"))
+        for block in ("M623", "M622 J1", "M622 J1\n" * 17 + "M623\n" * 17):
+            self.assertIn("script_branch_structure", inspect(block, "G1 X1 Y1"))
+
     def test_xy_envelope(self):
         left, right = self.root / "left.gcode", self.root / "right.gcode"
         for code, issue in [

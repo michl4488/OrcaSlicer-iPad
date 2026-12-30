@@ -107,6 +107,8 @@ class A1Limits:
         self.material.observe(opcode, args, line, section, self.xy.script)
         # Keep the original all-command digest authoritative, including ordering.
         self.streams.get(opcode, self.streams["other"]).update(command)
+        if self.xy.script and opcode in ("M622", "M623"):
+            self.xy.branch(opcode, line, section)
         if opcode == "M73":
             self.progress.observe(args, line, section)
         elif opcode.startswith("M73") and opcode != "M73.2":
@@ -221,12 +223,47 @@ class ObjectXY:
         self.mm = self.xy_plane = self.incremental_center = True
         self.pos = (None, None)
         self.moves = self.arcs = self.blocks = 0
+        self.branches = []
+        self.entry = None
+
+    def state(self):
+        return self.pos, (self.absolute, self.mm, self.xy_plane, self.incremental_center)
+
+    def merge(self, skipped, number, section):
+        # The printer may skip the block. After the join only coordinates
+        # common to both paths can anchor a relative move or an arc.
+        position, modes = skipped
+        if modes != self.state()[1]:
+            self.issues.setdefault("script_coordinate_mode", dict(line=number, section=section))
+            self.pos = (None, None)
+        else:
+            self.pos = tuple(a if a == b else None for a, b in zip(position, self.pos))
+
+    def branch(self, op, number, section):
+        if op == "M622":
+            if len(self.branches) < 16:
+                self.branches.append(self.state())
+                return
+        elif self.branches:
+            self.merge(self.branches.pop(), number, section)
+            return
+        self.record("branch_structure", number, section)
+        self.pos = (None, None)
 
     def marker(self, line, number, section):
         if line in ("; SKIPPABLE_START", "; SKIPPABLE_END"):
             entering = line == "; SKIPPABLE_START"
             if self.script == entering:
                 self.issues.setdefault("script_markers", dict(line=number, section=section))
+            if entering:
+                self.entry = self.state()
+            elif self.entry is not None:
+                if self.branches:
+                    self.record("branch_structure", number, section)
+                    self.pos = (None, None)
+                self.merge(self.entry, number, section)
+                self.entry = None
+            self.branches.clear()
             self.script = entering
             return
         start = line.startswith("; printing object ")
@@ -298,6 +335,9 @@ class ObjectXY:
         if not self.active:
             return
         if None in end or (None in start and (arc or "E" in values)):
+            # An unknown X does not excuse a known out-of-bounds Y, or vice versa.
+            if any(value is not None and not 0 <= value <= 256 for value in end):
+                raise OutsideArea
             raise ValueError
         self.moves += 1
         self.point(*end)
