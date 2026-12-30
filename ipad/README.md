@@ -10,7 +10,7 @@ This is an independent AGPL v3 port. The desktop application remains unchanged.
 ## Release criteria and printer support
 
 - 0.0.x covers experimental prototypes. The active offline build targets 0.0.7, build 7.
-- [0.1.0](ROADMAP.md) requires offline G-code export and a successful physical print on a Bambu Lab A1 using Bambu PLA Basic. A signed launch is an intermediate checkpoint.
+- [0.1.0](ROADMAP.md) requires offline G-code export and a successful physical print on a Bambu Lab A1 using Bambu PLA Basic. The first [A1 cube print](DEVELOPMENT_STATUS.md#first-a1-print) succeeded. Touch and Pencil checks remain open.
 
 Aim for vendor-independent FDM/FFF support including custom printer profiles.
 The A1 is the first reference machine. The prototype still hardcodes its

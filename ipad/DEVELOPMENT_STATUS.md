@@ -1,8 +1,27 @@
 # iPad Orca development status
 
+## First A1 print
+
+On 30 December 2026 the maintainer reported the first completed print from iPad Orca. The signed app ran on an 11-inch M1 iPad Pro and exported the cube locally. The maintainer copied the file to an SD card and printed it on a Bambu Lab A1 running firmware `01.09.00.00` without desktop re-slicing.
+
+- The 20.00 mm cube measured **19.95 mm** (−0.05 mm, −0.25%). The filament had no shrinkage calibration. A single measurement cannot establish accuracy across axes or identify the cause of the difference.
+- The setup used a 0.4 mm nozzle, Textured PEI Plate, Bambu PLA Basic, `0.20mm Standard @BBL A1`, 15% Gyroid, one color, no supports and no prime tower. The cube had 100 layers and an estimated mass of 3.57 g.
+- The device and Mac GUI exports used OrcaSlicer 2.5.4 and 2.5.5 respectively. Each of the eight sliced 3MFs passed ZIP integrity checks and contained the same G-code bytes as its standalone export. Only the cube was physically tested.
+
+| Model | Layers | G0–G3 commands | iPad estimate | Mac estimate |
+| --- | ---: | ---: | ---: | ---: |
+| Cube | 100 | 11,984 | 19m 42s | 19m 40s |
+| Pyramid | 98 | 8,076 | 17m 15s | 17m 14s |
+| Step | 100 | 10,399 | 19m 32s | 19m 30s |
+| Hollow | 100 | 14,115 | 20m 40s | 20m 38s |
+
+Across 398 layers, geometry and requested feed rates matched. The files differed in progress reporting, 1,429 acceleration commands and 46 internal solid infill extrusion values (each 0.00001 mm lower on iPad). Both platforms reported bed warning `1000C001`. The cube used 220 °C nozzle and 65 °C bed targets. Keep the warning visible and review machine limits separately for each setup.
+
+The independent comparison above covers the supplied exports. The [strict checker](orcapad/check_exports.py) still stops on two representations of the disabled wipe tower X coordinate in the Mac files (`18.085` and `18.0853`). Preserve the original inputs for a regression test. Record the installed source commit and iPadOS version on the next device run and complete the [touch and Pencil checks](orcapad/README.md#touch-and-pencil-checks). The headers alone cannot identify the installed commit.
+
 ## 0.0.7 · Build 7
 
-[Device build 52486033340](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52486033340) reached Swift compilation after the OCCT fix. Xcode selected the async Metal library API in BedArtwork. The loader now awaits it and discards stale results and errors after a bed change. Swift parsing and source checks passed locally. [Run 52508720531](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52508720531) passed the Linux checks and built the unsigned arm64 app with Xcode on 4800c84e. Installation and rendering remain unverified.
+[Device build 52486033340](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52486033340) reached Swift compilation after the OCCT fix. Xcode selected the async Metal library API in BedArtwork. The loader now awaits it and discards stale results and errors after a bed change. Swift parsing and source checks passed locally. [Run 52508720531](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52508720531) passed the Linux checks and built the unsigned arm64 app with Xcode on 4800c84e. That unsigned build did not test installation or rendering.
 
 [Host checks](orcapad/README.md#check-printer-changes-without-slicing) applied Bambu Lab A1 and Prusa MK4 combinations through the patched bridge. Fresh preset bundles returned the expected three profile names, 0.4 mm nozzle, 0.20 mm layer height, plate, print volume and inherited temperatures. Rejected combinations preserved the resolved configuration. The [comparison panel](orcapad/README.md#compare-installed-profiles) reads the same engine settings. [Linux regressions](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52283373544) cover option filtering and differences. Swift syntax and C header checks targeted arm64 iOS 17. Xcode compilation and iPad interaction remain unverified.
 

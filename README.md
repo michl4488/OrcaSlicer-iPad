@@ -1,14 +1,14 @@
-> **iPad Orca 0.0.7 (build 7) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md). Device launch and printable output are unverified.
+> **iPad Orca 0.0.7 (build 7) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md).
 
 > Pinned technical foundation · [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181), based on [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). [Integration status](ipad/ROADMAP.md#orcapad-integration)
 
 > iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](ipad/AUTHORS.md)
 
-## iPad Orca UI preview
+## First print from iPad Orca
 
-![iPad Orca interface concept showing a turtle model with color-coded toolpaths and a layer slider](ipad/docs/ui-preview.png)
+An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exported file from an SD card without desktop re-slicing. The measured edge was **19.95 mm**. [Print settings and desktop comparison](ipad/DEVELOPMENT_STATUS.md#first-a1-print)
 
-*Design concept. Print controls and estimates illustrate planned features.*
+[Unsigned iPad builds and signing instructions](ipad/orcapad/README.md#unsigned-device-archive)
 
 <div align="center">
 

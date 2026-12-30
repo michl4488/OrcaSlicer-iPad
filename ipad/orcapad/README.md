@@ -200,6 +200,10 @@ The version and build number come from `build.sh` for both modes. To use your ow
 
 ## Unsigned device archive
 
+Sign in to GitHub and open [iPad Orca Actions](https://github.com/michl4488/OrcaSlicer-iPad/actions/workflows/ipad.yml). Choose a run on `main` with a successful **Unsigned iPad build** and look under **Artifacts** for `ipad-unsigned-<commit>-<attempt>`. The updated workflow retains the IPA and `SHA256SUMS` for 14 days. Earlier runs and simulator-only jobs have no IPA download.
+
+Extract the ZIP and run `shasum -a 256 -c SHA256SUMS` in the extracted folder. The experimental IPA requires signing before installation. To run from source with a Personal Team, [generate the project](#generate-the-signing-project) and follow the [device instructions](#signing-and-device-checks).
+
 For the same project plus a Release archive, use this command instead.
 
 ```sh

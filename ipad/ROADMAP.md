@@ -2,9 +2,9 @@
 
 **Current version · 0.0.7 (build 7) — cross-vendor profile selection verified on the host**
 
-**Next print milestone · 0.1.0 — first successful print from an iPad-generated file**
+**[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 
-Our goal is to take an STL from the Files app on an iPad, slice it locally and print it on a Bambu Lab A1. The entire slicing and export process must work offline.
+The first local iPad export printed successfully on the reference A1. The 0.1.0 print criterion is met. The device workflow and validation checks below remain open before release.
 
 ## Version milestones
 
@@ -58,7 +58,7 @@ The [desktop package importer](orcapad/README.md#desktop-packages) now stages mu
 
 The prototype imports STL models and previews individual layers, walls, solid surfaces, internal bridges and Gyroid infill. It estimates material use and travel. 
 
-The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues. The [desktop comparison](validation/DESKTOP.md) measures a cube, pyramid, step and hollow part against OrcaSlicer. Those measurements cover selected geometry and material estimates. Physical print quality remains unverified.
+The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues. The [desktop comparison](validation/DESKTOP.md) measures a cube, pyramid, step and hollow part against OrcaSlicer. Those measurements cover selected geometry and material estimates. The [printed cube](DEVELOPMENT_STATUS.md#first-a1-print) used the active OrcaPad integration.
 
 ## OrcaPad integration
 
@@ -88,15 +88,17 @@ On a signed device, run the [touch, profile and preview checks](orcapad/README.m
 
 ## What remains before release
 
-Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references. The [Pyramid follow-up](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review) completed the fourth host package round trip. The next 0.0.8 evidence must distinguish desktop GUI output from CLI reductions and Simulator output from device tests.
+Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references. The [Pyramid follow-up](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review) completed the fourth host package round trip. See the [physical iPad and desktop GUI results](DEVELOPMENT_STATUS.md#first-a1-print) separately from the host tests.
 
-- [ ] Run a signed build on the reference iPad. Import an STL and inspect layers, travel and material estimates. Record the device, iPadOS version and build.
+- [x] Launch the signed app on the reference M1 iPad Pro and export locally.
+- [ ] Record the source commit and iPadOS version. Verify touch and Pencil editing, layers, travel and material estimates.
 - [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. The [aligned Cube control](orcapad/HOST_RESULTS.md#a1-acceleration-controls) matched all commands. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
-- [ ] Export the file offline on the iPad. Compare the output with desktop OrcaSlicer and check the printer limits and machine commands before testing.
-- [ ] Obtain the user's confirmation of a successful A1 print from that file without desktop re-slicing. Development and validation must never connect to a printer or send a job.
+- [x] Compare four iPad exports with the Mac GUI.
+- [ ] Reconcile the acceleration differences and check the strict validator against the Mac GUI files.
+- [x] Confirm a successful A1 print using the iPad export without desktop re-slicing.
 
-Development builds remain in the 0.0.x series until the print succeeds. A signed launch is an intermediate checkpoint.
+Development and automated validation must never connect to a printer or send a job.
 
 ## Beyond 0.1
 
