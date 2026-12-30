@@ -253,8 +253,19 @@ struct A1AccelerationReview: Sendable {
     private(set) var invalidLine: Int?
     private(set) var moving = false
 
+    // OrcaSlicer 2.5.4 BBL normal mode, including inherited A1 machine limits.
+    // The exported profile itself can be modified or reduced by the CLI.
+    static let axes = ["X", "Y", "Z", "E", "P", "R", "T"]
+    static let catalog: [String: Double] = ["X": 12000, "Y": 12000, "Z": 1500, "E": 5000,
+                                            "P": 12000, "R": 5000, "T": 9000]
     static let keys = ["X": "machine_max_acceleration_x", "Y": "machine_max_acceleration_y",
+                       "Z": "machine_max_acceleration_z", "E": "machine_max_acceleration_e",
+                       "R": "machine_max_acceleration_retracting",
                        "T": "machine_max_acceleration_travel", "P": "machine_max_acceleration_extruding"]
+
+    static func command(_ axis: String) -> String {
+        ("XYZE".contains(axis) ? "M201 " : "M204 ") + axis
+    }
 
     static func declared(_ key: String, in settings: [String: String]) -> Double? {
         guard let field = keys[key], let text = settings[field]?.split(separator: ",", omittingEmptySubsequences: false).first,
@@ -266,20 +277,27 @@ struct A1AccelerationReview: Sendable {
     func review(_ settings: [String: String]) -> [String] {
         var issues = [String]()
         if let invalidLine { issues.append("Unreadable acceleration command on line \(invalidLine).") }
-        for axis in ["X", "Y", "P", "T"] {
-            let code = (axis == "X" || axis == "Y" ? "M201 " : "M204 ") + axis
-            guard let limit = Self.declared(axis, in: settings), let start = initial[axis] else {
-                issues.append("\(code) is missing a profile or startup value.")
-                continue
+        for axis in Self.axes {
+            let code = Self.command(axis)
+            let limit = Self.declared(axis, in: settings)
+            guard let stock = Self.catalog[axis] else { continue }
+            if let limit, limit != stock {
+                issues.append("\(code) profile differs from the stock A1 value of \(Int(stock)) mm/s².")
             }
-            if let peak = peaks[axis], peak.value > limit {
-                issues.append("\(code) exceeds its profile limit on line \(peak.line).")
-            } else if start.value != limit {
+            if limit == nil || initial[axis] == nil {
+                issues.append("\(code) is missing a profile or startup value.")
+            }
+            if let peak = peaks[axis], peak.value > min(stock, limit ?? stock) {
+                issues.append("\(code) exceeds the A1 or profile limit on line \(peak.line).")
+            } else if let start = initial[axis], let limit, start.value != limit {
                 issues.append("\(code) differs from its profile on line \(start.line).")
             }
         }
-        if let s = peaks["S"], let travel = Self.declared("T", in: settings),
-           let printLimit = Self.declared("P", in: settings), s.value > min(travel, printLimit) {
+        // Marlin S applies to both travel and extrusion, even if a declaration is missing.
+        let shared = ["T", "P"].flatMap { axis in
+            [Self.catalog[axis], Self.declared(axis, in: settings)].compactMap { $0 }
+        }.min()
+        if let s = peaks["S"], let shared, s.value > shared {
             issues.append("Shared M204 S exceeds the print or travel limit on line \(s.line).")
         }
         return issues
@@ -1607,11 +1625,15 @@ private struct DesktopGcodeReview: View {
         let audit = info.acceleration
         return VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
-            ForEach(["X", "Y", "P", "T"], id: \.self) { axis in
+            ForEach(A1AccelerationReview.axes, id: \.self) { axis in
                 let value = A1AccelerationReview.declared(axis, in: info.settings)
-                let code = (axis == "X" || axis == "Y" ? "M201 " : "M204 ") + axis
+                let code = A1AccelerationReview.command(axis)
                 LabeledContent(code, value: audit.initial[axis]?.label ?? "Missing at startup")
-                LabeledContent("Profile", value: value.map { String(format: "%g", $0) } ?? "Unknown")
+                LabeledContent("Peak", value: audit.peaks[axis]?.label ?? "Missing")
+                    .font(.caption)
+                LabeledContent("Profile / stock A1", value: [value, A1AccelerationReview.catalog[axis]]
+                    .map { reading in reading.map { String(format: "%g", $0) } ?? "Unknown" }
+                    .joined(separator: " / "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             LabeledContent("Peak shared M204 S", value: audit.peaks["S"]?.label ?? "Not recorded")

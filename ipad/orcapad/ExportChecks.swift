@@ -469,6 +469,9 @@ struct ExportChecks {
         ; gcode_flavor = marlin
         ; machine_max_acceleration_x = 12000,12000
         ; machine_max_acceleration_y = 12000,12000
+        ; machine_max_acceleration_z = 1500,1500
+        ; machine_max_acceleration_e = 5000,5000
+        ; machine_max_acceleration_retracting = 5000,5000
         ; machine_max_acceleration_travel = 9000,9000
         ; machine_max_acceleration_extruding = 12000,12000
         ; CONFIG_BLOCK_END
@@ -490,19 +493,33 @@ struct ExportChecks {
         let local = result.local
         precondition(local.isA1 && local.acceleration.review(local.settings).isEmpty)
         precondition(local.acceleration.initial["X"]?.value == 12000)
-        precondition(local.acceleration.initial["T"]?.line == 10)
-        precondition(local.acceleration.peaks["S"]?.line == 13)
+        precondition(local.acceleration.initial["T"]?.line == 13)
+        precondition(local.acceleration.peaks["S"]?.line == 16)
         let desktop = result.reference
         precondition(desktop.acceleration.review(desktop.settings).count == 2)
         precondition(desktop.acceleration.peaks["S"]?.value == 10000)
         let late = try compare(sample.replacingOccurrences(of: "M201 X", with: "G01 Z2\nM201 X")).reference
-        precondition(late.acceleration.initial.isEmpty && late.acceleration.review(late.settings).count == 4)
+        precondition(late.acceleration.initial.isEmpty && late.acceleration.review(late.settings).count == 7)
         let changed = try compare(sample + "\nM204 T9200").reference
         precondition(changed.acceleration.initial["T"]?.value == 9000)
         precondition(changed.acceleration.review(changed.settings).count == 1)
+        // A self-consistent modified profile must not mask over-limit commands.
+        let raised = try compare(old.replacingOccurrences(of: "9000,9000", with: "12000,12000")).reference
+        let issues = raised.acceleration.review(raised.settings)
+        precondition(issues.contains { $0.hasPrefix("M204 T exceeds") })
+        precondition(issues.contains { $0.hasPrefix("Shared M204 S exceeds") })
+        let reduced = try compare(sample.replacingOccurrences(of: "9000,9000", with: "6000,6000")
+            .replacingOccurrences(of: "T9000", with: "T6000")).reference
+        precondition(reduced.acceleration.review(reduced.settings).contains { $0.hasPrefix("Shared M204 S exceeds") })
+        let missing = try compare(old.replacingOccurrences(of: "machine_max_acceleration_travel", with: "unused")).reference
+        precondition(missing.acceleration.review(missing.settings).contains { $0.hasPrefix("Shared M204 S exceeds") })
+        for command in ["M201 E5001", "M201 Z1501", "M204 R5001"] {
+            let bad = try compare(sample + "\n" + command).reference
+            precondition(bad.acceleration.review(bad.settings).count == 1)
+        }
         for command in ["M204 S-1", "M204 SNaN", "M204 T1 T2", "M204T1", "M201"] {
             let bad = try compare(sample + "\n" + command).reference
-            precondition(bad.acceleration.invalidLine == 15)
+            precondition(bad.acceleration.invalidLine == 18)
         }
         let other = try compare(sample.replacingOccurrences(of: "Bambu Lab A1", with: "Other"))
         precondition(!other.reference.isA1)
