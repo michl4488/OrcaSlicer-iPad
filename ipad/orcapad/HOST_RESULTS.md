@@ -173,3 +173,20 @@ All four STL and three expanded input profile hashes matched. All four fresh hos
 On 2026-12-30 the [local file fix](https://github.com/michl4488/OrcaSlicer-iPad/commit/f9e9e6ff94a35de589d32b41ada52afca13ce281) superseded the withheld Pyramid result above. [GCode.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L8241-L8246) flags the layer-end fallback for traditional timelapse on an i3 printer. [GCodeProcessor.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8505-L8515) emits two records for one surface-quality issue, including the A-series compatibility record. The bridge maps both to critical. Desktop checks plate readiness separately. The client now requires acknowledgement for this exact pair before saving either local format.
 
 With the same cached Linux integration test as above, run `python3 -B tests/A1Reference.py "$work/pyramid" --host-test "$work/plate" --model Pyramid` after linking the updated harness. The real host run yielded 98 layers, 23,413 preview segments and 565.40 mm of filament. All lines except the generator header matched the previously quarantined host file. The stock motion regression and stale-job checks passed. The original 3MF importer and iPad reader returned byte-identical G-code. The three message, level and code tuples matched [DesktopPyramid.xml](tests/DesktopPyramid.xml) exactly (1000C001 level 3, 10018003 level 2, 1000C003 level 3). The host harness exercises the archive writer and readers. Verify the SwiftUI acknowledgement separately on the Simulator. Thermal and firmware review remain open.
+
+### A1 command and archive review after the Pyramid fix
+
+Read-only review of the four retained Linux host exports and their sliced archives against the recorded 2.5.4 CLI digests. Motion and commands excluding M73, M201 and M204 matched on each fixture. The single-plate checks recovered identical bytes and the expected warnings. No GUI or Simulator files were available.
+
+| Model | Host / CLI M73 updates | Initial minutes on both | Host G0–G3 moves before P100 R0 | G29 X/Y origin and square side (mm) |
+| --- | ---: | ---: | ---: | --- |
+| Cube | 88 / 89 | 19 | 11984 | 116, 116 · 24 |
+| Pyramid | 82 / 83 | 17 | 8071 | 116.05, 116.05 · 23.9 |
+| Step | 89 / 89 | 19 | 10395 | 116, 116 · 24 |
+| Hollow | 90 / 90 | 20 | 14115 | 116, 116 · 24 |
+
+All four host streams started at 0% before motion and ended at 100% after the final move. The recorded CLI summary lacks individual update positions. Compare fresh files with [the Mac commands](../MAC_HANDOFF.md#close-008-offline) to locate the first change in section, move count, percent or estimated minutes. Equal counts cannot establish equal timing.
+
+The inherited A1 normal limits matched the seven Swift and Python values. M201 X/Y/Z/E are 12000/12000/1500/5000 and M204 P/R/T are 12000/5000/9000 mm/s². Shared S uses the lower print and travel ceiling. Check both stock and declared values even when a modified profile agrees with its commands.
+
+All 398 template blocks matched, including 398 conditional parks, four probe positions and 394 G39.3 commands. The [processor](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L6920-L6934) uses whole-degree S targets. All four files reached 65 °C against 45 °C with one 1000C001 record each. Separate R waits still require independent review. Calibration, heater, filament and off-bed branches depend on firmware. No execution or print safety is inferred.
