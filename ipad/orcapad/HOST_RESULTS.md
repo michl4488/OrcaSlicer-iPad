@@ -124,3 +124,15 @@ The Linux host used the cached engine and bridge with the current staged GCode.c
 | Warning codes | 1000C001, 10018003, 1000C003 | 1000C001, 10018003, 1000C003 |
 
 M201, M204 and M73 differed. The older retained host file predates the A1 correction. It still requests T12000 and S10000. The corrected host stays within the 9000 travel limit. Conditional XY moves, heater and firmware behavior and thermal review remain open. The archive reports a blank printer ID and warning levels 3, 2 and 3. These levels use desktop archive semantics. Neither the XML nor the motion check grants export approval.
+
+### Sliced plate readback
+
+On 30 December 2026 the independent desktop CLI model inspection (`--info`) returned -6 for the retained host Cube and its own `--min-save` Pyramid. The full Pyramid with geometry returned 0. Both [desktop sliced-file export](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L19703) and [CLI minimal export](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/OrcaSlicer.cpp#L8434-L8437) use SkipModel. Model inspection cannot verify a geometry-free toolpath archive.
+
+The [reader comparison](tests/PlatePackageChecks.cpp) used the original pinned load_bbs_3mf and the iPad archive reader on Linux. Both extracted byte-identical copies of the respective standalone G-code. The toolpath reader indexed 100 layers and 44,012 segments on the retained host Cube. Both desktop Pyramid variants had identical layer indexes covering 98 layers and 23,413 segments. A mismatched standalone file and an existing destination were rejected. Actual desktop GUI opening and iPad rendering remain unverified.
+
+### Pyramid X/Y control
+
+On 30 December 2026 a temporary copy of the A1 0.4 nozzle preset used 6000 instead of 12000 for both entries of machine_max_acceleration_x and machine_max_acceleration_y. Travel stayed at 9000, extruding at 12000 and process travel at 10000. No catalog or G-code changes were made. The stock host emitted 82 progress updates. The control matched the desktop M201 and M73 command groups exactly, with 83 progress updates and 98 layer notices. Only M204 still differed among the command groups. Both host files retained identical guarded M204 output and all three warnings.
+
+From this directory use `python3 -B tests/A1MotionChecks.py Pyramid ../Pyramid.stl HOST_FILE --pyramid-profile stock` or `--pyramid-profile xy-control` with the respective quarantined host file. Both passed. The retained pre-fix host file failed the stock check for M73 and M204. Testing stock output against the control also failed as expected. The X/Y control isolates the timing difference on this fixture. It does not justify replacing the stock limits or removing export review.

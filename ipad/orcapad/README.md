@@ -159,6 +159,14 @@ bash ipad/orcapad/link-host.sh "$work/package" --package
 
 The check rotates and moves the repository STL on plate 2. A taller object remains on plate 1. It applies the A1 reference settings, slices once, rejects a wrong plate and byte count, then reads the archive through the original importer and the iPad reader. Both must recover the same bytes. The preview must contain 100 navigable layers with plate-relative extrusion coordinates. Omit the STL argument in a fresh directory for the original 8 mm shape test.
 
+For a trusted single-plate fixture generated locally by desktop 2.5.4, use the same linked test in read-only comparison mode. Supply the original standalone G-code, a new output directory and the expected layer count. This example uses the reference Pyramid. It checks both the original importer and the iPad archive reader against the original bytes, then checks the preview index. Never use untrusted archives for this engine test.
+
+```bash
+"$work/package" --read-plate "$res" "$work/Pyramid.gcode.3mf" "$work/plate_1.gcode" "$work/readback" 98
+```
+
+See the [desktop archive results](HOST_RESULTS.md#sliced-plate-readback) for the distinction between the CLI model inspector and the sliced plate importer.
+
 ## Generate the signing project
 
 Use a Mac with full Xcode selected, the iOS SDK, Homebrew Bash 4.3+, GMP, MPFR, CMake, Ninja and XcodeGen on PATH (upstream sideload.yml pins 2.46.0). Use a clean checkout for the first build. Keep the upstream Bridge caches for subsequent builds with the same toolchain.

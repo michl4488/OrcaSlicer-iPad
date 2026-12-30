@@ -7,6 +7,7 @@
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -74,7 +75,7 @@ static void import_second(orca_plater *plater, const char *path)
     check(orca_plater_instance_set(plater, object, instance.id, &instance.transform, "Rotate and move", &revision));
 }
 
-static void inspect_preview(const std::string &path, bool second, const std::string &index_path)
+static uint32_t inspect_preview(const std::string &path, bool second, const std::string &index_path)
 {
     orca_gcode *gcode = nullptr;
     check(orca_gcode_load(path.c_str(), &gcode));
@@ -110,12 +111,14 @@ static void inspect_preview(const std::string &path, bool second, const std::str
                 "plate-relative rotation or translation lost");
     }
     std::cout << "Reopened " << paths.layer_count << " layers and " << paths.segment_count << " segments.\n";
+    const auto count = paths.layer_count;
     orca_toolpath_dispose(&paths);
+    return count;
 }
 
 // Reopen with the original 3MF importer and run the toolpath reader on
-// the extracted member. This test only accepts its own local fixture.
-static void reopen(const std::string &archive, const std::string &folder, const std::string &source, bool second)
+// the extracted member. Use only trusted, locally generated fixtures.
+static uint32_t reopen(const std::string &archive, const std::string &folder, const std::string &source, bool second)
 {
     using namespace Slic3r;
     std::filesystem::create_directories(folder + "/Metadata");
@@ -135,7 +138,7 @@ static void reopen(const std::string &archive, const std::string &folder, const 
     for (auto *preset : presets) delete preset;
     require(loaded && orca && !path.empty(), "failed to reopen the sliced plate");
     match(source, path);
-    inspect_preview(path, second, folder + "/layers.csv");
+    const auto count = inspect_preview(path, second, folder + "/layers.csv");
     std::array<int64_t, 256> sizes{};
     const auto target = folder + "/preview.gcode";
     require(ipad_orca_plate_file(archive.c_str(), 0, nullptr, sizes.data(), sizes.size()) == 0 &&
@@ -144,13 +147,26 @@ static void reopen(const std::string &archive, const std::string &folder, const 
     require(ipad_orca_plate_file(archive.c_str(), 1, target.c_str(), sizes.data(), sizes.size()) == 0,
             "iPad reader failed");
     match(source, target);
+    return count;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 && argc != 5) return 2;
-    const bool second = argc == 5;
     try {
+        if (argc >= 2 && std::string(argv[1]) == "--read-plate") {
+            if (argc != 7) return 2;
+            uint32_t expected = 0;
+            const std::string layers = argv[6];
+            const auto end = layers.data() + layers.size();
+            const auto parsed = std::from_chars(layers.data(), end, expected);
+            require(parsed.ec == std::errc{} && parsed.ptr == end && expected > 0, "Invalid layer count");
+            check(orca_engine_set_resources_dir(argv[2]));
+            require(std::filesystem::create_directory(argv[5]), "Use a new readback folder");
+            require(reopen(argv[3], argv[5], argv[4], false) == expected, "Unexpected layer count");
+            return 0;
+        }
+        if (argc != 4 && argc != 5) return 2;
+        const bool second = argc == 5;
         check(orca_engine_set_resources_dir(argv[1]));
         orca_presets *bundle = nullptr;
         check(orca_presets_new(argv[2], &bundle));

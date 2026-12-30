@@ -90,7 +90,11 @@ The [editable interchange harness](orcapad/README.md#editable-3mf-interchange) p
 
 The [desktop Pyramid archive](orcapad/HOST_RESULTS.md#desktop-pyramid-archive-on-2026-12-30) passed the C++ reader and motion regression. The patched host stayed at M204 T/S ≤9000 and quarantined the output. Both sides recorded 1000C001, 10018003 and 1000C003. The real XML fixture kept the comparator in review even with identical test commands. Archive details now handle an empty printer ID, first-layer time, support and timelapse mode. Swift parsing passed.
 
-Next check the reverse path by opening a host-generated sliced plate with the desktop reader. Keep live UI checks, M201/M73 differences, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [archive checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52659996603) passed. [Sliced plate readback](orcapad/HOST_RESULTS.md#sliced-plate-readback) recovered the host Cube and both desktop Pyramid variants through the original importer and the iPad reader. CLI model inspection returned -6 on both geometry-free files. Use the actual Preview workflow for GUI validation.
+
+The [Pyramid X/Y control](orcapad/HOST_RESULTS.md#pyramid-xy-control) reproduced desktop M201 and all M73 updates while preserving the M204 guard. Stock and diagnostic regression checks passed. The pre-fix file and a mislabelled profile failed as expected.
+
+Next verify how the desktop GUI selects machine limits compared with the CLI printer-change path. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
