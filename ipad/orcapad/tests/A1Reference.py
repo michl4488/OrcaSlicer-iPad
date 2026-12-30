@@ -75,6 +75,11 @@ def exercise(root, binary, selected=None):
         if (info["settings"].get("filament_ids") != "OFoiVqVM" or
                 info.get("plate_fields", {}).get("filament.tray_info_idx") != ["GFA00"]):
             raise ValueError(f"{name} A1 filament ID mismatch")
+        if name == "Pyramid":
+            # Original 2.5.4 CLI report, including the two trailing empty entries.
+            fields = info["plate_fields"]
+            if fields["layer_filaments"] != [("", "98 99"), ("0", "0 97")] or fields.get("weight") != "1.71":
+                raise ValueError("Pyramid layer assignments or reported weight differ from DesktopPyramid.xml")
         if (not info["checksum_present"] or info.get("outside") is not False or
                 info.get("warning_count") != len(case["host_warnings"]) or info.get("bed_warning_count") != 1 or
                 info.get("timelapse_codes") != expected_pair or info["payload_sha256"] != digest(raw) or

@@ -72,6 +72,14 @@ def plate_report(archive, index, info):
                 if "value" not in items[0].attrib:
                     raise ValueError("Missing plate field value")
                 fields[key] = items[0].get("value")
+        # The writer iterates an unordered map. Compare the assignments
+        # independently of element order, keeping every inclusive range.
+        lists = plate.findall("layer_filament_lists")
+        if len(lists) > 1:
+            raise ValueError("Ambiguous layer filament lists")
+        assignments = plate.findall("layer_filament_lists/layer_filament_list")
+        fields["layer_filaments"] = sorted((item.attrib["filament_list"], item.attrib["layer_ranges"])
+                                           for item in assignments)
         fields["warnings"] = [(w.get("error_code"), w.get("level"), w.get("msg")) for w in warnings]
         filaments = plate.findall("filament")
         if len(filaments) > 256:

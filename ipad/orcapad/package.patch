@@ -14,20 +14,22 @@ diff --git a/Bridge/engine-cxx/orca_bridge.h b/Bridge/engine-cxx/orca_bridge.h
 diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.cpp
 --- a/Bridge/engine-cxx/orca_bridge.cpp
 +++ b/Bridge/engine-cxx/orca_bridge.cpp
-@@ -4,4 +4,5 @@
+@@ -4,4 +4,7 @@
  #include "orca_bridge.h"
++#include <iomanip>
++#include <locale>
  #include "orca_calibration.hpp"
 +#include <miniz.h>
 
  #include "libslic3r/MeshRepair.hpp"
-@@ -8280,4 +8281,6 @@
+@@ -8280,4 +8283,6 @@
      uint32_t thumbnail_size = 0;
      std::vector<uint8_t> thumbnail_rgba; // top-down
 +    std::shared_ptr<Slic3r::PlateData> reviewed_plate;
 +    int64_t reviewed_bytes = 0;
  };
 
-@@ -8589,4 +8592,9 @@
+@@ -8589,4 +8594,9 @@
      return orcapad_guard(operation, [&]() -> orca_result {
          OrcapadJobRegistration registration(job, print);
 +        if (job) {
@@ -37,7 +39,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +        }
          if (print.canceled())
              return orcapad_fail(ORCA_STATUS_CANCELLED, operation,
-@@ -8691,4 +8699,31 @@
+@@ -8691,4 +8701,41 @@
              }
 
 +            // iPad Orca, 2026-12-28. Preserve the desktop plate summary and
@@ -54,7 +56,17 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                summary->gcode_prediction = std::to_string(static_cast<int64_t>(
 +                    processor_result.print_statistics.modes.front().time));
 +                summary->first_layer_time = std::to_string(processor_result.initial_layer_time);
-+                summary->gcode_weight = std::to_string(print.print_statistics().total_weight);
++                // OrcaSlicer 74449c73, PartPlate.cpp:8570-8590. Use the
++                // processor's actual layer assignments and locale-neutral grams.
++                summary->toolpath_outside = processor_result.toolpath_outside;
++                summary->timelapse_warning_code = processor_result.timelapse_warning_code;
++                summary->layer_filaments = std::move(processor_result.layer_filaments);
++                if (const auto grams = print.print_statistics().total_weight; grams != 0.0) {
++                    std::ostringstream weight;
++                    weight.imbue(std::locale::classic());
++                    weight << std::fixed << std::setprecision(2) << grams;
++                    summary->gcode_weight = weight.str();
++                }
 +                summary->is_support_used = print.is_support_used();
 +                summary->is_label_object_enabled = processor_result.label_object_enabled;
 +                summary->warnings = processor_result.warnings;
@@ -69,7 +81,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
              if (accumulate) {
                  // slice-all: fold this plate into the aggregate; the final
-@@ -9215,4 +9250,45 @@
+@@ -9215,4 +9262,45 @@
  }
 
 +#include "BambuFilamentIDs.hpp"
@@ -115,7 +127,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +
  /// Desktop "Export sliced 3MF" (Plater::export_gcode_3mf, ABI v33): slices
  /// every non-empty plate (the slice-all core) and embeds each plate's
-@@ -9228,5 +9304,7 @@
+@@ -9228,5 +9316,7 @@
                                                  void *ctx,
                                                  orca_slice_job *job,
 -                                                orca_slice_report *out_report) {
@@ -124,7 +136,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                                                int64_t reviewed_bytes = 0) {
      constexpr const char *operation = "orca_plater_export_gcode_3mf";
      if (!plater)
-@@ -9290,8 +9368,10 @@
+@@ -9290,8 +9380,10 @@
                           label, ctx);
              }
 -            const orca_result sliced = orcapad_slice_plate(
@@ -139,7 +151,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
 
              auto *data = new Slic3r::PlateData();
-@@ -9301,7 +9381,26 @@
+@@ -9301,7 +9393,29 @@
              data->config = plate.config;
              data->plate_name = plate.name;
 -            data->gcode_file =
@@ -153,6 +165,9 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                data->gcode_prediction = reviewed->gcode_prediction;
 +                data->first_layer_time = reviewed->first_layer_time;
 +                data->gcode_weight = reviewed->gcode_weight;
++                data->toolpath_outside = reviewed->toolpath_outside;
++                data->timelapse_warning_code = reviewed->timelapse_warning_code;
++                data->layer_filaments = reviewed->layer_filaments;
 +                data->is_support_used = reviewed->is_support_used;
 +                data->is_label_object_enabled = reviewed->is_label_object_enabled;
 +                data->slice_filaments_info = reviewed->slice_filaments_info;
@@ -169,7 +184,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            }
              data->is_sliced_valid = true;
              // Membership by derived assignment (same as project save).
-@@ -9342,5 +9441,19 @@
+@@ -9342,5 +9456,19 @@
          params.plate_data_list = plates;
          params.config = &config;
 -        // Plate thumbnail from the job image (same as project save).
@@ -190,7 +205,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +        Slic3r::ThumbnailData plate_thumbnail;
          if (job) {
              std::lock_guard<std::mutex> lock(job->mutex);
-@@ -9348,6 +9461,6 @@
+@@ -9348,6 +9476,6 @@
                  const uint32_t size = job->thumbnail_size;
                  const std::vector<uint8_t> source = job->thumbnail_rgba;
 -                params.thumbnail_data.push_back(new Slic3r::ThumbnailData(
@@ -199,7 +214,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +                params.thumbnail_data.push_back(&plate_thumbnail);
              }
          }
-@@ -9356,11 +9469,10 @@
+@@ -9356,11 +9484,10 @@
                            Slic3r::SaveStrategy::WithGcode |
                            Slic3r::SaveStrategy::SkipModel;
 +        if (reviewed) params.strategy = params.strategy | Slic3r::SaveStrategy::SkipAuxiliary;
@@ -214,7 +229,7 @@ diff --git a/Bridge/engine-cxx/orca_bridge.cpp b/Bridge/engine-cxx/orca_bridge.c
 +            return orcapad_fail(ORCA_STATUS_IO_FAILURE, operation, "sliced 3MF failed readback");
 
          struct stat status;
-@@ -9374,4 +9486,29 @@
+@@ -9374,4 +9501,29 @@
          if (progress) progress(100, "done", ctx);
          return orcapad_ok();
 +    });

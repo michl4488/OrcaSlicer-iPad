@@ -422,6 +422,9 @@ class OfflineTests(unittest.TestCase):
         save(right, desktop, report)
         self.assertEqual(compare_exports(left, right)["changed_plate_fields"], [])
         self.assertIsNone(compare_exports(local, right)["changed_plate_fields"])
+        changed = report.replace('layer_ranges="0 97"', 'layer_ranges="1 97"')
+        save(right, desktop, changed)
+        self.assertEqual(compare_exports(left, right)["changed_plate_fields"], ["layer_filaments"])
         changed = report.replace("1039", "1035").replace("GFA00", "private-tray")
         save(right, desktop, changed)
         with redirect_stdout(StringIO()) as output:
