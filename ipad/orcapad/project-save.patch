@@ -1,0 +1,156 @@
+diff --git a/Sources/OrcaPad/App/AppEnvironment.swift b/Sources/OrcaPad/App/AppEnvironment.swift
+index e0b1756..df4924e 100644
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -231,15 +231,20 @@ final class AppEnvironment {
+         slicing.isCurrent(document: document, presets: presets)
+     }
+
+-    func saveProject(named name: String) async {
++    func saveProject(_ file: ProjectFile, replacing approved: ProjectFile.Existing?,
++                     revision: SceneRevision) async {
+         await commitPendingEdits()
++        guard document.scene?.sceneRevision == revision else {
++            status.report(.document, "The project changed. Review it and save again.")
++            return
++        }
+         guard let engine = presets.engineForSlicing, presets.isReady else {
+             status.report(.document, "save project blocked: presets are not ready")
+             return
+         }
+         let bed = presets.printVolume.map(EngineBed.init) ?? EngineBed.fallback
+         await presets.withExclusiveSession {
+-            await document.saveProject(named: name, presets: engine, bed: bed)
++            await document.saveProject(file, replacing: approved, presets: engine, bed: bed)
+         }
+     }
+
+diff --git a/Sources/OrcaPad/Features/Plate/PlateTabView.swift b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+index fd7b4dd..6cb8da3 100644
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -514,15 +514,8 @@ struct PlateTabView: View {
+         } message: {
+             Text("Opening a project replaces the objects on the plate and loads the project's printer, filament and process settings. Unsaved changes are lost.")
+         }
+-        .alert("Save project", isPresented: $savePresented) {
+-            TextField("Project name", text: $projectName)
+-            Button("Save") {
+-                let name = projectName
+-                Task { await environment.saveProject(named: name) }
+-            }
+-            Button("Cancel", role: .cancel) {}
+-        } message: {
+-            Text("Saved as a 3MF project in Files ▸ OrcaPad ▸ Projects (opens in OrcaSlicer and Bambu Studio).")
++        .sheet(isPresented: $savePresented) {
++            ProjectSaveSheet(name: projectName)
+         }
+         .fileImporter(
+             isPresented: $svgImportPresented,
+diff --git a/Sources/OrcaPad/Services/EnginePaths.swift b/Sources/OrcaPad/Services/EnginePaths.swift
+index 35d82a4..7866163 100644
+--- a/Sources/OrcaPad/Services/EnginePaths.swift
++++ b/Sources/OrcaPad/Services/EnginePaths.swift
+@@ -8,8 +8,6 @@ enum EnginePathError: Error, LocalizedError, Sendable {
+     case bundledProfilesMissing(String)
+     case importCopy(String)
+     case gcodeDirectory(String)
+-    case projectName(String)
+-    case projectDirectory(String)
+
+     var errorDescription: String? {
+         switch self {
+@@ -21,10 +19,6 @@ enum EnginePathError: Error, LocalizedError, Sendable {
+             return "import copy: \(diagnostic)"
+         case .gcodeDirectory(let diagnostic):
+             return "G-code directory: \(diagnostic)"
+-        case .projectName(let name):
+-            return "invalid project name \"\(name)\""
+-        case .projectDirectory(let diagnostic):
+-            return "project directory: \(diagnostic)"
+         }
+     }
+ }
+@@ -168,21 +162,12 @@ enum EnginePaths {
+     }
+
+     /// `Documents/Projects/<name>.3mf` (visible in Files ▸ On My iPad).
+-    static func projectURL(name: String) throws -> URL {
+-        let trimmed = (name as NSString).deletingPathExtension
+-            .trimmingCharacters(in: .whitespacesAndNewlines)
+-        guard !trimmed.isEmpty, !trimmed.contains("/") else {
+-            throw EnginePathError.projectName(name)
+-        }
+-        let fileManager = FileManager.default
+-        let directory = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+-            .appendingPathComponent("Projects", isDirectory: true)
+-        do {
+-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+-        } catch {
+-            throw EnginePathError.projectDirectory(String(reflecting: error))
+-        }
+-        return directory.appendingPathComponent(trimmed).appendingPathExtension("3mf")
++    static func projectFile(name: String) -> ProjectFile? {
++        guard let base = ProjectFile.baseName(name),
++              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
++        else { return nil }
++        return ProjectFile(url: documents.appendingPathComponent("Projects", isDirectory: true)
++            .appendingPathComponent(base + ".3mf", isDirectory: false))
+     }
+
+     /// Filesystem-safe base name for outputs derived from an object/scene
+@@ -273,7 +258,7 @@ enum EnginePaths {
+         do {
+             contents = try fileManager.contentsOfDirectory(
+                 at: directory,
+-                includingPropertiesForKeys: [.contentModificationDateKey])
++                includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles)
+         } catch {
+             // No Projects directory yet: nothing is recent (not an error —
+             // the first save creates it).
+diff --git a/Sources/OrcaPad/Stores/DocumentStore.swift b/Sources/OrcaPad/Stores/DocumentStore.swift
+index c8e90a2..d77e64c 100644
+--- a/Sources/OrcaPad/Stores/DocumentStore.swift
++++ b/Sources/OrcaPad/Stores/DocumentStore.swift
+@@ -468,7 +468,10 @@ final class DocumentStore {
+         isMutating = false
+         switch result {
+         case .success(let opened):
++            lastSavedProject = nil
+             selection = nil
++            multiSelection = []
++            clearFlattenPlanes()
+             install(opened.snapshot)
+             frameRequest += 1
+             // The whole document was replaced (see newProject): drop the
+@@ -485,7 +488,8 @@ final class DocumentStore {
+         }
+     }
+
+-    func saveProject(named name: String, presets: EnginePresets, bed: EngineBed) async {
++    func saveProject(_ file: ProjectFile, replacing approved: ProjectFile.Existing?,
++                     presets: EnginePresets, bed: EngineBed) async {
+         guard let plater, let scene, !isBusy else {
+             status.report(.document, "save project blocked: document is busy")
+             return
+@@ -500,9 +504,9 @@ final class DocumentStore {
+         }
+         isMutating = true
+         let result = await BackgroundWork.run(operation: "save project") {
+-            let url = try EnginePaths.projectURL(name: name)
+-            try plater.saveProject(path: url.path, presets: presets, thumbnail: thumbnail)
+-            return url
++            try file.save(replacing: approved) { staging in
++                try plater.saveProject(path: staging.path, presets: presets, thumbnail: thumbnail)
++            }
+         }
+         isMutating = false
+         switch result {
+@@ -875,6 +879,7 @@ final class DocumentStore {
+         switch result {
+         case .success(let fresh):
+             plater = fresh.0
++            lastSavedProject = nil
+             selection = nil
+             multiSelection = []
+             clearFlattenPlanes()

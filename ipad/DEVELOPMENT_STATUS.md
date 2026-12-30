@@ -84,7 +84,9 @@ The [timelapse editor checks](https://github.com/michl4488/OrcaSlicer-iPad/actio
 
 The [editable project regression](orcapad/tests/EditableProjectChecks.cpp) passed with the cached Linux engine and the staged plate assignment bridge. Two fresh opens preserved the second plate lock and settings, two filament slots, process and object edits, a modifier, variable heights and four paint channels. A modifier edit survived undo, redo, a failed open and recovery. This checks the bridge in both directions. Independent desktop and iPad interchange remain open.
 
-Next protect manual project saves and clear stale share targets on document replacement. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+[Manual project saves](orcapad/README.md#plate-workflow) now stage the original 3MF writer output, preserve dotted names, offer numbered copies and require confirmation before replacing an existing file. Successful project changes clear the previous Share target. Staged patch integration and arm64 Swift parsing passed. Verify Files, replacement, cancellation and sharing in the running app.
+
+Next compare an independently saved desktop project with the editable fixture, including multi-plate geometry and overrides. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

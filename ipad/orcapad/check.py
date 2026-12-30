@@ -418,7 +418,13 @@ def check_session_revision(client):
                 "guard written else { return }", "guard stamp != lastAutosaveRevision",
                 "SessionArchive.retainFailedRestore(url)"])
     check_text(client / "Stores/DocumentStore.swift",
-               ["SessionArchive.write(to: url)", "plater.saveProject(path: staging.path"])
+               ["SessionArchive.write(to: url)", "plater.saveProject(path: staging.path",
+                "try file.save(replacing: approved)", "lastSavedProject = nil"],
+               ["plater.saveProject(path: url.path"])
+    check_text(app / "ProjectSaveSheet.swift",
+               ["Save a Copy", "project.save.replace", "presenting: replacement"])
+    check_text(client / "Features/Plate/PlateTabView.swift", ["ProjectSaveSheet(name: projectName)"])
+    check_text(client / "Services/EnginePaths.swift", ["ProjectFile.baseName(name)", ".skipsHiddenFiles"])
     check_text(app / "SessionRevision.swift",
                ["document: documentID.rawValue, revision: revision.rawValue",
                 "rename(temporary.path, destination.path)", "FilesCopyPicker(copy: copy)"])

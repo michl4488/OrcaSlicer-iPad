@@ -53,3 +53,55 @@ func exerciseArchive() throws {
     precondition(available[0].bytes == Int64(next.count))
 }
 try exerciseArchive()
+
+func exerciseProjectFiles() throws {
+    precondition(ProjectFile.baseName("  Cabinet.v2.3MF ") == "Cabinet.v2")
+    precondition(ProjectFile.baseName("Plate 0.4") == "Plate 0.4")
+    for invalid in ["", "  ", ".", "..", ".3mf", ".hidden", "../outside", "A/B", "A:B",
+                    "bad\u{0}name", "sliced.GCODE.3mf", "part.3mf.3mf", String(repeating: "A", count: 252)] {
+        precondition(ProjectFile.baseName(invalid) == nil)
+    }
+
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    let project = ProjectFile(url: root.appendingPathComponent("Cabinet.v2.3mf"))
+    let first = Data("saved".utf8)
+    let second = Data("second".utf8)
+    let originalURL = try project.save { try first.write(to: $0) }
+    precondition(originalURL == project.url)
+    guard let approved = project.existing else { preconditionFailure("Missing project") }
+    let copy = try project.save { try second.write(to: $0) }
+    let another = try project.save { try second.write(to: $0) }
+    precondition(copy.lastPathComponent == "Cabinet.v2 (2).3mf")
+    precondition(another.lastPathComponent == "Cabinet.v2 (3).3mf")
+    do {
+        _ = try project.save(replacing: approved) { staging in
+            try second.write(to: staging)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        preconditionFailure("Partial project installed")
+    } catch let error as CocoaError where error.code == .fileWriteOutOfSpace {}
+    let unchanged = try Data(contentsOf: project.url)
+    precondition(unchanged == first)
+    _ = try project.save(replacing: approved) { try second.write(to: $0) }
+    do {
+        _ = try project.save(replacing: approved) { try first.write(to: $0) }
+        preconditionFailure("Stale replacement accepted")
+    } catch let error as CocoaError where error.code == .fileWriteFileExists {}
+    guard let current = project.existing else { preconditionFailure("Missing replacement") }
+    do {
+        _ = try project.save(replacing: current) { staging in
+            try first.write(to: staging)
+            try Data("external".utf8).write(to: project.url, options: .atomic)
+        }
+        preconditionFailure("External file change ignored")
+    } catch let error as CocoaError where error.code == .fileWriteFileExists {}
+    let entries = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+    precondition(entries.count == 3)
+    for entry in entries {
+        let bytes = try Data(contentsOf: entry)
+        precondition(bytes == (entry.lastPathComponent == originalURL.lastPathComponent ? Data("external".utf8) : second))
+    }
+}
+try exerciseProjectFiles()
