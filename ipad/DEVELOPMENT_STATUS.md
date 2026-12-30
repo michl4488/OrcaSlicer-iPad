@@ -112,7 +112,7 @@ The [last Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/run
 
 The [A1 regression commit passed Linux CI](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52734913856). Local Simulator project generation and optional XCFramework reuse are available for the M4 handoff. Shell syntax, the non-arm64 rejection, source fingerprinting and a fixture test for reuse, changes and corruption passed. The staged integration check covered 14,951 JSON files and parsed 129 Swift sources for iOS 17, including touch and Pencil wiring. Xcode generation, Apple linking and UI behavior are unverified.
 
-Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52735353434) and [ShellCheck](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52735353536) passed for b57c490a. Next follow the [Mac mini handoff](MAC_HANDOFF.md) and compare the Simulator Cube with an independent 2.5.4 GUI export before the other fixtures. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 
