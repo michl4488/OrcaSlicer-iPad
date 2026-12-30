@@ -42,6 +42,7 @@ case "${2:-}" in
     --filament-library) test_source=FilamentLibraryChecks ;;
     --source-lines) test_source=SourceLineChecks ;;
     --plate-rows) test_source=PlateRowChecks ;;
+    --editable-project) test_source=EditableProjectChecks ;;
     --belt-limits) engine_test=true; test_source=BeltLimitChecks ;;
     --belt) engine_test=true; test_source=BeltChecks ;;
     *) test_source="" ;;

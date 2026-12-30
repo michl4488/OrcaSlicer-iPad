@@ -82,7 +82,9 @@ The offline A1 heater audit found first-layer targets of 220 °C and 65 °C and 
 
 The [timelapse editor checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52641433472) passed on GitHub. Sliced 3MF reports now recognize the two original timelapse levels per plate and keep all warning records. Five offline tests covered synthetic multi-plate data, invalid ownership and command review. The retained Cube archive matched its plain readback with 1000C001 and no timelapse warning. The Pyramid pair was tested with fixtures, not a desktop-generated Pyramid archive.
 
-Next inspect the editable 3MF round trip for multiple plates, process overrides, painting and modifiers. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [editable project regression](orcapad/tests/EditableProjectChecks.cpp) passed with the cached Linux engine and the staged plate assignment bridge. Two fresh opens preserved the second plate lock and settings, two filament slots, process and object edits, a modifier, variable heights and four paint channels. A modifier edit survived undo, redo, a failed open and recovery. This checks the bridge in both directions. Independent desktop and iPad interchange remain open.
+
+Next protect manual project saves and clear stale share targets on document replacement. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

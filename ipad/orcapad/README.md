@@ -81,6 +81,8 @@ bash ipad/orcapad/link-host.sh "$work/overhang" --overhang-import
 bash ipad/orcapad/tests/filament-library.sh "$work/overhang"
 bash ipad/orcapad/link-host.sh "$work/rows" --plate-rows
 "$work/rows"
+bash ipad/orcapad/link-host.sh "$work/project" --editable-project
+bash ipad/orcapad/tests/filament-library.sh "$work/project"
 ```
 
 ### Pencil stroke regression

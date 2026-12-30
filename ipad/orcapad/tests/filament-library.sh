@@ -3,7 +3,7 @@
 # Exercise the same staged library as the offline app. Do not write to the checkout.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-exe="${1:?pass the executable linked with --filament-library or --overhang-import}"
+exe="${1:?pass the executable linked with --filament-library, --overhang-import or --editable-project}"
 [[ -x "$exe" ]]
 work="$(mktemp -d "${TMPDIR:-/tmp}/ipad-filament.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
