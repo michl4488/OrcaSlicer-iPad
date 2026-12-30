@@ -131,6 +131,34 @@ jobs:
           persist-credentials: false
       - name: Build the pinned arm64 XCFramework and unsigned iPad Orca app
         run: sh ipad/check-mac.sh
+      - name: Check and stage the unsigned device IPA
+        if: github.repository == 'michl4488/OrcaSlicer-iPad' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(ipad/.build/orcapad/client.*/output/iPad-Orca-*-unsigned.ipa)
+          [[ ${#files[@]} == 1 ]] || { echo "Expected exactly one unsigned IPA"; exit 1; }
+          unzip -tq "${files[0]}"
+          entries=$(unzip -Z1 "${files[0]}")
+          grep -Fxq 'Payload/iPad Orca.app/Info.plist' <<< "$entries"
+          if grep -Ei '(^|/)(_CodeSignature/|[^/]*[.]mobileprovision$)' <<< "$entries"; then
+            echo "Refusing to upload an app with signing data"
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/ipad-unsigned"
+          cp "${files[0]}" "$RUNNER_TEMP/ipad-unsigned/"
+          cd "$RUNNER_TEMP/ipad-unsigned"
+          shasum -a 256 *.ipa > SHA256SUMS
+      - name: Upload unsigned iPad Orca and checksum
+        if: github.repository == 'michl4488/OrcaSlicer-iPad' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipad-unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ipad-unsigned/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   screenshots:
     name: Offline iPad Simulator screenshots
