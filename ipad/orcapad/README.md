@@ -85,6 +85,10 @@ bash ipad/orcapad/link-host.sh "$work/project" --editable-project
 bash ipad/orcapad/tests/filament-library.sh "$work/project"
 ```
 
+### Editable 3MF interchange
+
+After linking the project check above, run `bash ipad/orcapad/tests/project-interchange.sh "$work/project" /path/to/orca-slicer` on Linux with a trusted offline OrcaSlicer 2.5.4 CLI or wrapper. The harness uses temporary profile directories. It asks the desktop writer to re-save both the original two-plate project and the bridge edit without arranging or orienting the models. The host checks both files against fresh engine state, including placement, volume bounds and painted triangles. This does not test the desktop GUI or an iPad installation.
+
 ### Pencil stroke regression
 
 With the existing Linux host archive and dependencies available, run the focused check below. Use the same compiler and library paths as the host contracts. The helper links a temporary copy of the patched bridge against the cached engine. It does not rebuild the engine or change the upstream archive.

@@ -86,7 +86,9 @@ The [editable project regression](orcapad/tests/EditableProjectChecks.cpp) passe
 
 [Manual project saves](orcapad/README.md#plate-workflow) now stage the original 3MF writer output, preserve dotted names, offer numbered copies and require confirmation before replacing an existing file. Successful project changes clear the previous Share target. Staged patch integration and arm64 Swift parsing passed. Verify Files, replacement, cancellation and sharing in the running app.
 
-Next compare an independently saved desktop project with the editable fixture, including multi-plate geometry and overrides. Keep the desktop-generated Pyramid archive and live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [editable interchange harness](orcapad/README.md#editable-3mf-interchange) passed on 30 December with the verified Ubuntu x86-64 OrcaSlicer 2.5.4 AppImage binary running without network access. The desktop writer split the project into separate model files. Fresh Linux bridge sessions recovered both plate assignments, profile names, filament slots, transforms, bounds, height profile and all four paint channels. The modifier changed from 63% to 42% and survived the second desktop save. This covers the CLI and host bridge only.
+
+Next check the desktop-generated Pyramid archive and its recorded warnings. Keep live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

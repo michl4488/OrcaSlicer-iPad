@@ -91,7 +91,9 @@ static Json inspect(orca_plater *p, orca_presets *bundle, const char *density)
     require(read(dump).at("sparse_infill_density") == "19%", "Process override lost");
     orca_filament_slots slots{};
     check(orca_presets_filament_slots(bundle, &slots));
-    require(slots.count == 2 && std::string(slots.colours[1].data) == "#123456", "Filament slots changed");
+    require(slots.count == 2 && std::string(slots.colours[1].data) == "#123456" &&
+            std::string(slots.preset_names[0].data) == "Bambu PLA Basic @BBL A1" &&
+            std::string(slots.preset_names[1].data) == "Bambu PLA Basic @BBL A1", "Filament slots changed");
     orca_filament_slots_dispose(&slots);
     const auto &control = scene.objects[0];
     const auto &cube = scene.objects[1];
@@ -110,7 +112,27 @@ static Json inspect(orca_plater *p, orca_presets *bundle, const char *density)
     require(count == std::size(heights) && std::equal(pairs, pairs + count, heights,
             [](double a, double b) { return std::abs(a - b) < 1e-6; }), "Height profile changed");
     orca_height_profile_dispose(pairs);
-    Json paint = Json::array();
+    Json result;
+    for (int kind : {0, 2}) {
+        check(orca_presets_current(bundle, kind, &dump));
+        result["presets"].push_back(std::string(dump.data));
+        orca_owned_string_dispose(&dump);
+    }
+    // Object IDs and model-part paths can change in a desktop split-model archive.
+    // Compare placement, dimensions and painted world triangles to 0.001 mm.
+    for (const auto *object : {&control, &cube}) {
+        const auto &instance = object->instances[0];
+        require(instance.printable && !instance.mirrored, "Printable state or orientation changed");
+        for (double value : instance.matrix)
+            result["transforms"].push_back(std::lround(1000 * value));
+        for (int i = 0; i < object->volume_count; ++i) {
+            const auto &volume = object->volumes[i];
+            for (int axis = 0; axis < 3; ++axis) {
+                result["bounds"].push_back(std::lround(1000 * volume.bbox_min[axis]));
+                result["bounds"].push_back(std::lround(1000 * volume.bbox_max[axis]));
+            }
+        }
+    }
     for (uint8_t layer = 0; layer <= ORCA_PAINT_FUZZY; ++layer) {
         orca_paint_mesh mesh{};
         check(orca_plater_volume_paint(p, cube.id, cube.volumes[0].id, layer, &mesh));
@@ -124,14 +146,14 @@ static Json inspect(orca_plater *p, orca_presets *bundle, const char *density)
         }
         orca_paint_mesh_dispose(&mesh);
         std::sort(triangles.begin(), triangles.end());
-        paint.push_back(triangles);
+        result["paint"].push_back(triangles);
     }
-    return paint;
+    return result;
 }
 
 int main(int argc, char **argv)
 try {
-    require(argc == 3, "Expected Resources and a disposable preset directory");
+    require(argc >= 3 && argc <= 5, "Expected Resources, disposable preset directory and optional desktop files");
     check(orca_engine_set_resources_dir(argv[1]));
     std::filesystem::path path;
     Json expected;
@@ -149,11 +171,17 @@ try {
             seed(p, bundle);
             expected = inspect(p, bundle, "63%");
         } else {
+            // Optional desktop re-exports of the original project and its edited recovery.
+            if (argc > 2 + pass) path = argv[2 + pass];
             orca_project_info info{};
             check(orca_project_open(p, bundle, path.c_str(), &info));
             require(info.config_applied && info.plate_count == 2 && info.object_count == 2,
                     "Project opened without settings or geometry");
-            require(inspect(p, bundle, pass == 1 ? "63%" : "42%") == expected, "Painted facets changed");
+            const auto actual = inspect(p, bundle, pass == 1 ? "63%" : "42%");
+            require(actual.at("presets") == expected.at("presets"), "Printer or process changed");
+            require(actual.at("transforms") == expected.at("transforms"), "Placement changed");
+            require(actual.at("bounds") == expected.at("bounds"), "Volume bounds changed");
+            require(actual.at("paint") == expected.at("paint"), "Painted facets changed");
             if (pass == 1) {
                 Scene opened(p);
                 const auto &cube = opened.objects[1];
