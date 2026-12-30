@@ -1,8 +1,8 @@
 # iPad Orca on the Mac mini M4
 
-**0.0.7 (build 7)** · [Handoff code b57c490a](https://github.com/michl4488/OrcaSlicer-iPad/commit/b57c490ae716ea922901770167e4d14f23b6d917) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
+**0.0.7 (build 7)** · [Handoff code f9e9e6ff](https://github.com/michl4488/OrcaSlicer-iPad/commit/f9e9e6ff94a35de589d32b41ada52afca13ce281) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
 
-Work on current `main`. Record `git rev-parse HEAD` for every comparison. The Linux bridge matched the recorded desktop CLI motion on all four fixtures. Three archives reopened byte for byte. Pyramid stayed blocked. **0.0.8 is open** pending stock desktop GUI comparison, limits review and running-client checks. The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. The [Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52735353434) passed. The new local modes still need Apple verification.
+Work on current `main`. Record `git rev-parse HEAD` for every comparison. The Linux bridge matched the recorded desktop CLI motion on all four fixtures. All four host archives reopened byte for byte after the [Pyramid fix](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review). **0.0.8 is open** pending stock desktop GUI comparison, limits review and running-client checks. The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. The [Linux checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52745037534) passed. The new local modes still need Apple verification.
 
 ## First session
 
@@ -77,7 +77,7 @@ mkdir "$RUN/gui" "$RUN/simulator"
 
 - In each app import Cube, Pyramid, Step and Hollow separately from this folder. Use stock **Bambu Lab A1 0.4 nozzle**, **Textured PEI Plate**, **Bambu PLA Basic @BBL A1**, **0.20mm Standard @BBL A1**, 15% Gyroid, one slot, supports and prime tower off. Center at X128 Y128, original scale and orientation. Leave timelapse and limits unchanged. Use the JSON files only for CLI controls. Use the same filenames. Record versions, profile revisions and every warning.
 - Check touch transforms, camera gestures, support painting and blocking, seam, color, variable layers, undo, pressure fallback and tool selection. Reset edits before the reference slice. Inspect real layers and compare the UI with [the design](docs/ui-preview.png). Physical pressure and double-tap belong to 0.0.9.
-- Save eligible raw and sliced files from **one slice** via File → Export. Reopen both from Files. Check layer navigation, times, material and warning records. Test cancellation and stale-slice rejection. Keep 1000C001 visible (65 °C bed versus 45 °C threshold). On Pyramid verify the additional 10018003 and 1000C003 block export. Record the block and inspect Preview. Never force a file. Compare each available pair using matching base names.
+- Save eligible raw and sliced files from **one slice** via File → Export. Reopen both from Files. Check layer navigation, times, material and warning records. Test cancellation and stale-slice rejection. Keep 1000C001 visible (65 °C bed versus 45 °C threshold). On Pyramid verify both 10018003 and 1000C003 are visible and saving requires explicit acknowledgement of the surface risk. Reopen the sheet to check the acknowledgement resets. Test both formats and add `--expect-timelapse` below for Pyramid. Any unrelated critical warning must still block export. Compare each available pair using matching base names.
 
 ```bash
 m=Cube

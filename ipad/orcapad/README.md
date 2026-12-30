@@ -268,7 +268,7 @@ Run all four steps on a physical iPad for **0.0.9**. Steps 2–4 repeat the earl
 
 Open **File → Plate workflow…** or press **Shift-Command-R**. Import an STL and reopen the workflow. Compare printable and excluded instances with **Objects**. An instance outside every plate must not count toward the active plate. Choose the active plate, review the printer, process, filament slots and plate type, then use **Slice plate**.
 
-After slicing, open a different G-code file in Preview. Switching tabs should keep that file. **Show sliced layers** in the workflow should restore the current local job. Critical warnings must remain visible and prevent export. Use **Export G-code…** only for an eligible single plate. Replacing the project or changing a setting should mark the old preview stale, even if the new project has the same revision number.
+After slicing, open a different G-code file in Preview. Switching tabs should keep that file. **Show sliced layers** in the workflow should restore the current local job. Blocking errors must remain visible and prevent export. Check the [timelapse review](#review-traditional-timelapse) separately. Use **Export G-code…** only for an eligible single plate. Replacing the project or changing a setting should mark the old preview stale, even if the new project has the same revision number.
 
 Use **File → Save project…** with a name such as `Cabinet.v2`. Check that Files shows `Cabinet.v2.3mf` in Projects. Save again with **Save a Copy** and verify that both files open independently. Cancel **Replace…** once, then confirm replacement of the intended file. Opening a different project or starting a new one should clear the old Share target. Compare both saved projects in desktop OrcaSlicer before relying on interchange.
 

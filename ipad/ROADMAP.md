@@ -88,7 +88,7 @@ On a signed device, run the [touch, profile and preview checks](orcapad/README.m
 
 ## What remains before release
 
-Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references and three package round trips. Pyramid remained blocked. The next 0.0.8 evidence must distinguish desktop GUI output from CLI reductions and Simulator output from device tests.
+Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references. The [Pyramid follow-up](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review) completed the fourth host package round trip. The next 0.0.8 evidence must distinguish desktop GUI output from CLI reductions and Simulator output from device tests.
 
 - [ ] Run a signed build on the reference iPad. Import an STL and inspect layers, travel and material estimates. Record the device, iPadOS version and build.
 - [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. The [aligned Cube control](orcapad/HOST_RESULTS.md#a1-acceleration-controls) matched all commands. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
