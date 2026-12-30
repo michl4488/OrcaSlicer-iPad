@@ -184,7 +184,9 @@ def check_plate_package(client):
     check_text(client / "Services/GcodeExport.swift", [
         "slice.exportFormat", "GcodeExport.filename(name, format: format)", "outcome.packageJob",
         "document.finishSlicing()", "presets.withExclusiveSession", "input.plater.packagePlate(",
-        "input.snapshot.sceneRevision == outcome.sourceRevision", "environment.gcodeExport?.id == request.id"],
+        "input.snapshot.sceneRevision == outcome.sourceRevision", "environment.gcodeExport?.id == request.id",
+        "outcome.result.warnings.filter { $0.source == .gcode }", "EngineGcode.sliceInfo(path: destination.path)",
+        "guard ArchivePlateInfo.matchesLocalReport(metadata, expected: expected) else", "throw PackageError.plateReport"],
         ["exportGcode3mfPlate(", "exportGcode3mfCurrentPlate("])
 
 

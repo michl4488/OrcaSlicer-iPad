@@ -93,6 +93,29 @@ archiveReportChecks()
 func desktopPyramidChecks() throws {
     let source = URL(fileURLWithPath: "tests/DesktopPyramid.xml")
     let data = try Data(contentsOf: source)
+    let expected: [ArchivePlateInfo.Warning] = [
+        .fromBridge(code: "bed_temperature_too_high_than_filament", message: "1000C001", level: 2),
+        .fromBridge(code: "not_support_traditional_timelapse", message: "10018003", level: 2),
+        .fromBridge(code: "not_support_traditional_timelapse", message: "1000C003", level: 2)
+    ]
+    precondition(ArchivePlateInfo.matchesLocalReport(data, expected: expected))
+    precondition(!ArchivePlateInfo.matchesLocalReport(nil, expected: []))
+    precondition(!ArchivePlateInfo.matchesLocalReport(data, expected: Array(expected.dropFirst())))
+    precondition(!ArchivePlateInfo.matchesLocalReport(data, expected: expected + [expected[0]]))
+    let text = String(decoding: data, as: UTF8.self)
+    for (before, after) in [
+        ("10018003", "1000C003"), ("1000C001", "1000C002"),
+        ("level=\"3\"", "level=\"2\""), ("not_support_traditional_timelapse", "other"),
+        ("outside\" value=\"false", "outside\" value=\"true"), ("outside", "missing"),
+        ("index\" value=\"1", "index\" value=\"2"),
+        ("</config>", "<plate><metadata key=\"index\" value=\"2\"/></plate></config>")
+    ] {
+        let changed = text.replacingOccurrences(of: before, with: after)
+        precondition(changed != text && !ArchivePlateInfo.matchesLocalReport(Data(changed.utf8), expected: expected))
+    }
+    let empty = "<config><plate><metadata key=\"index\" value=\"1\"/><metadata key=\"outside\" value=\"false\"/></plate></config>"
+    precondition(ArchivePlateInfo.matchesLocalReport(Data(empty.utf8), expected: []))
+    precondition(!ArchivePlateInfo.matchesLocalReport(Data(empty.utf8), expected: expected))
     let plates = ArchivePlateInfo.read(data)
     guard plates.count == 1, let info = plates[1] else { preconditionFailure("Missing desktop plate") }
     precondition(info.needsReview && info.heading == "Warnings (3)" && info.outside == false)

@@ -9,10 +9,19 @@ import FoundationXML
 /// Archive metadata is descriptive only. Never use it to authorize an export
 /// or substitute it for the locally generated engine report.
 struct ArchivePlateInfo: Sendable {
-    struct Warning: Sendable {
+    struct Warning: Sendable, Equatable {
         let code: String
         let message: String
         let level: String
+
+        // ABI 45 exposes warning.msg as code and warning.error_code as message.
+        // It collapses levels 2 and 3. Restore the original 2.5.4 levels for
+        // the reviewable warnings before comparing with bbs_3mf.cpp output.
+        static func fromBridge(code: String, message: String, level: Int32) -> Self {
+            let original = level == 2 && (message == "1000C001" || message == "1000C003")
+                ? "3" : String(level)
+            return Self(code: message, message: code, level: original)
+        }
 
         // Original archive levels differ from the live ABI 45 levels.
         var traditionalTimelapse: Bool {
@@ -64,6 +73,14 @@ struct ArchivePlateInfo: Sendable {
         if warnings.count == 1 && warnings.contains(where: { $0.code == "1000C001" }) { return "Review 1000C001" }
         if !warnings.isEmpty { return "Warnings (\(warnings.count))" }
         return outside == nil ? "Bounds unknown" : "Plate details"
+    }
+
+    // The local writer exports one plate as index 1, in processor warning order.
+    // This is an additional integrity check after the live export decision.
+    static func matchesLocalReport(_ data: Data?, expected: [Warning]) -> Bool {
+        let reports = read(data)
+        guard reports.count == 1, let plate = reports[1], plate.outside == false else { return false }
+        return plate.warnings == expected
     }
 
     static func read(_ data: Data?) -> [Int: Self] {

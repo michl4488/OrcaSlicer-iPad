@@ -1946,12 +1946,16 @@ struct GcodeExportReview: View {
             guard !Task.isCancelled, current != nil, reviewed(outcome), environment.exportBlocker(for: outcome) == nil,
                   environment.gcodeExport?.id == request.id else { return }
             copy = item
+        } catch PackageError.plateReport {
+            failure = "Could not verify the sliced 3MF plate bounds and warnings. Nothing was saved. Slice again."
         } catch {
             failure = format == .plain
                 ? "Could not verify the G-code copy. Check available storage and slice again."
                 : "Could not create or verify the sliced 3MF. Check available storage and slice the active plate again."
         }
     }
+
+    private enum PackageError: Error { case plateReport }
 
     private func package(_ outcome: CompletedSlice, name: String) async throws -> GcodeCopy {
         let document = environment.document
@@ -1964,13 +1968,23 @@ struct GcodeExportReview: View {
               input.snapshot.currentPlate == plate else { throw CocoaError(.fileReadCorruptFile) }
         let source = outcome.outputURL
         let bytes = outcome.result.gcodeBytes
+        // Only processor warnings are serialized. Validation and step warnings
+        // remain part of the live review, never inferred from the archive.
+        let expected = outcome.result.warnings.filter { $0.source == .gcode }.map {
+            ArchivePlateInfo.Warning.fromBridge(code: $0.code, message: $0.message, level: $0.level.rawValue)
+        }
         var result: Result<GcodeCopy, Error>?
         await presets.withExclusiveSession {
             result = await Task.detached(priority: .userInitiated) {
                 guard GcodeExport.matchesReport(source, bytes: bytes) else { throw CocoaError(.fileReadCorruptFile) }
                 return try GcodeCopy.package(name: name) { destination in
-                    try input.plater.packagePlate(index: plate, source: source.path, bytes: bytes,
-                                                  destination: destination.path, presets: engine, job: job)
+                    let size = try input.plater.packagePlate(index: plate, source: source.path, bytes: bytes,
+                                                             destination: destination.path, presets: engine, job: job)
+                    let metadata = EngineGcode.sliceInfo(path: destination.path)
+                    guard ArchivePlateInfo.matchesLocalReport(metadata, expected: expected) else {
+                        throw PackageError.plateReport
+                    }
+                    return size
                 }
             }.result
         }
