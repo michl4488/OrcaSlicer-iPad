@@ -88,7 +88,9 @@ The [editable project regression](orcapad/tests/EditableProjectChecks.cpp) passe
 
 The [editable interchange harness](orcapad/README.md#editable-3mf-interchange) passed on 30 December with the verified Ubuntu x86-64 OrcaSlicer 2.5.4 AppImage binary running without network access. The desktop writer split the project into separate model files. Fresh Linux bridge sessions recovered both plate assignments, profile names, filament slots, transforms, bounds, height profile and all four paint channels. The modifier changed from 63% to 42% and survived the second desktop save. This covers the CLI and host bridge only.
 
-Next check the desktop-generated Pyramid archive and its recorded warnings. Keep live UI checks open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [desktop Pyramid archive](orcapad/HOST_RESULTS.md#desktop-pyramid-archive-on-2026-12-30) passed the C++ reader and motion regression. The patched host stayed at M204 T/S ≤9000 and quarantined the output. Both sides recorded 1000C001, 10018003 and 1000C003. The real XML fixture kept the comparator in review even with identical test commands. Archive details now handle an empty printer ID, first-layer time, support and timelapse mode. Swift parsing passed.
+
+Next check the reverse path by opening a host-generated sliced plate with the desktop reader. Keep live UI checks, M201/M73 differences, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

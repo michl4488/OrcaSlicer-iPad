@@ -26,7 +26,26 @@ struct ArchivePlateInfo: Sendable {
         let grams: String
     }
 
+    // OrcaSlicer 2.5.4, PrintConfig.hpp and Format/bbs_3mf.cpp.
+    // -1 is written when NOT_GENERATE_TIMELAPSE is present.
+    enum Timelapse: String, Sendable {
+        case unavailable = "-1"
+        case traditional = "0"
+        case smooth = "1"
+
+        var title: String {
+            switch self {
+            case .unavailable: "Not generated"
+            case .traditional: "Traditional"
+            case .smooth: "Smooth"
+            }
+        }
+    }
+
     var machine: String?
+    var timelapse: Timelapse?
+    var firstLayerSeconds: Double?
+    var supports: Bool?
     var nozzle: String?
     var seconds: Double?
     var grams: Double?
@@ -97,16 +116,25 @@ private final class PlateInfoReader: NSObject, XMLParserDelegate {
         switch name {
         case "metadata":
             guard let key = values["key"], let value = values["value"] else { return }
-            guard ["index", "prediction", "weight", "outside", "printer_model_id", "nozzle_diameters"].contains(key)
+            guard ["index", "prediction", "weight", "outside", "printer_model_id", "nozzle_diameters",
+                   "first_layer_time", "support_used", "timelapse_type"].contains(key)
             else { return }
             guard keys.insert(key).inserted, value.utf8.count <= 256 else { return reject(parser) }
             switch key {
-            case "index": plate = Int(value)
+            case "index":
+                guard let index = Int(value), String(index) == value else { return reject(parser) }
+                plate = index
+            case "first_layer_time": entry.firstLayerSeconds = number(value)
+            case "support_used": entry.supports = ["true": true, "false": false][value.lowercased()]
+            case "timelapse_type": entry.timelapse = ArchivePlateInfo.Timelapse(rawValue: value)
             case "prediction": entry.seconds = number(value)
             case "weight": entry.grams = number(value)
             case "outside": entry.outside = ["true": true, "false": false][value.lowercased()]
-            case "printer_model_id": entry.machine = value
-            case "nozzle_diameters": entry.nozzle = value
+            case "printer_model_id", "nozzle_diameters":
+                let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { return }
+                if key == "printer_model_id" { entry.machine = text }
+                else { entry.nozzle = text }
             default: break
             }
         case "warning":
@@ -418,6 +446,13 @@ struct ArchiveReportButton: View {
                             Section("Slice estimates") {
                                 LabeledContent("Printer model ID", value: report.machine ?? "Unknown")
                                 LabeledContent("Nozzle (mm)", value: report.nozzle ?? "Unknown")
+                                LabeledContent("Timelapse", value: report.timelapse?.title ?? "Unknown")
+                                if let supports = report.supports {
+                                    LabeledContent("Support used", value: supports ? "Yes" : "No")
+                                }
+                                if let first = report.firstLayerSeconds {
+                                    LabeledContent("First layer time", value: String(format: "%.1f min", first / 60))
+                                }
                                 if let seconds = report.seconds {
                                     LabeledContent("Print time", value: String(format: "%.1f min", seconds / 60))
                                 }

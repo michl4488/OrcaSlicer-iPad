@@ -88,3 +88,32 @@ func archiveReportChecks() {
     print("Sliced 3MF report, warning isolation and malformed metadata checks passed.")
 }
 archiveReportChecks()
+
+// Real report from the official 2.5.4 CLI. No model or print commands are needed.
+func desktopPyramidChecks() throws {
+    let source = URL(fileURLWithPath: "tests/DesktopPyramid.xml")
+    let data = try Data(contentsOf: source)
+    let plates = ArchivePlateInfo.read(data)
+    guard plates.count == 1, let info = plates[1] else { preconditionFailure("Missing desktop plate") }
+    precondition(info.needsReview && info.heading == "Warnings (3)" && info.outside == false)
+    precondition(info.warnings.map(\.code) == ["1000C001", "10018003", "1000C003"])
+    precondition(info.warnings.map(\.level) == ["3", "2", "3"])
+    precondition(info.timelapseCodes == ["10018003", "1000C003"])
+    precondition(info.machine == nil && info.nozzle == "0.4")
+    precondition(info.seconds == 1039 && info.firstLayerSeconds == 399.412994)
+    precondition(info.timelapse == .traditional && info.supports == false)
+    precondition(info.grams == 1.71 && info.filaments.first?.type == "PLA")
+    let original = String(decoding: data, as: UTF8.self)
+    func edited(_ old: String, _ replacement: String) -> [Int: ArchivePlateInfo] {
+        ArchivePlateInfo.read(Data(original.replacingOccurrences(of: old, with: replacement).utf8))
+    }
+    precondition(edited("399.412994", "inf")[1]?.firstLayerSeconds == nil)
+    precondition(edited("index\" value=\"1", "index\" value=\"01").isEmpty)
+    precondition(edited("support_used\" value=\"false", "support_used\" value=\"other")[1]?.supports == nil)
+    for (value, label) in [("-1", "Not generated"), ("1", "Smooth"), ("7", "")] {
+        let changed = edited("timelapse_type\" value=\"0", "timelapse_type\" value=\"\(value)")
+        precondition((changed[1]?.timelapse?.title ?? "") == label)
+        precondition(changed[1]?.warnings.count == 3 && changed[1]?.needsReview == true)
+    }
+}
+try desktopPyramidChecks()

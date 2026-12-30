@@ -280,6 +280,25 @@ class OfflineTests(unittest.TestCase):
         self.assertTrue(parsed["inputs"]["desktop"]["outside"])
         self.assertEqual(set(self.root.iterdir()), {machine, plain})
 
+    def test_desktop_pyramid_report(self):
+        # Isolate the real desktop warning report from any toolpath differences.
+        archive = self.root / "Pyramid.gcode.3mf"
+        plain = self.root / "same.gcode"
+        plain.write_text(self.sample())
+        report = Path(__file__).parent / "tests/DesktopPyramid.xml"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(plain, "Metadata/plate_1.gcode")
+            z.write(report, "Metadata/slice_info.config")
+        result = compare_exports(plain, archive, host=True)
+        self.assertEqual(result["differences"], [])
+        self.assertEqual(result["comparison"], "review")
+        self.assertFalse(result["printer_limits_verified"])
+        plate = result["inputs"]["desktop"]
+        self.assertEqual(plate["warning_count"], 3)
+        self.assertTrue(plate["warning_marker"])
+        self.assertEqual(plate["timelapse_codes"], ["10018003", "1000C003"])
+        self.assertIs(plate["outside"], False)
+
     def test_selected_plate_timelapse(self):
         machine = self.root / "warnings.gcode.3mf"
         plain = self.root / "desktop.gcode"

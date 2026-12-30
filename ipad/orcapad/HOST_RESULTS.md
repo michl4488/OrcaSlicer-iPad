@@ -109,3 +109,18 @@ Linux x86_64, 2026-12-30. The retained Cube, its earlier [material controls](#a1
 All ended retracted. Both heaters had unconditional final-layer shutdown commands. The first-layer requests were 220 °C at the nozzle and 65 °C at the bed. The H parameter of M109 S220 H300 was checked separately from S. The conditional wait, conditional XY and calibration, 1000C001, and the known desktop acceleration differences still require review. The retained pre-fix Cube also preserves the original M204 violations. The fresh runs had no M204 limit findings.
 
 Pyramid also raised 10018003 and 1000C003. The [pinned processor](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8505-L8515) emits both for unsupported traditional timelapse. The [bridge](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/Bridge/engine-cxx/orca_bridge.cpp#L8624-L8632) maps both levels to critical. Neither was suppressed. All test outputs remained diagnostic only.
+
+### Desktop Pyramid archive on 2026-12-30
+
+The [2.5.4 Ubuntu 24.04 x86-64 AppImage](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4) matched the published SHA-256 `aea86c5739040cec064a9e39b60ed3ac2eaa9e8955d2f5a72a2dc021cb91f594`. The extracted CLI ran in an isolated network namespace with temporary runtime libraries. Use the same expanded A1 inputs as above and add `--export-3mf Pyramid.gcode.3mf` to the single Pyramid slice. Its compressed plate matched the standalone desktop G-code byte for byte. The C++ archive reader recovered both the toolpath and the [original report](tests/DesktopPyramid.xml). No G-code is stored in this fixture.
+
+The Linux host used the cached engine and bridge with the current staged GCode.cpp and the original single-region layer implementation. The host runner quarantined the result after all three critical warnings. Both outputs matched the [Pyramid motion reference](tests/a1-desktop-2.5.4.json) across 98 layers and 565.40 mm of filament. All five templates matched. The comparison still returned `review`.
+
+| Diagnostic | Patched host | Desktop archive |
+| --- | ---: | ---: |
+| M204 T / peak S (mm/s²) | 9000 / 9000 | 12000 / 10000 |
+| M73 updates | 82 | 83 |
+| M73 layer notices | 98 | 98 |
+| Warning codes | 1000C001, 10018003, 1000C003 | 1000C001, 10018003, 1000C003 |
+
+M201, M204 and M73 differed. The older retained host file predates the A1 correction. It still requests T12000 and S10000. The corrected host stays within the 9000 travel limit. Conditional XY moves, heater and firmware behavior and thermal review remain open. The archive reports a blank printer ID and warning levels 3, 2 and 3. These levels use desktop archive semantics. Neither the XML nor the motion check grants export approval.
