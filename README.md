@@ -6,7 +6,7 @@
 
 ## First print from iPad Orca
 
-An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exported file from an SD card without desktop re-slicing. The measured edge was **19.95 mm**. [Print settings and desktop comparison](ipad/DEVELOPMENT_STATUS.md#first-a1-print)
+An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exported file from an SD card without desktop re-slicing. [Print settings and desktop comparison](ipad/DEVELOPMENT_STATUS.md#first-a1-print)
 
 [Unsigned iPad builds and signing instructions](ipad/orcapad/README.md#unsigned-device-archive)
 
@@ -14,7 +14,7 @@ An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exporte
 
 ![Prepare view on an M1 iPad Pro showing the cube on the A1 plate with Bambu PLA Basic selected](ipad/docs/ui-preview.png)
 
-*Device screenshot, 30 December 2026. The Prepare view shows the cube before slicing. The earlier Pyramid export is disabled for this plate.*
+*Device screenshot, 30 December 2026. The Prepare view shows the cube before slicing.*
 
 <div align="center">
 
