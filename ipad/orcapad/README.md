@@ -499,6 +499,7 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 ## Offline export checks
 
+- For the A1 with legacy Marlin output, expand **A1 acceleration (mm/s²)** in the comparison. Review M201 X/Y and M204 P/T startup values against their profile values and the highest shared M204 S. Check the indicated source lines. These readings cannot authorize export.
 - In **Export G-code**, use **Compare with desktop G-code…** with a plain file or a plate from a sliced 3MF. Check commands, layer markers and settings as in [Preview](#compare-toolpaths).
 - After **Save to Files…**, tap **Verify saved file…** and select the exported copy again under **On My iPad**. This second check requires every byte to match. Test a truncated copy and a same-size edit. Only a complete match should appear as a verified copy in Device check. The tester still records the manual observation separately.
 - To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode.3mf --desktop desktop.gcode`. Both sides accept plain G-code or sliced 3MF. Supply `--ipad-plate 2` or `--desktop-plate 3` for multi-plate inputs using the actual archive numbers. The tool reads the selected member without writing files. Use the same model, transforms, settings and pinned 2.5.4 engine on both systems.

@@ -96,7 +96,9 @@ The [Pyramid X/Y control](orcapad/HOST_RESULTS.md#pyramid-xy-control) reproduced
 
 The [A1 profile trace](orcapad/HOST_RESULTS.md#a1-desktop-profile-and-emitted-limits) distinguishes the GUI preset path from CLI reductions. The comparator now flags late and mismatched initial limits. Nine targeted tests, pinned profile checks and four pre-fix controls passed. A live GUI export is still needed.
 
-Next expose the acceleration comparison in the on-device desktop file review. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
+The [offline checks](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52666995526) passed. Preview and export comparisons now show A1 startup values, peak shared acceleration, source lines and profile discrepancies during the existing streaming scan. Conflicting declarations fail the comparison. The view does not change export eligibility. Swift 6 parsing passed. Device behavior remains open.
+
+Next verify the comparison with a desktop GUI export and a local A1 plate on the running client. Keep live UI checks, conditional XY and thermal review open. Physical installation, Metal and Pencil validation remain scheduled for 0.0.9.
 
 ## 0.0.6 · Build 6
 

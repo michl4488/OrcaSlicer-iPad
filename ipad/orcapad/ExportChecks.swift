@@ -41,6 +41,7 @@ struct ExportChecks {
         try checkPackage()
         try checkBedReview()
         try checkComparison()
+        try checkAcceleration()
         try checkLayerComparison()
         let bedCode = "bed_temperature_too_high_than_filament"
         func critical(_ code: String, _ id: String, gcode: Bool = true) -> LocalExportWarning {
@@ -292,6 +293,62 @@ struct ExportChecks {
                                                   reference: reference)
         precondition(summary.changedSettings == ["curr_bed_type", "sparse_infill_pattern"])
         precondition(summary.local.settings == ["curr_bed_type": "Textured PEI"])
+    }
+
+    private static func checkAcceleration() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source.gcode")
+        let reference = root.appendingPathComponent("comparison.gcode")
+        let sample = """
+        ; CONFIG_BLOCK_START
+        ; printer_model = Bambu Lab A1
+        ; gcode_flavor = marlin
+        ; machine_max_acceleration_x = 12000,12000
+        ; machine_max_acceleration_y = 12000,12000
+        ; machine_max_acceleration_travel = 9000,9000
+        ; machine_max_acceleration_extruding = 12000,12000
+        ; CONFIG_BLOCK_END
+        M201 X12000 Y12000 Z1500 E5000
+        M204 P12000 R5000 T9000
+        G28
+        M201.2 K1.0
+        N10 m204 s9000 ; M204 S15000
+        G1 X20 Y20
+        """
+        try Data(sample.utf8).write(to: source)
+        func compare(_ text: String) throws -> GcodeComparison {
+            try Data(text.utf8).write(to: reference)
+            return try GcodeComparison.compare(source: source, bytes: Int64(sample.utf8.count), reference: reference)
+        }
+        let old = sample.replacingOccurrences(of: "T9000", with: "T12000")
+            .replacingOccurrences(of: "s9000", with: "s10000")
+        let result = try compare(old)
+        let local = result.local
+        precondition(local.isA1 && local.acceleration.review(local.settings).isEmpty)
+        precondition(local.acceleration.initial["X"]?.value == 12000)
+        precondition(local.acceleration.initial["T"]?.line == 10)
+        precondition(local.acceleration.peaks["S"]?.line == 13)
+        let desktop = result.reference
+        precondition(desktop.acceleration.review(desktop.settings).count == 2)
+        precondition(desktop.acceleration.peaks["S"]?.value == 10000)
+        let late = try compare(sample.replacingOccurrences(of: "M201 X", with: "G01 Z2\nM201 X")).reference
+        precondition(late.acceleration.initial.isEmpty && late.acceleration.review(late.settings).count == 4)
+        let changed = try compare(sample + "\nM204 T9200").reference
+        precondition(changed.acceleration.initial["T"]?.value == 9000)
+        precondition(changed.acceleration.review(changed.settings).count == 1)
+        for command in ["M204 S-1", "M204 SNaN", "M204 T1 T2", "M204T1", "M201"] {
+            let bad = try compare(sample + "\n" + command).reference
+            precondition(bad.acceleration.invalidLine == 15)
+        }
+        let other = try compare(sample.replacingOccurrences(of: "Bambu Lab A1", with: "Other"))
+        precondition(!other.reference.isA1)
+        do {
+            _ = try compare(sample.replacingOccurrences(of: "; CONFIG_BLOCK_END",
+                with: "; machine_max_acceleration_x = 6000\n; CONFIG_BLOCK_END"))
+            preconditionFailure("Accepted conflicting machine settings")
+        } catch let failure as CocoaError { precondition(failure.code == .fileReadCorruptFile) }
     }
 
     private static func checkComparison() throws {

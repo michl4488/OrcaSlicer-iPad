@@ -215,6 +215,92 @@ final class GcodeCopy: Identifiable, Sendable {
     }
 }
 
+/// Numeric evidence from the A1 legacy Marlin output. Never authorizes export.
+struct A1AccelerationReview: Sendable {
+    struct Reading: Sendable {
+        let value: Double
+        let line: Int
+
+        var label: String { String(format: "%g", value) + " · Line \(line)" }
+    }
+
+    private(set) var initial: [String: Reading] = [:]
+    private(set) var peaks: [String: Reading] = [:]
+    private(set) var invalidLine: Int?
+    private var moving = false
+
+    static let keys = ["X": "machine_max_acceleration_x", "Y": "machine_max_acceleration_y",
+                       "T": "machine_max_acceleration_travel", "P": "machine_max_acceleration_extruding"]
+
+    static func declared(_ key: String, in settings: [String: String]) -> Double? {
+        guard let field = keys[key], let text = settings[field]?.split(separator: ",", omittingEmptySubsequences: false).first,
+              let value = Double(text.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))),
+              value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    func review(_ settings: [String: String]) -> [String] {
+        var issues = [String]()
+        if let invalidLine { issues.append("Unreadable acceleration command on line \(invalidLine).") }
+        for axis in ["X", "Y", "P", "T"] {
+            let code = (axis == "X" || axis == "Y" ? "M201 " : "M204 ") + axis
+            guard let limit = Self.declared(axis, in: settings), let start = initial[axis] else {
+                issues.append("\(code) is missing a profile or startup value.")
+                continue
+            }
+            if let peak = peaks[axis], peak.value > limit {
+                issues.append("\(code) exceeds its profile limit on line \(peak.line).")
+            } else if start.value != limit {
+                issues.append("\(code) differs from its profile on line \(start.line).")
+            }
+        }
+        if let s = peaks["S"], let travel = Self.declared("T", in: settings),
+           let printLimit = Self.declared("P", in: settings), s.value > min(travel, printLimit) {
+            issues.append("Shared M204 S exceeds the print or travel limit on line \(s.line).")
+        }
+        return issues
+    }
+
+    mutating func observe(_ command: String, line: Int) {
+        // Avoid tokenizing moves throughout a large toolpath.
+        switch command.first {
+        case "M", "m", "N", "n": break
+        case "G", "g": if moving { return }
+        default: return
+        }
+        let words = command.split(maxSplits: 10, whereSeparator: \.isWhitespace)
+        guard let head = words.first else { return }
+        let index = (head.first == "N" || head.first == "n") ? 1 : 0
+        guard words.indices.contains(index) else { return }
+        let op = words[index].uppercased()
+        if !moving, ["G0", "G1", "G2", "G3", "G00", "G01", "G02", "G03", "G28"].contains(op) {
+            moving = true
+            return
+        }
+        guard op != "M201.2", op.hasPrefix("M201") || op.hasPrefix("M204") else { return }
+        let args = words.dropFirst(index + 1)
+        guard (op == "M201" || op == "M204"), !args.isEmpty else {
+            invalidLine = invalidLine ?? line
+            return
+        }
+        let allowed = op == "M201" ? "XYZE" : "PRTS"
+        var seen = Set<String>()
+        for arg in args {
+            let axis = arg.prefix(1).uppercased()
+            let digits = arg.dropFirst()
+            guard allowed.contains(axis), seen.insert(axis).inserted,
+                  digits.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == "+") }),
+                  let value = Double(digits), value.isFinite, value > 0 else {
+                invalidLine = invalidLine ?? line
+                return
+            }
+            let reading = Reading(value: value, line: line)
+            if !moving { initial[axis] = reading }
+            if value > (peaks[axis]?.value ?? 0) { peaks[axis] = reading }
+        }
+    }
+}
+
 /// Read two exports in lockstep. Never load a plate or a command list into memory.
 /// Use the same OrcaSlicer markers as the offline benchmark checks.
 struct GcodeComparison: Sendable {
@@ -228,6 +314,11 @@ struct GcodeComparison: Sendable {
         var process: String?
         var filament: String?
         var settings: [String: String] = [:]
+        var acceleration = A1AccelerationReview()
+
+        var isA1: Bool {
+            settings["printer_model"] == "Bambu Lab A1" && settings["gcode_flavor"] == "marlin"
+        }
     }
 
     struct Difference: Sendable {
@@ -359,13 +450,13 @@ struct GcodeComparison: Sendable {
             return value.trimmingCharacters(in: .whitespaces)
         }
 
-        static let reviewSettings: Set<String> = [
+        static let reviewSettings: Set<String> = Set([
             "printer_settings_id", "filament_settings_id", "print_settings_id", "nozzle_diameter",
             "curr_bed_type", "filament_type", "filament_colour", "layer_height", "initial_layer_print_height",
             "sparse_infill_density", "sparse_infill_pattern", "enable_support", "brim_type", "wall_loops",
             "nozzle_temperature", "nozzle_temperature_initial_layer", "temperature_vitrification",
-            "textured_plate_temp", "textured_plate_temp_initial_layer", "gcode_flavor"
-        ]
+            "textured_plate_temp", "textured_plate_temp_initial_layer", "gcode_flavor", "printer_model"
+        ]).union(A1AccelerationReview.keys.values)
 
         func next(stopAtMarker: Bool = false) throws -> String? {
             if finished { return nil }
@@ -374,6 +465,9 @@ struct GcodeComparison: Sendable {
                 if row.first != ";" {
                     let command = row.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces)
                     summary.commands += 1
+                    if !stopAtMarker {
+                        summary.acceleration.observe(command, line: summary.lines)
+                    }
                     return command
                 }
                 if row == "; CONFIG_BLOCK_START" {
@@ -388,6 +482,9 @@ struct GcodeComparison: Sendable {
                         if Self.reviewSettings.contains(key) {
                             let raw = row[row.index(after: divider)...].trimmingCharacters(in: .whitespaces)
                             guard raw.utf8.count <= 16_384 else { throw CocoaError(.fileReadCorruptFile) }
+                            if let previous = summary.settings[key], previous != raw {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
                             summary.settings[key] = raw
                         }
                     }
@@ -1086,6 +1183,15 @@ private struct DesktopGcodeReview: View {
         if let difference = result.firstHeight {
             differenceRows("Layer marker mismatch before command", difference)
         }
+        if result.local.isA1 || result.reference.isA1 {
+            DisclosureGroup("A1 acceleration (mm/s²)") {
+                if result.local.isA1 { acceleration(store == nil ? "iPad slice" : "Preview", result.local) }
+                if result.reference.isA1 { acceleration("Reference file", result.reference) }
+                Text("Values come from the files. Desktop CLI printer changes can reduce X, Y and travel to 6000. This comparison cannot verify firmware limits.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("slice.compareAcceleration")
+        }
         details(store == nil ? "iPad slice" : "Preview", result.local)
         details("Reference file", result.reference)
         let keys = result.changedSettings
@@ -1131,6 +1237,24 @@ private struct DesktopGcodeReview: View {
             Text(verbatim: diff.reference).font(.system(.caption, design: .monospaced))
         }
         .textSelection(.enabled)
+    }
+
+    private func acceleration(_ title: String, _ info: GcodeComparison.Summary) -> some View {
+        let audit = info.acceleration
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            ForEach(["X", "Y", "P", "T"], id: \.self) { axis in
+                let value = A1AccelerationReview.declared(axis, in: info.settings)
+                let code = (axis == "X" || axis == "Y" ? "M201 " : "M204 ") + axis
+                LabeledContent(code, value: audit.initial[axis]?.label ?? "Missing at startup")
+                LabeledContent("Profile", value: value.map { String(format: "%g", $0) } ?? "Unknown")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            LabeledContent("Peak shared M204 S", value: audit.peaks["S"]?.label ?? "Not recorded")
+            ForEach(audit.review(info.settings), id: \.self) { message in
+                Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+        }
     }
 
     private func details(_ title: String, _ info: GcodeComparison.Summary) -> some View {
