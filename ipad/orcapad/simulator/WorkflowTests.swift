@@ -26,7 +26,8 @@ final class WorkflowTests: XCTestCase {
             "-autosave.intervalMinutes", "0"
         ]
         app.launch()
-        XCTAssertTrue(app.buttons["tab." + tab].waitForExistence(timeout: 60))
+        let entry = tab == "home" ? "New project" : "tab." + tab
+        XCTAssertTrue(app.buttons[entry].firstMatch.waitForExistence(timeout: 60))
     }
 
     private func enabled(_ element: XCUIElement, timeout: TimeInterval = 60) {
@@ -62,6 +63,37 @@ final class WorkflowTests: XCTestCase {
     func testHome() throws {
         launch("home")
         try shot("home")
+    }
+
+    func testWorkspaceBar() {
+        prepare()
+        let order = ["menu.file", "tab.prepare", "tab.preview", "tab.device", "tab.project",
+                     "menu.calibration", "action.import", "action.slice", "action.print", "action.help"]
+        var rightEdge: CGFloat = 0
+        for id in order {
+            let item = app.buttons[id].firstMatch
+            XCTAssertTrue(item.exists, id)
+            XCTAssertGreaterThanOrEqual(item.frame.minX, rightEdge - 1, id)
+            XCTAssertGreaterThanOrEqual(item.frame.height, 44, id)
+            rightEdge = item.frame.maxX
+        }
+        XCTAssertFalse(app.buttons["tab.device"].isEnabled)
+        XCTAssertFalse(app.buttons["action.print"].isEnabled)
+        XCTAssertFalse(app.buttons["action.slice"].isEnabled)
+        XCTAssertTrue(app.buttons["action.import"].isEnabled)
+        app.buttons["tab.project"].tap()
+        XCTAssertTrue(app.navigationBars["Plate workflow"].waitForExistence(timeout: 10))
+        app.navigationBars["Plate workflow"].buttons["Done"].tap()
+        app.buttons["action.help"].tap()
+        XCTAssertTrue(app.navigationBars["Tip of the Day"].waitForExistence(timeout: 10))
+        app.navigationBars["Tip of the Day"].buttons["Done"].tap()
+        app.buttons["menu.file"].tap()
+        let home = app.buttons["file.home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        home.tap()
+        XCTAssertTrue(app.buttons["New project"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["tab.prepare"].tap()
+        enabled(app.buttons["combo.machine"])
     }
 
     func testPreferences() throws {

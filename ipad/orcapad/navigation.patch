@@ -1,0 +1,358 @@
+diff --git a/Sources/OrcaPad/App/DesktopTopBar.swift b/Sources/OrcaPad/App/DesktopTopBar.swift
+index 464a610..474c6bd 100644
+--- a/Sources/OrcaPad/App/DesktopTopBar.swift
++++ b/Sources/OrcaPad/App/DesktopTopBar.swift
+@@ -3,66 +3,124 @@
+
+ import SwiftUI
+
+-/// The desktop application's top bar: the File menu, one row of page tabs
+-/// (Home / Prepare / Preview), the selected one underlined in the
+-/// accent colour, and the Slice action on the right.
++/// File stays at the leading edge. Keep actions reachable even in Split View.
+ struct DesktopTopBar<Leading: View>: View {
+     @Binding var selection: AppTab
+-    /// Pages of plugins, after the desktop's own.
+-    let pages: [PluginPage]
++    let onProject: () -> Void
++    let onCalibrate: (CalibrationTest) -> Void
++    let onImport: () -> Void
++    let onHelp: () -> Void
+     @ViewBuilder let leading: Leading
+
+-    @Environment(\.horizontalSizeClass) private var sizeClass
+-
+     var body: some View {
+-        HStack(spacing: 0) {
+-            leading
+-            if sizeClass == .regular {
+-                tabs
+-            } else {
+-                // Keep File and Slice reachable in narrow iPad windows.
++        ViewThatFits(in: .horizontal) {
++            row(compact: false)
++            row(compact: true)
++            VStack(spacing: 0) {
++                HStack(spacing: 4) {
++                    leading
++                    Spacer(minLength: 0)
++                    actions(compact: true)
++                }
+                 ScrollView(.horizontal, showsIndicators: false) {
+-                    HStack(spacing: 0) { tabs }
++                    sections
+                 }
++                .fixedSize(horizontal: false, vertical: true)
+                 .withoutScrollEdgeEffect()
+             }
+-            Spacer(minLength: 4)
+-            TopBarActions().layoutPriority(1)
+         }
+-        .padding(.horizontal, sizeClass == .regular ? 8 : 4)
++        .padding(.horizontal, 8)
++        .padding(.vertical, 3)
+         .frame(maxWidth: .infinity)
+         .background(DesktopTheme.topBarBackground, ignoresSafeAreaEdges: [])
+-        // The status bar's text follows the theme, so its strip does too.
+         .background(DesktopTheme.barBackground.ignoresSafeArea(edges: .top))
+         .overlay(alignment: .bottom) {
+             Rectangle().fill(DesktopTheme.separator).frame(height: 1)
+         }
+     }
+
+-    private var tabs: some View {
+-            ForEach(AppTab.builtIn + pages.map(AppTab.plugin), id: \.self) { tab in
+-                Button {
+-                    selection = tab
+-                } label: {
+-                    Text(tab.title)
+-                        .font(.subheadline.weight(selection == tab ? .semibold : .regular))
+-                        .lineLimit(1)
+-                        .minimumScaleFactor(0.8)
+-                        .foregroundStyle(
+-                            selection == tab ? DesktopTheme.topBarAccentText : Color.primary.opacity(0.82)
+-                        )
+-                        .padding(.horizontal, sizeClass == .regular ? 18 : 6)
+-                        .frame(minWidth: 44, minHeight: DesktopTheme.topBarHeight)
+-                        .overlay(alignment: .bottom) {
+-                            Rectangle()
+-                                .fill(selection == tab ? DesktopTheme.accent : Color.clear)
+-                                .frame(height: 3)
+-                        }
+-                        .contentShape(Rectangle())
++    private func row(compact: Bool) -> some View {
++        HStack(spacing: 6) {
++            leading.fixedSize()
++            sections
++            Spacer(minLength: 0)
++            actions(compact: compact)
++        }
++    }
++
++    private func actions(compact: Bool) -> some View {
++        TopBarActions(compact: compact, onImport: onImport, onHelp: onHelp)
++            .fixedSize()
++    }
++
++    private var sections: some View {
++        WorkspaceSegments(selection: $selection, onProject: onProject, onCalibrate: onCalibrate)
++            .fixedSize()
++    }
++}
++
++/// Only Prepare and Preview change pages. Opening a sheet or a menu keeps
++/// the current page selected, including when slicing switches it to Preview.
++private struct WorkspaceSegments: View {
++    @Binding var selection: AppTab
++    let onProject: () -> Void
++    let onCalibrate: (CalibrationTest) -> Void
++    @Environment(AppEnvironment.self) private var environment
++    @Environment(\.accessibilityReduceMotion) private var reduceMotion
++    @Environment(\.colorScheme) private var scheme
++    @Namespace private var highlight
++
++    var body: some View {
++        HStack(spacing: 0) {
++            page(.prepare)
++            page(.preview)
++            Button {} label: { title("Device").foregroundStyle(.secondary) }
++                .disabled(true)
++                .accessibilityHint("Unavailable in offline mode")
++                .accessibilityIdentifier("tab.device")
++            Button(action: onProject) { title("Project") }
++                .disabled(environment.document.isBusy)
++                .accessibilityHint("Open plate workflow")
++                .accessibilityIdentifier("tab.project")
++            Menu {
++                CalibrationMenuItems(onSelect: onCalibrate)
++            } label: {
++                title("Calibration")
++            }
++            .menuIndicator(.hidden)
++            .disabled(environment.document.isBusy)
++            .accessibilityIdentifier("menu.calibration")
++        }
++        .buttonStyle(.plain)
++        .foregroundStyle(DesktopTheme.topBarAccentText)
++        .padding(.horizontal, 2)
++        .background(Capsule().fill(DesktopTheme.cardBackground).padding(.vertical, 5))
++        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
++    }
++
++    private func title(_ text: String, selected: Bool = false) -> some View {
++        Text(text)
++            .font(.subheadline.weight(selected ? .semibold : .regular))
++            .lineLimit(1)
++            .padding(.horizontal, 15)
++            .frame(minWidth: 44, minHeight: 44)
++            .background {
++                if selected {
++                    Capsule()
++                        .fill(scheme == .dark ? Color.white.opacity(0.18) : Color.white)
++                        .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
++                        .padding(.vertical, 7)
++                        .matchedGeometryEffect(id: "selection", in: highlight)
+                 }
+-                .buttonStyle(.plain)
+-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+-                .accessibilityIdentifier("tab.\(tab.id)")
+             }
++            .contentShape(Rectangle())
++    }
++
++    private func page(_ tab: AppTab) -> some View {
++        Button { selection = tab } label: {
++            title(tab.title, selected: selection == tab)
++        }
++        .accessibilityAddTraits(selection == tab ? .isSelected : [])
++        .accessibilityIdentifier("tab.\(tab.id)")
+     }
+ }
+diff --git a/Sources/OrcaPad/App/FileMenu.swift b/Sources/OrcaPad/App/FileMenu.swift
+index d76db71..0b89a02 100644
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -17,6 +17,7 @@ enum PlateRequest: Equatable, Sendable {
+ /// available on every page. `perform` shows the Prepare page first when the
+ /// request needs it.
+ struct FileMenu: View {
++    let onHome: () -> Void
+     let onWorkflow: () -> Void
+     let onNewProject: () -> Void
+     let onOpenProject: (URL) -> Void
+@@ -34,6 +35,11 @@ struct FileMenu: View {
+
+     var body: some View {
+         Menu {
++            Button(action: onHome) {
++                Label("Home", systemImage: "house")
++            }
++            .accessibilityIdentifier("file.home")
++            Divider()
+             projectSection
+             Button(action: onWorkflow) {
+                 Label("Plate workflow…", systemImage: "list.bullet.clipboard")
+diff --git a/Sources/OrcaPad/App/RootView.swift b/Sources/OrcaPad/App/RootView.swift
+index e82a418..fd64f02 100644
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -48,7 +48,6 @@ enum AppTab: Hashable {
+ struct RootView: View {
+     @Environment(AppEnvironment.self) private var environment
+     @Environment(\.scenePhase) private var scenePhase
+-    @Environment(\.horizontalSizeClass) private var sizeClass
+     @State private var selectedTab: AppTab = RootView.initialTab
+     @State private var newProjectConfirmation = false
+     @State private var workflowPresented = false
+@@ -83,9 +82,14 @@ struct RootView: View {
+     var body: some View {
+         VStack(spacing: 0) {
+             DesktopTopBar(
+-                selection: tabSelection, pages: []
++                selection: tabSelection,
++                onProject: openPlateWorkflow,
++                onCalibrate: { calibration = $0 },
++                onImport: { request(.importModel) },
++                onHelp: { tipsPresented = true }
+             ) {
+                 FileMenu(
++                    onHome: { selectedTab = .home },
+                     onWorkflow: openPlateWorkflow,
+                     onNewProject: { requestNewProject() },
+                     onOpenProject: { requestOpenProject($0) },
+@@ -95,9 +99,6 @@ struct RootView: View {
+                     onPreferences: { preferencesPresented = true },
+                     onAbout: { aboutPresented = true }
+                 )
+-                if sizeClass == .regular {
+-                    CalibrationMenu { calibration = $0 }
+-                }
+             }
+             TabView(selection: $selectedTab) {
+                 HomeView(
+diff --git a/Sources/OrcaPad/App/TopBarSliceButton.swift b/Sources/OrcaPad/App/TopBarSliceButton.swift
+index fba2ad6..d8187bb 100644
+--- a/Sources/OrcaPad/App/TopBarSliceButton.swift
++++ b/Sources/OrcaPad/App/TopBarSliceButton.swift
+@@ -6,10 +6,10 @@ import SwiftUI
+ /// Keep Slice reachable at every width, including after a successful slice.
+ struct TopBarActions: View {
+
++    let compact: Bool
++    let onImport: () -> Void
++    let onHelp: () -> Void
+     @Environment(AppEnvironment.self) private var environment
+-    @Environment(\.horizontalSizeClass) private var sizeClass
+-
+-    private var isRegular: Bool { sizeClass == .regular }
+
+     private var cannotSlice: Bool {
+         environment.document.scene?.objects.isEmpty != false
+@@ -19,11 +19,47 @@ struct TopBarActions: View {
+     }
+
+     var body: some View {
+-        if environment.slicing.isSlicing {
+-            progressButton
+-        } else {
+-            sliceMenu(prominent: true)
++        HStack(spacing: compact ? 2 : 8) {
++            Button(action: onImport) {
++                HStack(spacing: 6) {
++                    Image(systemName: "plus")
++                    if !compact { Text("Import") }
++                }
++                .frame(minWidth: 44, minHeight: 44)
++                .contentShape(Rectangle())
++            }
++            .foregroundStyle(DesktopTheme.accentText)
++            .disabled(environment.document.isBusy || environment.slicing.isSlicing)
++            .accessibilityLabel("Import model")
++            .accessibilityIdentifier("action.import")
++
++            if environment.slicing.isSlicing {
++                progressButton
++            } else {
++                sliceMenu
++            }
++
++            Button {} label: {
++                face("Print plate", symbol: "printer", enabled: false)
++            }
++            .disabled(true)
++            .accessibilityLabel("Print plate")
++            .accessibilityHint("Unavailable in offline mode")
++            .accessibilityIdentifier("action.print")
++
++            Button(action: onHelp) {
++                Image(systemName: "questionmark.circle")
++                    .font(.title3)
++                    .frame(width: 44, height: 44)
++                    .contentShape(Rectangle())
++            }
++            .foregroundStyle(DesktopTheme.accentText)
++            .accessibilityLabel("Help")
++            .accessibilityHint("Show tips")
++            .accessibilityIdentifier("action.help")
+         }
++        .buttonStyle(.plain)
++        .font(.callout)
+     }
+
+     private var progressButton: some View {
+@@ -34,7 +70,7 @@ struct TopBarActions: View {
+                 ProgressView(
+                     value: Double(environment.slicing.progress?.percent ?? 0), total: 100
+                 )
+-                .frame(width: isRegular ? 90 : 44)
++                .frame(width: compact ? 36 : 90)
+                 Image(systemName: "xmark.circle.fill")
+             }
+             .frame(height: 44)
+@@ -61,33 +97,29 @@ struct TopBarActions: View {
+         }
+     }
+
+-    private func sliceMenu(prominent: Bool) -> some View {
++    private var sliceMenu: some View {
+         Menu {
+             sliceItems
+         } label: {
+-            face(isRegular ? "Slice plate" : "Slice", prominent: prominent)
++            face("Slice plate", symbol: "scissors", enabled: !cannotSlice)
+         } primaryAction: {
+             slice(allPlates: false)
+         }
+         .disabled(cannotSlice)
+-        .opacity(cannotSlice ? 0.45 : 1)
++        .accessibilityLabel("Slice plate")
+         .accessibilityIdentifier("action.slice")
+     }
+
+-    private func face(_ title: String, prominent: Bool) -> some View {
+-        Text(title)
+-            .font(.subheadline.weight(.semibold))
+-            .lineLimit(1)
+-            .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.9))
+-            .padding(.horizontal, isRegular ? 18 : 12)
+-            .frame(height: 44)
+-            .background(
+-                prominent ? DesktopTheme.accent : Color.clear,
+-                in: RoundedRectangle(cornerRadius: 7))
+-            .overlay(
+-                RoundedRectangle(cornerRadius: 7)
+-                    .strokeBorder(Color.white.opacity(prominent ? 0 : 0.35), lineWidth: 1))
+-            .contentShape(RoundedRectangle(cornerRadius: 7))
++    private func face(_ title: String, symbol: String, enabled: Bool) -> some View {
++        Group {
++            if compact { Image(systemName: symbol) }
++            else { Text(title).lineLimit(1) }
++        }
++        .foregroundStyle(enabled ? Color.white : Color.secondary)
++        .padding(.horizontal, compact ? 0 : 16)
++        .frame(minWidth: 44, minHeight: 44)
++        .background(enabled ? DesktopTheme.accent : DesktopTheme.cardBackground, in: Capsule())
++        .contentShape(Rectangle())
+     }
+
+     private func slice(allPlates: Bool) {

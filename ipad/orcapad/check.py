@@ -631,14 +631,28 @@ def check(stage, pad):
     check_preview_inspection(client / "Features/Preview")
     app = client / "App"
     check_device_panel(app)
-    check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "pages: []", "guard url.isFileURL",
+    check_text(app / "RootView.swift", ["[.home, .prepare, .preview]", "guard url.isFileURL",
+                                       "onHome: { selectedTab = .home }", "onImport: { request(.importModel) }",
+                                       "onProject: openPlateWorkflow", "onHelp: { tipsPresented = true }",
                                        "lastOutcome?.jobID", "selectedTab = .preview", "PreviewTabView()"],
                ["AppTab.device", "onPrint:", "environment.plugins.", "environment.printers."])
     check_text(app / "AppEnvironment.swift", ['await presets.load(account: "")'],
                ["plugins.startEnabled()", "await cloud.restore()", "await checkProfileUpdatesAtLaunch()"])
-    check_text(app / "TopBarSliceButton.swift", ["sliceMenu(prominent: true)", "environment.slice(",
-                                                "environment.slicing.cancel()"], ["onPrint", "action.print"])
-    check_text(app / "FileMenu.swift", ["Migrate Filament Presets", "GcodeExportButton(outcome: outcome)"],
+    bar = app / "DesktopTopBar.swift"
+    actions = app / "TopBarSliceButton.swift"
+    offline = ["onPrint", "environment.printers.", "environment.plugins."]
+    check_text(bar, ["ViewThatFits", "CalibrationMenuItems(onSelect: onCalibrate)", "Button(action: onProject)"],
+               offline + ["selection = .device"])
+    check_text(actions, ["Button(action: onImport)", "Button(action: onHelp)", "sliceMenu", ".disabled(cannotSlice)",
+                         "slice(allPlates: true)", "environment.slice(", "environment.slicing.cancel()"], offline)
+    # Both placeholders must remain inert, even if a future style change hides the disabled state.
+    for path, identifier in [(bar, "tab.device"), (actions, "action.print")]:
+        before, marker, _ = path.read_text().partition(f'.accessibilityIdentifier("{identifier}")')
+        button = before.rsplit("Button ", 1)[-1].strip()
+        require(marker and button.startswith("{} label:") and ".disabled(true)" in button,
+                f"{identifier} must be a disabled button with an empty action")
+    check_text(app / "FileMenu.swift",
+               ['"file.home"', 'Button(action: onHome)', "Migrate Filament Presets", "GcodeExportButton(outcome: outcome)"],
                ["onPlugins", "exportGcode3mf"])
     check_text(app / "RootView.swift", ["GcodeExportReview(request: request)"])
     output = (client / "Services/EnginePaths.swift").read_text().split("func gcodeOutputURL(", 1)[1]

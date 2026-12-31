@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## Workspace navigation
+
+The [SwiftUI bar](orcapad/navigation.patch) keeps File on the left and moves Home into File. Prepare and Preview switch pages. Project opens Plate workflow and Calibration opens the existing tests. Device and Print plate stay disabled offline. Import opens the model picker, Slice plate keeps its multi-plate menu and the question mark opens tips. Narrow windows switch to icons and then a second, scrollable row.
+
+All 56 offline tests and the staged source checks passed on Linux, including syntax checks for 129 Swift files. Run [testWorkspaceBar](orcapad/simulator/WorkflowTests.swift) on the iPad Simulator. Check light and dark appearance, Split View, touch and Pencil on a signed build. The earlier device screenshot predates these changes.
+
 ## First A1 print
 
 On 30 December 2026 the maintainer reported the first completed print from iPad Orca. The signed app ran on an 11-inch M1 iPad Pro and exported the cube locally. The maintainer copied the file to an SD card and printed it on a Bambu Lab A1 running firmware `01.09.00.00` without desktop re-slicing.
