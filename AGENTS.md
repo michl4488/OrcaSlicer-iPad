@@ -2,6 +2,11 @@
 
 OrcaSlicer — open-source C++17 3D slicer. wxWidgets GUI, CMake build system.
 
+## Token & Context Guardrails (macOS)
+- **3-File Scope:** Touch and read at most 3 directly relevant files per task; never scan unrelated directories unless explicitly asked.
+- **Fast Compile Check:** During iteration, compile only the modified `.cpp` object file first (`cmake --build build/arm64 --config Release --target <file>.cpp.o`); run full target link and `ctest` only once at the end.
+- **Short Loops:** Keep build/test outputs filtered to errors (`2>&1 | grep -iE "error:|failed" | head -n 25`) and stop after 3 failed fix attempts to ask for a fresh thread.
+
 ## Build Commands
 
 Build the Release configuration unless asked otherwise.
