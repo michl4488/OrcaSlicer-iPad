@@ -84,6 +84,28 @@ class OfflineTests(unittest.TestCase):
     def test_desktop_profile_plan(self):
         self.run_swift_checks("DesktopProfiles.swift", "DesktopProfileChecks.swift")
 
+    def test_desktop_settings(self):
+        from stage_settings import update_schema
+        options = [{"key": "extruder_printable_height", "max": 1000},
+                   {"key": "retraction_distances_when_cut", "min": 10, "max": 18},
+                   {"key": "belt_printer_infinite_y", "tooltip": "old"},
+                   {"key": "unchanged", "min": 10}]
+        source = """
+        def = this->add("extruder_printable_height", coFloats);
+        def->min = 0; def->max      = 214700; def->set_default_value(nullptr);
+        def = this->add("retraction_distances_when_cut",coFloats);
+        def->min = 0; def->max = 100; def->set_default_value(nullptr);
+        def = this->add("belt_printer_infinite_y", coBool);
+        def->tooltip = L("First "
+                         "second."); def->set_default_value(nullptr);
+        """
+        update_schema(options, source)
+        self.assertEqual([(o["min"], o["max"]) for o in options[:2]], [(0, 214700), (0, 100)])
+        self.assertEqual(options[2]["tooltip"], "First second.")
+        self.assertEqual(options[3], {"key": "unchanged", "min": 10})
+        with self.assertRaises(ValueError):
+            update_schema(options, source.replace("214700", "missing"))
+
     def test_simulator_evidence(self):
         from tests.SimulatorChecks import check_simulator
         check_simulator(self, self.root)

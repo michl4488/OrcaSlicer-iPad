@@ -40,7 +40,7 @@ Keep sanitizer logs separate from release timings. These are upstream engine con
 
 ### Desktop regressions
 
-The [engine stage](stage-engine.sh) exports Desktop 2.5.5 from the pinned commit. It includes the preset, raft, Arachne, M73, support and belt fixes listed below. The [geometry](geometry-fixes.patch), [output](output-fixes.patch) and [A1 acceleration](a1-acceleration.patch) changes still apply to disposable copies. The [profile stage](stage-profiles.sh) includes the Mini 1 correction directly from Desktop. Both submodules stay clean. The following contributions and adaptations are covered by AGPL-3.0.
+The [engine stage](stage-engine.sh) exports Desktop 2.5.5 from the pinned commit. It includes the preset, raft, Arachne, M73, support and belt fixes listed below. The [geometry](geometry-fixes.patch), [output](output-fixes.patch) and [A1 acceleration](a1-acceleration.patch) changes still apply to disposable copies. The [profile stage](stage-profiles.sh) includes the Mini 1 correction directly from Desktop. The [settings stage](stage_settings.py) reads the changed extruder height, retraction limits and belt tooltip from PrintConfig.cpp and regenerates the Prepare layout from Tab.cpp. Both submodules stay clean. The following contributions and adaptations are covered by AGPL-3.0.
 
 - [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
 - [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.

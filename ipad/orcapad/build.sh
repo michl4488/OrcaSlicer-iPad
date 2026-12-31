@@ -132,6 +132,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/workspace-menus.patch"
     bash "$here/stage-profiles.sh" "$stage"
     bash "$here/stage-engine.sh" "$stage"
+    python3 -B "$here/stage_settings.py" "$stage"
     python3 - <<'PYTHON'
 import plistlib
 from pathlib import Path

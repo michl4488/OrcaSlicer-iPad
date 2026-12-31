@@ -197,7 +197,13 @@ def check_timelapse(client):
                 "!reviewed(outcome)", "reviewed(outcome) else { return }"])
     resources = client / "Resources"
     schema = {entry["key"]: entry for entry in json.loads((resources / "config-schema.json").read_bytes())}
-    pages = json.loads((resources / "settings-layout.json").read_bytes())["layout"]["process"]
+    layout = json.loads((resources / "settings-layout.json").read_bytes())
+    require(layout["source"] == "OrcaSlicer v2.5.5 src/slic3r/GUI/Tab.cpp", "stale settings layout")
+    for key, maximum in (("extruder_printable_height", 214700), ("retraction_distances_when_cut", 100)):
+        require((schema[key]["min"], schema[key]["max"]) == (0, maximum), f"stale bounds for {key}")
+    require("bed width are still checked" in schema["belt_printer_infinite_y"]["tooltip"],
+            "missing belt edge explanation")
+    pages = layout["layout"]["process"]
     keys = {key for page in pages for group in page["groups"] for key in group["options"]}
     require({"timelapse_type", "enable_prime_tower", "wipe_tower_no_sparse_layers"} <= keys,
             "missing process settings for timelapse review")
