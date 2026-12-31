@@ -5,7 +5,7 @@ This is the active native build path. The [Prepare screenshot](../docs/ui-previe
 ## Sources and local changes
 
 - [bally199/OrcaPad](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) at `7e5e564a063a2d63226db25960a82c1b5247d181` from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). Both development teams provided the technical foundation. The gitlink preserves their source and history.
-- [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) at `74449c731fb5ebcbb13dd950aa2016feef83a76c`. The actual version in this nested submodule is **2.5.4**. The parent provides bridge ABI 45.
+- [OrcaSlicer 2.5.5](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) at `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`. The sibling `desktop` submodule supplies the engine, dependencies, Bambu identifiers and system profiles. OrcaPad supplies bridge ABI 45. Its nested 2.5.4 checkout is unused.
 - [offline.patch](offline.patch) records changes on 2026-12-26 and 2026-12-27. These cover iPad branding, credits, packaging, offline startup, Files, the Slice toolbar, warnings in Preview and the [device checklist](DeviceCheck.swift) in About. No engine, slicing options, scheduler or profile data are patched. Treat later upstream changes as separate reviews.
 - [touch.patch](touch.patch) applies after the offline patch. Changes on 2026-12-26 and 2026-12-27 adapt the existing Metal gestures, transform panels, preset chooser and layer controls. [TransformEntry.swift](TransformEntry.swift) uses OrcaPad’s finite decimal parser for model edits. [CameraGesturePair.swift](CameraGesturePair.swift) limits simultaneous gestures to camera pan and zoom. [GcodeExport.swift](GcodeExport.swift) checks the slice before presenting Files.
 - [profiles.patch](profiles.patch) and [PresetFiles.swift](PresetFiles.swift) add shared preset commands, Files access and slice invalidation for plate type and filament slot changes (2026-12-27).
@@ -14,19 +14,18 @@ This is the active native build path. The [Prepare screenshot](../docs/ui-previe
 - [workflow.patch](workflow.patch) and [session.patch](session.patch) adapt the original client on 2026-12-27. They connect plate actions, preview requests, document identity and session recovery. Apply them last in the order used by [build.sh](build.sh).
 - [measure.patch](measure.patch) and [thermal.patch](thermal.patch) follow the session patch (2026-12-28). They connect instance measurements to the original transform command, add read-only inspection of bed commands and forward desktop plate checks for local export.
 - [package.patch](package.patch) follows the thermal patch (2026-12-28). The completed plate job retains the summary and thumbnail for the original OrcaSlicer 3MF writer. The bridge checks the embedded G-code against the reviewed source in bounded chunks.
-- [bambu_ids.py](bambu_ids.py) stages the [original ID table](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/resources/printers/bambu_filament_ids.json) from the pinned OrcaSlicer source. It follows [Plater.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L20686-L20709) and [BBLPrinterAgent.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/Utils/BBLPrinterAgent.cpp#L226-L236) for Bambu sliced plate metadata. Unknown IDs and other vendors pass through unchanged. No agent or connection is needed.
+- [bambu_ids.py](bambu_ids.py) stages the [original ID table](https://github.com/OrcaSlicer/OrcaSlicer/blob/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a/resources/printers/bambu_filament_ids.json) from the pinned OrcaSlicer source. It follows [Plater.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/Plater.cpp#L20686-L20709) and [BBLPrinterAgent.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/Utils/BBLPrinterAgent.cpp#L226-L236) for Bambu sliced plate metadata. Unknown IDs and other vendors pass through unchanged. No agent or connection is needed.
 
 ## Prepare a clean checkout
 
 Use a path without spaces. Run from the fork root at the exact commit shown in About after the plus sign. Fetching sources and dependencies needs internet access. Do not use a source ZIP that omits submodules.
 
 ```sh
-git submodule update --init --depth 1 -- ipad/orcapad/upstream
-git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcaslicer
+git submodule update --init --depth 1 -- ipad/orcapad/upstream ipad/orcapad/desktop
 bash ipad/orcapad/build.sh check
 ```
 
-The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the integration patches, and checks configuration, source paths, credits resources and sample profiles. It compares every staged profile JSON path and byte against the pinned engine tree. The Mini 1 correction requires exact before and after digests. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
+The check needs Bash, Git, tar and Python 3.10+ for build tooling. It verifies both gitlinks and clean tracked sources, stages the Swift package, applies the integration patches, and checks configuration, source paths, credits resources and sample profiles. It compares every staged profile JSON path and byte against the pinned engine tree. Only the POM catalog additions are allowed, with exact before and after digests. This checks packaging, not runtime inheritance. The check verifies ABI 45 on both sides of the bridge. On macOS it uses Xcode to parse the staged Swift sources for arm64 iOS 17 before the engine build. Linux runs the same syntax check when Swift 6's `swift-frontend` is on PATH. A parse does not type-check imports or link the app. Build tooling runs outside the app.
 
 ## Linux host contracts
 
@@ -41,22 +40,22 @@ Keep sanitizer logs separate from release timings. These are upstream engine con
 
 ### Desktop regressions
 
-Device, simulator and project generation use [stage-engine.sh](stage-engine.sh) to copy the pinned sources before applying [desktop-fixes.patch](desktop-fixes.patch), [geometry-fixes.patch](geometry-fixes.patch), [output-fixes.patch](output-fixes.patch), [support-fixes.patch](support-fixes.patch), [belt-origin.patch](belt-origin.patch) and [belt-limits.patch](belt-limits.patch). Both submodules stay clean. The changes on 2026-12-28 adapt the following OrcaSlicer contributions under AGPL-3.0.
+The [engine stage](stage-engine.sh) exports Desktop 2.5.5 from the pinned commit. It includes the preset, raft, Arachne, M73, support and belt fixes listed below. The [geometry](geometry-fixes.patch), [output](output-fixes.patch) and [A1 acceleration](a1-acceleration.patch) changes still apply to disposable copies. The [profile stage](stage-profiles.sh) includes the Mini 1 correction directly from Desktop. Both submodules stay clean. The following contributions and adaptations are covered by AGPL-3.0.
 
 - [#17936 by colintrachte and Kris Austin](https://github.com/OrcaSlicer/OrcaSlicer/commit/ace809824fadcadf01fb5b440a3660b4d930f806) keeps invalid preset files and excludes partial loads. The 2.5.4 scan has a different commit loop.
 - [#18279 by thereprocase and raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/2d431a9606804cb17c07810ca33739a7c9acf27b) guards the first object layer above a raft.
-- [#18555 by j2043](https://github.com/OrcaSlicer/OrcaSlicer/commit/47d7c500b669b5899b10a5339d8a50df0db8160f) supplies only the Mini 1 end sequence in [mini-end.patch](mini-end.patch). Keep the bundled vendor version because the rest of the newer catalog was not imported.
+- [#18555 by j2043](https://github.com/OrcaSlicer/OrcaSlicer/commit/47d7c500b669b5899b10a5339d8a50df0db8160f) supplies the Mini 1 end sequence included in Desktop 2.5.5.
 - [#18675 by ZimengXiong](https://github.com/OrcaSlicer/OrcaSlicer/commit/07a536bc23763bc1cf8b17f714aa0ae3cb6399dc) keeps the orientation of even Arachne wall lines so neighboring holes stay clear.
-- [#18530 by kisslorand](https://github.com/OrcaSlicer/OrcaSlicer/commit/c3dcbbfa9153b5770747e4c78291a113e12c2e76) filters exposed tops before distributing them to modifier regions. Pass the fill boundary only on multi-region layers and retain the global spiral mode guard. Single-region layers use the original 2.5.4 closing operation. This pin has no per-range spiral mode.
+- [#18530 by kisslorand](https://github.com/OrcaSlicer/OrcaSlicer/commit/c3dcbbfa9153b5770747e4c78291a113e12c2e76) filters exposed tops before distributing them to modifier regions. Pass the fill boundary only on multi-region layers and retain the global spiral mode guard. Single-region layers use the original desktop closing operation. This pin has no per-range spiral mode.
 - [#18621 by RF47 and andrewleek](https://github.com/OrcaSlicer/OrcaSlicer/commit/8d1f7b8ea95c3294a77e7827cdf95d067dcf0cd8) considers anchors under the walls of the same island before adding overhang perimeters.
 - [#18658 by raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/dce2cf81535b929d789e766c23a4addd155af958) honors disabled M73 for fractional countdowns before pauses.
 - [#18599 by valerii-bokhan](https://github.com/OrcaSlicer/OrcaSlicer/commit/15cba7c8e49d787b4c0f152519bd4d74741161b0) uses the outgoing segment's support for fan changes and excludes the final point from arc splitting.
-- [#18593 by ianalexis](https://github.com/OrcaSlicer/OrcaSlicer/commit/510c646234ca5705c13d3edae25a9eca82a0d21a) staggers starts according to wall order and direction. The 2.5.4 adaptation keeps the history local to each perimeter pass, skips deferred walls during lookahead and uses the [desktop outer wall predicate](https://github.com/OrcaSlicer/OrcaSlicer/blob/510c646234ca5705c13d3edae25a9eca82a0d21a/src/libslic3r/ExtrusionEntity.hpp#L569).
+- [#18593 by ianalexis](https://github.com/OrcaSlicer/OrcaSlicer/commit/510c646234ca5705c13d3edae25a9eca82a0d21a) staggers starts according to wall order and direction. The iPad adaptation keeps the history local to each perimeter pass, skips deferred walls during lookahead and uses the [desktop outer wall predicate](https://github.com/OrcaSlicer/OrcaSlicer/blob/510c646234ca5705c13d3edae25a9eca82a0d21a/src/libslic3r/ExtrusionEntity.hpp#L569).
 - [#18618 by valerii-bokhan](https://github.com/OrcaSlicer/OrcaSlicer/commit/ee475e20f304b3e564055f381556124cd6728708) regenerates wall-dependent supports and travel lift overhangs in reused prints. [SupportChecks.cpp](tests/SupportChecks.cpp) adapts the upstream tests and also exercises the bridge with a freshly imported STL, edited wall count and a file blocking the desktop log path.
 - [#18556 by aiden0rchad](https://github.com/OrcaSlicer/OrcaSlicer/commit/a20ecef6567a87dbeff143cbc460660e27ece739) adds separate 100% overhang speed in newer desktop code. The pinned engine removes this setting during legacy conversion. Desktop import marks profiles with explicit process or filament overrides as skipped. Skip dependent profiles in that package to import independent ones. Keep the source for use with a compatible engine. Standalone preset JSON reports the same limitation. Zero and unset entries retain the pinned defaults.
 - [#18752 by ianalexis](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9) adds [Generic POM @System](pom.patch) and its non-selectable POM base to the bundled Orca Filament Library. The pinned library version is unchanged. Find it under **Filament → System** by searching for POM. A catalog match does not establish printer or material suitability. Check manufacturer requirements before using any generic preset.
-- [#18602 by raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/66d8fa2c51666c450dedd47b4f5ba9d31ee7f9b7) applies the belt transform in plate coordinates for both XY and layer Z. [BeltChecks.cpp](tests/BeltChecks.cpp) uses the bundled IdeaFormer IR3 V2 and compares the first and fourth plates through the bridge. Only the two coordinate fixes apply here. The desktop invalidation of a reused Print on plate moves is unnecessary because the bridge creates a new Print per plate slice.
-- [#17435 by HanifKoh](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac2526893f68670b21a3017d86219627cf7d680f) opens the travel edge in the export check only for infinite belts. The offline processor reads the owning Print to preserve the cached engine layout. An invalid axis mapping keeps all limits. The stock IR3 V2 maps belt travel to G-code Z, so its XY check stays closed. [BeltLimitChecks.cpp](tests/BeltLimitChecks.cpp) exercises ten edge selections and twelve strip exports with XY travel, reversals, finite beds and lateral violations.
+- [#18602 by raistlin7447](https://github.com/OrcaSlicer/OrcaSlicer/commit/66d8fa2c51666c450dedd47b4f5ba9d31ee7f9b7) applies the belt transform in plate coordinates for both XY and layer Z. [BeltChecks.cpp](tests/BeltChecks.cpp) uses the bundled IdeaFormer IR3 V2 and compares the first and fourth plates through the bridge. The desktop invalidation of a reused Print on plate moves is unnecessary because the bridge creates a new Print per plate slice.
+- [#17435 by HanifKoh](https://github.com/OrcaSlicer/OrcaSlicer/commit/ac2526893f68670b21a3017d86219627cf7d680f) opens the travel edge in the export check only for infinite belts. An invalid axis mapping keeps all limits. The stock IR3 V2 maps belt travel to G-code Z, so its XY check stays closed. [BeltLimitChecks.cpp](tests/BeltLimitChecks.cpp) exercises ten edge selections and twelve strip exports with XY travel, reversals, finite beds and lateral violations.
 - [Plate assignment](plate-rows.patch) keeps locked pins first. When an oversized part overlaps multiple plates, the bridge prefers the one containing its bounding-box center. Ordinary models and gaps retain the first intersection. [PlateRowChecks.cpp](tests/PlateRowChecks.cpp) uses the IR3 V2 bed dimensions without slicing a three-meter part.
 
 [GeometryChecks.cpp](tests/GeometryChecks.cpp) adapts the upstream regression fixtures to the cached Linux host engine. Use the same compiler and libraries as the host contracts. The geometry check links five staged translation units first. The desktop, support and output checks also link the three G-code units and BeltTransform.cpp. [OutputChecks.cpp](tests/OutputChecks.cpp) exercises the processor, cooling and seam regressions with local exports. The A1 control reports the known critical warning separately and rejects unexpected critical warnings. It does not authorize printing or change the app export policy.
@@ -88,7 +87,7 @@ bash ipad/orcapad/tests/filament-library.sh "$work/project"
 
 ### Editable 3MF interchange
 
-After linking the project check above, run `bash ipad/orcapad/tests/project-interchange.sh "$work/project" /path/to/orca-slicer` on Linux with a trusted offline OrcaSlicer 2.5.4 CLI or wrapper. The harness uses temporary profile directories. It asks the desktop writer to re-save both the original two-plate project and the bridge edit without arranging or orienting the models. The host checks both files against fresh engine state, including placement, volume bounds and painted triangles. This does not test the desktop GUI or an iPad installation.
+After linking the project check above, run `bash ipad/orcapad/tests/project-interchange.sh "$work/project" /path/to/orca-slicer` on Linux with a trusted offline OrcaSlicer 2.5.5 CLI or wrapper. The harness uses temporary profile directories. It asks the desktop writer to re-save both the original two-plate project and the bridge edit without arranging or orienting the models. The host checks both files against fresh engine state, including placement, volume bounds and painted triangles. This does not test the desktop GUI or an iPad installation.
 
 ### Pencil stroke regression
 
@@ -114,10 +113,10 @@ On Linux with the cached host archive and link dependencies, run [PresetCompatib
 
 ```bash
 work=$(mktemp -d)
-res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+res="$PWD/ipad/orcapad/desktop/resources"
 bash ipad/orcapad/link-host.sh "$work/selection" --presets
 mkdir -p "$work/data/system" "$work/data/user/default"
-ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+ln -s "$res"/profiles/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 "$work/selection" "$res" "$work/data"
 ```
 
@@ -151,9 +150,9 @@ Use the same cached Linux engine archive, compiler paths and resources as the pr
 
 ```sh
 work=$(mktemp -d)
-res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+res="$PWD/ipad/orcapad/desktop/resources"
 mkdir -p "$work/data/system" "$work/data/user/default"
-ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+ln -s "$res"/profiles/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 bash ipad/orcapad/link-host.sh "$work/package" --package
 "$work/package" "$res" "$work/data" "$work" "$PWD/ipad/Cube.stl"
 ```
@@ -325,14 +324,14 @@ For a focused Linux check, reuse the cached engine and the resource path from [C
 
 ```bash
 work=$(mktemp -d)
-res="$PWD/ipad/orcapad/upstream/Sources/OrcaPad/Resources"
+res="$PWD/ipad/orcapad/desktop/resources"
 mkdir -p "$work/data/system" "$work/data/user/default"
-ln -s "$res"/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
+ln -s "$res"/profiles/{BBL,Prusa,OrcaFilamentLibrary}{,.json} "$work/data/system/"
 bash ipad/orcapad/link-host.sh "$work/import" --desktop-profiles
 "$work/import" "$res" "$work/data"
 ```
 
-The host test uses engine-written process presets and generated desktop-format archives. Verify separate exports from desktop OrcaSlicer 2.5.4 on iPad. Include an iCloud-only file, cancel before confirmation, test a name conflict, restart and compare both manufacturers. The test does not cover interruption by a process crash during file publication.
+The host test uses engine-written process presets and generated desktop-format archives. Verify separate exports from desktop OrcaSlicer 2.5.5 on iPad. Include an iCloud-only file, cancel before confirmation, test a name conflict, restart and compare both manufacturers. The test does not cover interruption by a process crash during file publication.
 
 ### Saved sets and individual files
 
@@ -512,13 +511,13 @@ Try two features and a circular opening on a uniformly scaled instance. Check th
 
 ## Offline export checks
 
-- For the [December Mac GUI files](../DEVELOPMENT_STATUS.md#first-a1-print) add `--desktop-kind gui --desktop-version 2.5.5`. The checker still requires local 2.5.4 and defaults to desktop 2.5.4. A version difference always requires review. For a disabled tower, the checker accepts the [writer's fixed three-decimal plate coordinate followed by its serialized scalar](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L8410-L8417) and compares the full scalar. This does not relax command or archive checks.
+- For the [December Mac GUI files](../DEVELOPMENT_STATUS.md#first-a1-print) add `--desktop-kind gui --local-version 2.5.4` when comparing with an export from build 9 or earlier. Both inputs default to 2.5.5. For archived Desktop 2.5.4 controls also set `--desktop-version 2.5.4`. A version difference always requires review. For a disabled tower, the checker accepts the [writer's fixed three-decimal plate coordinate followed by its serialized scalar](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L8410-L8417) and compares the full scalar. This does not relax command or archive checks.
 - Expand **A1 XY paths** to inspect straight moves and G17 I/J arcs inside object markers. Review conditional parking and probe moves separately. Each issue shows its first line and layer per script type, with a command excerpt for motion issues. The offline report lists those positions under `object_xy.conditional_paths`. **Show layer in Preview** requires a matching local layer count and Z height. The 256 mm centerline check cannot confirm firmware behavior, nozzle clearance or print safety.
 - Expand **A1 print progress (M73)** to compare layer notices, progress update counts, initial estimates and final readings. Review the first reported line for each issue. Different update counts alone do not prove a geometry difference.
 - For the A1 with legacy Marlin output, expand **A1 acceleration (mm/s²)** in the comparison. Review M201 X/Y and M204 P/T startup values against their profile values and the highest shared M204 S. Check the indicated source lines. These readings cannot authorize export.
 - In **Export G-code**, use **Compare with desktop G-code…** with a plain file or a plate from a sliced 3MF. Check commands, layer markers and settings as in [Preview](#compare-toolpaths).
 - After **Save to Files…**, tap **Verify saved file…** and select the exported copy again under **On My iPad**. This second check requires every byte to match. Test a truncated copy and a same-size edit. Only a complete match should appear as a verified copy in Device check. The tester still records the manual observation separately.
-- To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode.3mf --desktop desktop.gcode`. Both sides accept plain G-code or sliced 3MF. Supply `--ipad-plate 2` or `--desktop-plate 3` for multi-plate inputs using the actual archive numbers. The tool reads the selected member without writing files. Use the same model, transforms, settings and pinned 2.5.4 engine on both systems.
+- To compare existing A1 files off-device, run `python3 -B ipad/orcapad/check_exports.py --ipad ipad.gcode.3mf --desktop desktop.gcode`. Both sides accept plain G-code or sliced 3MF. Supply `--ipad-plate 2` or `--desktop-plate 3` for multi-plate inputs using the actual archive numbers. The tool reads the selected member without writing files. Use the same model, transforms, settings and pinned 2.5.5 engine on both systems.
 - Use `--host` in place of `--ipad` for a Linux bridge file. Add `--check-templates` with the pinned OrcaPad checkout to compare all five embedded machine templates. Missing or changed entries require review. The report lists keys only. See the [independent comparison](HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29).
 - With `--check-templates`, `machine_sequences` checks startup and shutdown against the pinned A1 0.4 mm templates for PLA Basic, Textured PEI and the 0.20 mm Standard by-layer fixture. It checks ordered commands including purge, all fan shutoffs, heater shutoffs and motor release. It uses fixed substitutions from the desktop control and the layer height and center from the export. It checks the G29 rectangle against the bed, without reconstructing the model footprint. The full command digest still compares the actual coordinates. No file-supplied expressions are executed. A mismatch reports a line and command index without printing user scripts.
 - With `--check-templates`, `layer_scripts` checks the emitted A1 timelapse and head-wrap sequences against the [pinned template](https://github.com/bally199/OrcaPad/blob/7e5e564a063a2d63226db25960a82c1b5247d181/Sources/OrcaPad/Resources/system/BBL/machine/Bambu%20Lab%20A1%200.4%20nozzle%20template%20time_lapse_gcode.json). It expects one block per layer for normal by-layer prints. The check covers firmware guards, the Z lift, consistent in-range Y center, parking, the third-layer probe and the optional later G39.3 branch. It cannot infer the object projection or firmware decisions. M73 progress updates are audited separately. `conditional_firmware_review` remains set even when both files match.

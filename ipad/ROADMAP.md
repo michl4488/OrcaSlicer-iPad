@@ -1,6 +1,8 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.8 (build 9) — offline A1 export and touch controls functionally tested**
+**Current source · 0.0.8 (build 10) · OrcaSlicer 2.5.5**
+
+The next milestone is a successful arm64 iPad build using [Desktop 2.5.5](orcapad/README.md#sources-and-local-changes). Resume the 0.1.0 roadmap after that build. The M1 still has build 9 with the 2.5.4 engine. Keep earlier A1 evidence separate from new measurements.
 
 **[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 
@@ -23,7 +25,7 @@ Each version number corresponds to the milestone below. Record verification in t
 
 ## Desktop changes to evaluate
 
-Review of 21–28 December 2026 through [bc5e6a34](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9). The [fork comparison](https://github.com/michl4488/OrcaSlicer-iPad/compare/62cbe00d1ace0c4bc27f5070ad908f78fe54a5b8...OrcaSlicer:bc5e6a34875e5db9d1cdcadb273df85731326eb9) covers 60 desktop commits. The app builds a separate pinned 2.5.4 engine. Check that engine and the staged client before applying any fix. See the [engineering log](DEVELOPMENT_STATUS.md) for host results and outstanding device checks.
+Review of 21–28 December 2026 through [bc5e6a34](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9). The [fork comparison](https://github.com/michl4488/OrcaSlicer-iPad/compare/62cbe00d1ace0c4bc27f5070ad908f78fe54a5b8...OrcaSlicer:bc5e6a34875e5db9d1cdcadb273df85731326eb9) covers 60 desktop commits. This review used the previous 2.5.4 engine. Check that engine and the staged client before applying any fix. See the [engineering log](DEVELOPMENT_STATUS.md) for host results and outstanding device checks.
 
 ### First pass before export validation
 
@@ -44,7 +46,7 @@ Review of 21–28 December 2026 through [bc5e6a34](https://github.com/OrcaSlicer
 - **Import guarded** Full-overhang speed [#18556](https://github.com/OrcaSlicer/OrcaSlicer/commit/a20ecef6567a87dbeff143cbc460660e27ece739) requires newer speed logic. Review skips unsupported overrides on the pinned engine. Revisit the process schema and toolpath speeds together when upgrading the engine.
 - **Host verified** Generic POM [#18752](https://github.com/OrcaSlicer/OrcaSlicer/commit/bc5e6a34875e5db9d1cdcadb273df85731326eb9) uses the existing POM material type and system picker. Check the picker on iPad.
 
-For each item, record applicability, source commit, focused test and outcome in the engineering log. Reproduce first, port only the necessary upstream change with attribution and verify it against the original failure. Track intentional differences from stock 2.5.4. Keep the engine pin, ABI and existing build schedule unless separately reviewed.
+For each item, record applicability, source commit, focused test and outcome in the engineering log. Reproduce first, port only the necessary upstream change with attribution and verify it against the original failure. Track intentional differences from stock 2.5.5. Keep the engine pin, ABI and existing build schedule unless separately reviewed.
 
 ## Desktop profile import
 
@@ -62,7 +64,7 @@ The [engineering log](DEVELOPMENT_STATUS.md) records local tests and open issues
 
 ## OrcaPad integration
 
-Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). The [offline build](orcapad/README.md) applies a small client patch to a temporary copy. Its pinned engine is [OrcaSlicer 2.5.4](https://github.com/OrcaSlicer/OrcaSlicer/tree/74449c731fb5ebcbb13dd950aa2016feef83a76c) with bridge ABI 45. The branch name predates that engine update. No earlier pull requests need replaying.
+Our selected baseline is [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181) from `dev/orca-2.5.3`, derived from [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). The [offline build](orcapad/README.md) applies a small client patch to a temporary copy. The separate engine pin is [OrcaSlicer 2.5.5](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) with bridge ABI 45. The branch name predates that engine update. No earlier pull requests need replaying.
 
 Reuse the native SwiftUI client, Metal viewer, Swift/C++ bridge, OrcaSlicer engine and printer, filament and process profiles across manufacturers. The A1 is our first physical test printer. Keep OrcaSlicer’s English menus and test the [Prepare view on iPad](docs/ui-preview.png) with fingers and Apple Pencil.
 
@@ -92,7 +94,7 @@ Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orca
 
 - [x] Launch the signed app on the reference M1 iPad Pro and export locally.
 - [x] Record the signed build 7 launch on the M1 iPad Pro (aeb4fd07, iPadOS 27.3.1).
-- [ ] Confirm the signed build 9 workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
+- [ ] Confirm the signed 2.5.5-based workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
 - [x] Compare four iPad exports against the [independent Mac 2.5.4 CLI](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All 398 layers matched on motion, heights and filament. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
 - [x] Compare four iPad exports with the Mac GUI.

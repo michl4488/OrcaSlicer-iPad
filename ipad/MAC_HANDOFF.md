@@ -1,8 +1,8 @@
 # iPad Orca on the Mac mini M4
 
-**0.0.8 (build 9)** · [Handoff code 4ad80249](https://github.com/michl4488/OrcaSlicer-iPad/commit/4ad802498f0717204b6ebe9840315a89ae080fe6) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
+**0.0.8 (build 10)** · [Handoff code 4ad80249](https://github.com/michl4488/OrcaSlicer-iPad/commit/4ad802498f0717204b6ebe9840315a89ae080fe6) · [A1 evidence](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) · [Roadmap](ROADMAP.md)
 
-Work on current `main`. Record `git rev-parse HEAD` for every comparison. The Linux bridge matched the recorded desktop CLI motion on all four fixtures. All four host archives reopened byte for byte after the [Pyramid fix](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review). The [first A1 print and four Mac GUI comparisons](DEVELOPMENT_STATUS.md#first-a1-print) are recorded. The [Mac controls](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) cover 2.5.4 CLI and 2.5.5 GUI. **0.0.9 needs a confirmed physical Metal, touch and Pencil check.** The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. See the [sliced plate comparison](orcapad/HOST_RESULTS.md#sliced-plate-metadata-and-warning-integrity) for the latest Linux evidence. The local Simulator workflow still needs verification.
+Work on current `main`. Record `git rev-parse HEAD` for every comparison. With the previous 2.5.4 engine, the Linux bridge matched the recorded desktop CLI motion on all four fixtures. All four host archives reopened byte for byte after the [Pyramid fix](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review). The [first A1 print and four Mac GUI comparisons](DEVELOPMENT_STATUS.md#first-a1-print) are recorded. The [Mac controls](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) cover 2.5.4 CLI and 2.5.5 GUI. **0.0.9 needs a confirmed physical Metal, touch and Pencil check.** The [unsigned device job](https://github.com/michl4488/OrcaSlicer-iPad/actions/runs/52664820336/job/162982662481) covered an older commit. The Simulator job was cancelled before runner allocation. See the [sliced plate comparison](orcapad/HOST_RESULTS.md#sliced-plate-metadata-and-warning-integrity) for the latest Linux evidence. The local Simulator workflow still needs verification.
 
 ## First session
 
@@ -40,15 +40,14 @@ cd OrcaSlicer-iPad
 git status -sb
 git log -2 --oneline
 git submodule sync --recursive
-git submodule update --init --depth 1 -- ipad/orcapad/upstream
-git -C ipad/orcapad/upstream submodule update --init --depth 1 -- upstream/orcaslicer
+git submodule update --init --depth 1 -- ipad/orcapad/upstream ipad/orcapad/desktop
 git submodule status --recursive
 export BUNDLE_ID=io.github.michl4488.ipadorca.local
 bash ipad/orcapad/build.sh doctor
 bash ipad/orcapad/build.sh check
 ```
 
-Stop on a dirty or conflicting checkout. Expect OrcaPad `7e5e564a` and nested OrcaSlicer 2.5.4 `74449c73` (ABI 45). Replace the sample bundle ID with a unique, stable ID for your account. Set **Xcode → Settings → Locations → Derived Data → Custom** to the SSD's `DerivedData` directory. The old `ipad/iPadOrca.xcodeproj` and SwiftPM prototype are historical.
+Stop on a dirty or conflicting checkout. Expect OrcaPad `7e5e564a` and OrcaSlicer 2.5.5 `3c88cf76` (ABI 45). Replace the sample bundle ID with a unique, stable ID for your account. Set **Xcode → Settings → Locations → Derived Data → Custom** to the SSD's `DerivedData` directory. The old `ipad/iPadOrca.xcodeproj` and SwiftPM prototype are historical.
 
 ## Build only the needed destination
 
@@ -67,7 +66,7 @@ SCREENSHOT_DIR="$SSD/Shots/$(date +%Y%m%d-%H%M%S)" IPAD_ORCA_REUSE_STAGE="$SIM_S
 
 ## Repeat the 0.0.8 offline checks
 
-Install the independent [OrcaSlicer 2.5.4 desktop release](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4). Keep networking and printer plugins off. From the repository root, create a **new** evidence folder.
+Install the independent [OrcaSlicer 2.5.5 desktop release](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.5). Keep networking and printer plugins off. From the repository root, create a **new** evidence folder.
 
 ```bash
 export RUN="$SSD/Checks/$(date +%Y%m%d-%H%M%S)"

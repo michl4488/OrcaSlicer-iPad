@@ -1,5 +1,11 @@
 # iPad Orca development status
 
+## 0.0.8 · Build 10 · Desktop 2.5.5
+
+The [2.5.5 integration](https://github.com/michl4488/OrcaSlicer-iPad/commit/40efe39d8c3bb679b7834cfe6d2dd4fd89264abb) uses [OrcaSlicer 3c88cf76](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) for the device, simulator and Linux host sources. OrcaPad stays at 7e5e564a with bridge ABI 45. The desktop catalog contains 15,641 JSON files. The staged app has 15,643 including the two POM profiles. The expanded reference A1 machine, process and filament settings are unchanged. The [build guide](orcapad/README.md#desktop-regressions) lists the retained iPad changes.
+
+On 31 December 2026 all 57 offline tests, 684 export cases, 129 Swift syntax checks and the staged catalog checks passed. The old device XCFramework failed the engine fingerprint check as expected. Nine targeted C++ translation units including the bridge compiled for arm64 iOS 17 with Xcode 27.3. Prior device results below describe the previous engine. Build 9 was installed on the M1 on 31 December. New on-device slices and a matched Desktop 2.5.5 comparison are still required.
+
 ## 0.0.8 · Build 9
 
 The [signed build 8 source](https://github.com/michl4488/OrcaSlicer-iPad/commit/1d888913dfe064d3c1e75a031485fa6e4c132788) passed the Xcode 27.3 device build and signature check. The M1 iPad still had build 7 installed on 31 December. The next physical check must include Metal, touch, Pencil and both Pyramid warning views.
