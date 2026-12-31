@@ -42,6 +42,23 @@ Within each model all six runs matched on exported settings, layer heights, mate
 
 This comparison covers the Linux bridge only. Desktop reference geometry, iPad performance, thermal behavior and physical print quality remain unverified.
 
+## M1 iPad exports and Mac desktop controls
+
+On 31 December 2026 the checker based on 823d4b86 compared the [original iPad exports](../DEVELOPMENT_STATUS.md#first-a1-print) with fresh independent [OrcaSlicer 2.5.4 for Mac](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4) CLI slices. The universal disk image matched the published SHA-256 and the app signature verified. The CLI ran on Apple silicon without network access. [A1Reference.py](tests/A1Reference.py) verified the same four STLs and three expanded profiles as the Linux capture. Each CLI invocation used one STL, the machine, process and filament JSON files, `--arrange 1 --slice 0` and a private data directory.
+
+| Model | Layers | Filament (mm) | M73 updates, iPad / Mac CLI / Mac GUI | M204 differences from GUI |
+| --- | ---: | ---: | ---: | ---: |
+| Cube | 100 | 1176.51 | 88 / 89 / 89 | 279 |
+| Pyramid | 98 | 565.34 | 82 / 83 / 82 | 301 |
+| Step | 100 | 1000.73 | 89 / 89 / 88 | 343 |
+| Hollow | 100 | 1276.54 | 90 / 90 / 91 | 506 |
+
+The iPad and Mac CLI agreed exactly on heights, filament, normalized motion and all commands outside M73, M201 and M204. All layer notices were sequential. The CLI reduced X/Y and travel to 6000, emitted T12000 and reached S10000. Effective settings differed. The [Mac reference](tests/a1-mac-2.5.4.json) is separate from Linux. The iPad missed all four Linux motion digests and Pyramid differed by 0.06 mm of filament. Run `python3 -B tests/A1MotionChecks.py --mac Cube Cube.stl Cube.gcode.3mf` from this directory. The motion check cannot clear warnings.
+
+For the independent 2.5.5 GUI comparison, pass both companion archives to [check_exports.py](check_exports.py) with `--desktop-version 2.5.5 --desktop-kind gui --check-templates` and add `--expect-timelapse` on Pyramid. All eight archives had matching checksums, byte-identical payloads and 1000C001. Both Pyramid archives preserved 10018003 and 1000C003. After aligning commands without M73, four startup T12000 and 1,425 shared S10000 commands corresponded to T9000 and S9000 on iPad. This accounts for every M204 difference via the [A1 acceleration guard](a1-acceleration.patch). The 46 G1 differences remain visible. Neither GUI nor CLI results authorize printing.
+
+All three sets matched the pinned startup, shutdown and 398 layer scripts. No object XY violation was detected. Conditional parking, probe and heater behavior still require firmware review. The 65 °C bed exceeds the 45 °C threshold on all four models. All comparisons returned review.
+
 ## Independent A1 comparison on 2026-12-29
 
 **Review required for all four pairs.** The [evidence](tests/a1-desktop-2.5.4.json) records input hashes, command groups, progress and warnings. This was an offline Linux x86-64 functional comparison. No performance or device claims follow from these runs.

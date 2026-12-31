@@ -118,9 +118,10 @@ def checked_lines(source, size, expected, info):
     info["payload_sha256"] = payload.hexdigest()
 
 
-def inspect_input(path, index, info, machine=None):
+def inspect_input(path, index, info, machine=None, version="2.5.4"):
     limits = A1Limits(machine)
-    row = read_plate(path, index, info, limits)
+    row = read_plate(path, index, info, limits, version)
+    row["version"] = version
     info["progress"] = limits.progress.finish(info["settings"], row["layers"])
     info["progress_trace"] = limits.progress
     info["streams"] = {name: stream.digest() for name, stream in limits.streams.items()}
@@ -144,11 +145,11 @@ def inspect_input(path, index, info, machine=None):
     return row
 
 
-def read_plate(path, index, info, limits):
+def read_plate(path, index, info, limits, version):
     if not path.name.lower().endswith(".gcode.3mf"):
         if index is not None:
             raise ValueError("Plate selection requires a sliced 3MF")
-        return inspect_gcode(path, limits=limits, audit=info)
+        return inspect_gcode(path, limits=limits, audit=info, expected_version=version)
     if path.stat().st_size > 2 * 1024**3:
         raise ValueError("Archive too large")
     with zipfile.ZipFile(path) as archive:
@@ -187,15 +188,16 @@ def read_plate(path, index, info, limits):
         info.update(plate=index, checksum_present=expected is not None)
         plate_report(archive, index, info)
         with archive.open(member) as stream:
-            return inspect_gcode(path, limits=limits, audit=info, lines=checked_lines(stream, member.file_size, expected, info))
+            return inspect_gcode(path, limits=limits, audit=info, expected_version=version,
+                                 lines=checked_lines(stream, member.file_size, expected, info))
 
 
-def verify_copy(raw, archive, thermal, *, expect_timelapse=False, detail=None):
+def verify_copy(raw, archive, thermal, *, expect_timelapse=False, detail=None, version="2.5.4"):
     """Check a single-plate save, including non-command bytes and warning identity."""
     if raw.name.lower().endswith(".3mf") or not archive.name.lower().endswith(".gcode.3mf"):
         raise ValueError("Expected standalone G-code and its sliced archive")
     info = {}
-    inspect_input(archive, None, info)
+    inspect_input(archive, None, info, version=version)
     if (info["plate"] != 1 or not info["checksum_present"] or
             info["payload_sha256"] != digest(raw)):
         raise ValueError("Archive does not contain an intact byte-identical plate 1")
@@ -239,7 +241,10 @@ def changed_plate_fields(local, desktop):
 
 
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
-                    simulator=False, desktop_kind=None, local_package=None, desktop_package=None, expect_timelapse=False):
+                    simulator=False, desktop_kind=None, local_package=None, desktop_package=None, expect_timelapse=False,
+                    desktop_version="2.5.4"):
+    if desktop_version not in {"2.5.4", "2.5.5"}:
+        raise ValueError("Unsupported desktop version")
     if expect_timelapse and local_package is None and desktop_package is None:
         raise ValueError("Timelapse readback requires a companion archive")
     if host and simulator:
@@ -251,17 +256,18 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     details = [{}, {}]
     machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
     rows = [inspect_input(ipad, ipad_plate, details[0], machine),
-            inspect_input(desktop, desktop_plate, details[1], machine)]
+            inspect_input(desktop, desktop_plate, details[1], machine, desktop_version)]
     for index, (raw, package, key) in enumerate(((ipad, local_package, "local_copy"),
                                                   (desktop, desktop_package, "desktop_copy"))):
         if package is not None:
             detail = details[index]
             detail[key] = verify_copy(raw, package, detail["bed_warning"]["expected_1000C001"],
-                                      expect_timelapse=expect_timelapse, detail=detail)
+                                      expect_timelapse=expect_timelapse, detail=detail, version=rows[index]["version"])
     if before != [snapshot(path) for path in files]:
         raise ValueError("An input changed during comparison")
     left, right = rows
     fields = {
+        "version": "version",
         "layer_count": "layers", "layer_heights": "heights_sha256", "material": "filament_mm",
         "motions": "motion_sha256", "commands": "commands_sha256", "settings": "settings_sha256",
         "bed_peak": "bed_peak_c", "vitrification": "vitrification_c",
@@ -296,7 +302,7 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     review = {}
     for platform, row, detail in zip(("host" if host else "simulator" if simulator else "ipad", "desktop"), rows, details):
         review[platform] = {key: row[key] for key in (
-            "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
+            "version", "layers", "filament_mm", "bed_peak_c", "vitrification_c", "thermal_review")}
         if machine is not None:
             # Compare the escaped config values, never execute embedded code.
             review[platform]["template_mismatches"] = [
@@ -330,6 +336,8 @@ def main(argv=None):
     parser.add_argument("--check-templates", action="store_true",
                         help="Check embedded A1 templates and emitted startup, layer and shutdown commands against the local catalog")
     parser.add_argument("--desktop", required=True, type=Path)
+    parser.add_argument("--desktop-version", choices=("2.5.4", "2.5.5"), default="2.5.4",
+                        help="Expected desktop header. Comparing against 2.5.5 always requires review.")
     parser.add_argument("--desktop-kind", choices=("gui", "cli"), help="Record user-declared source only")
     parser.add_argument("--expect-timelapse", action="store_true",
                         help="Require the two traditional timelapse records in each companion archive (stock Pyramid)")
@@ -344,10 +352,10 @@ def main(argv=None):
                                  desktop_plate=args.desktop_plate, host=args.host is not None,
                                  templates=args.check_templates, simulator=args.simulator is not None,
                                  desktop_kind=args.desktop_kind, local_package=args.local_package, desktop_package=args.desktop_package,
-                                 expect_timelapse=args.expect_timelapse)
+                                 expect_timelapse=args.expect_timelapse, desktop_version=args.desktop_version)
     except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):
-        print("Cannot compare. Check for distinct, complete OrcaSlicer 2.5.4 A1 reference files, "
+        print("Cannot compare. Check for distinct, complete A1 reference files with the expected OrcaSlicer versions, "
               "valid profiles and temperatures, archive integrity, plate numbers and any requested catalog.", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, allow_nan=False))

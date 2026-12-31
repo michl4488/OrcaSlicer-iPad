@@ -11,10 +11,9 @@ from inputs import digest
 
 
 def main():
-    reference = Path(__file__).with_name("a1-desktop-2.5.4.json")
-    cases = json.loads(reference.read_text())["cases"]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=cases)
+    parser.add_argument("model")
+    parser.add_argument("--mac", action="store_true", help="Use the independent arm64 Mac 2.5.4 CLI capture")
     parser.add_argument("stl", type=Path)
     parser.add_argument("host", type=Path)
     parser.add_argument("--plate", type=int, help="One-based plate in a sliced 3MF")
@@ -23,6 +22,12 @@ def main():
     parser.add_argument("--pyramid-profile", choices=("stock", "xy-control"),
                         help="Check the patched host Pyramid with stock or diagnostic X/Y limits")
     args = parser.parse_args()
+    if args.mac and (args.aligned_cube or args.pyramid_profile):
+        parser.error("The alignment controls were captured on Linux only")
+    reference = Path(__file__).with_name("a1-mac-2.5.4.json" if args.mac else "a1-desktop-2.5.4.json")
+    cases = json.loads(reference.read_text())["cases"]
+    if args.model not in cases:
+        parser.error("Expected one of " + ", ".join(cases))
     if args.pyramid_profile and args.model != "Pyramid":
         parser.error("The X/Y comparison requires the Pyramid fixture")
     if args.aligned_cube and args.model != "Cube":
@@ -39,6 +44,8 @@ def main():
     differences = [key for key in ("layers", "filament_mm") if row[key] != case[key]]
     if row["motion_sha256"] != expected["motion_sha256"]:
         differences.append("motion")
+    if "heights_sha256" in expected and row["heights_sha256"] != expected["heights_sha256"]:
+        differences.append("layer heights")
     if info["streams"]["other"].hex() != expected["other_commands_sha256"]:
         differences.append("commands excluding M73/M201/M204")
     if args.pyramid_profile:

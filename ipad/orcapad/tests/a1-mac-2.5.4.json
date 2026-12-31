@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-31",
+  "platform": "macOS arm64",
+  "desktop_release": "2.5.4",
+  "dmg_sha256": "f66f3cc9879bdbc829a813a7e7890c62b163a28606b17742aa93426630cc7c64",
+  "profiles_sha256": {
+    "machine": "90c1131d2c87e44fb13badfba75fc0936a4c7d593c1c4afd67343bc65111b81f",
+    "process": "f9b8c50a754d85e22226a1a6b7685fc56cffcc7ed51107b7352f582b892b3548",
+    "filament": "56772b8d859a02745a4b0c6777a86fa9b61c88edd4a6bdf4d407bda61e9bdb51"
+  },
+  "printer_limits_verified": false,
+  "cases": {
+    "Cube": {
+      "stl_sha256": "3ecd223f8407dbde82eb9db7d9410c99d5efc260d1e745b403a3572934e2aea0",
+      "layers": 100,
+      "filament_mm": 1176.51,
+      "desktop": {
+        "motion_sha256": "69359ecefc48a0e04d9421623963bf80e6a2754d491f32d75a2aeeab85a8d59c",
+        "heights_sha256": "ffb5f585881c5f59fb931e36ca6d94a301e2d82d69322e9b7bd13efadd8c0ce2",
+        "other_commands_sha256": "084c93eb2c610674712f2427fbd422c4e66f2e6129e66d19755efda1efb9d9d8",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 89,
+          "initial_minutes": 19
+        }
+      }
+    },
+    "Step": {
+      "stl_sha256": "e0aa0191ab6ccd02212deef510fd8888f07432728658ab2ba5a0746ec560a352",
+      "layers": 100,
+      "filament_mm": 1000.73,
+      "desktop": {
+        "motion_sha256": "6c900e524c2faa51021a09d996f11a08441fbac72cbbaef988db895e99999888",
+        "heights_sha256": "ffb5f585881c5f59fb931e36ca6d94a301e2d82d69322e9b7bd13efadd8c0ce2",
+        "other_commands_sha256": "1d2ad83d7e673e5ba6de7ad576e60034aea42b55b7439e0abffc8f897dbeb5db",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 89,
+          "initial_minutes": 19
+        }
+      }
+    },
+    "Pyramid": {
+      "stl_sha256": "824ba8da5bce92dc177c0643352da15c6c2fb06cb8685980071d36b736325074",
+      "layers": 98,
+      "filament_mm": 565.34,
+      "desktop": {
+        "motion_sha256": "e6558b9b3ebff1d920e8aa4c595ccdffa9c9eded0bd653e960e03963b1bda928",
+        "heights_sha256": "bf66977d777f5508c01e58fd06c1d3c42923b2f3fd17ddbb514292bc883a3ad8",
+        "other_commands_sha256": "5b428bb720b69717d26bc2e2f05f8ff72970fc0e534b253d67e6e3685410c39b",
+        "progress": {
+          "layer_notices": 98,
+          "updates": 83,
+          "initial_minutes": 17
+        }
+      }
+    },
+    "Hollow": {
+      "stl_sha256": "4c1f00ce70356ec809b58e9605ff190e5f1bc811092223daeae9ed9adafdf2b7",
+      "layers": 100,
+      "filament_mm": 1276.54,
+      "desktop": {
+        "motion_sha256": "d0bf337983b84bc46e62c95d7307d74cca8dff235ea24d412463cc27fa0e9342",
+        "heights_sha256": "ffb5f585881c5f59fb931e36ca6d94a301e2d82d69322e9b7bd13efadd8c0ce2",
+        "other_commands_sha256": "7d48ac9385f028c09edc1121a9c29c49e4d3e31261d1bed3493ae1d7e5cd19ef",
+        "progress": {
+          "layer_notices": 100,
+          "updates": 90,
+          "initial_minutes": 20
+        }
+      }
+    }
+  }
+}

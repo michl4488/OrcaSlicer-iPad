@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 let pressures = [0.01, 0.25, 0.5, 0.75, 1.0, 1.5]
 let sizes = pressures.map { PencilBrush.radius(8, force: $0, maximum: 1) }
 precondition(sizes == sizes.sorted() && sizes[2] == 5 && sizes[4] == 8 && sizes[5] == 8)

@@ -23,7 +23,7 @@ On 30 December 2026 the maintainer reported the first completed print from iPad 
 
 Across 398 layers, geometry and requested feed rates matched. The files differed in progress reporting, 1,429 acceleration commands and 46 internal solid infill extrusion values (each 0.00001 mm lower on iPad). Both platforms reported bed warning `1000C001`. The cube used 220 °C nozzle and 65 °C bed targets. Keep the warning visible and review machine limits separately for each setup.
 
-The independent comparison above covers the supplied exports. The [strict checker](orcapad/check_exports.py) still stops on two representations of the disabled wipe tower X coordinate in the Mac files (`18.085` and `18.0853`). Preserve the original inputs for a regression test. Record the installed source commit and iPadOS version on the next device run and complete the [touch and Pencil checks](orcapad/README.md#touch-and-pencil-checks). The headers alone cannot identify the installed commit.
+The [strict checker](orcapad/check_exports.py) now verifies both representations of the disabled tower coordinate (`18.085` and `18.0853`). [Mac controls](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) cover all eight original files and their archives. A separate local install record confirms aeb4fd07 launched on the M1 iPad Pro running iPadOS 27.3.1. The export headers alone cannot identify the installed commit.
 
 ## 0.0.7 · Build 7
 

@@ -95,7 +95,7 @@ Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orca
 - [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. The [aligned Cube control](orcapad/HOST_RESULTS.md#a1-acceleration-controls) matched all commands. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
 - [x] Compare four iPad exports with the Mac GUI.
-- [ ] Reconcile the acceleration differences and check the strict validator against the Mac GUI files.
+- [x] [Account for all 1,429 acceleration differences and verify the Mac GUI files](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All four iPad motion streams also matched the independent arm64 Mac 2.5.4 CLI.
 - [x] Confirm a successful A1 print using the iPad export without desktop re-slicing.
 
 Development and automated validation must never connect to a printer or send a job.
