@@ -1,5 +1,9 @@
 # iPad Orca development status
 
+## 0.0.8 · Build 11
+
+Preview Summary and [Device check](orcapad/README.md#record-a-device-test) share the travel distance, filament length and mass. Travel uses the existing segment pass. The report admits only the current local single-plate job. An external file or different job cannot unlock the manual observations. Tests cover missing density on a used tool, unused tools, invalid coordinates, stale jobs, external previews and the difference between displaying a value and confirming it on hardware.
+
 ## 0.0.8 · Build 10 · Desktop 2.5.5
 
 The [2.5.5 integration](https://github.com/michl4488/OrcaSlicer-iPad/commit/40efe39d8c3bb679b7834cfe6d2dd4fd89264abb) uses [OrcaSlicer 3c88cf76](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) for the device, simulator and Linux host sources. OrcaPad stays at 7e5e564a with bridge ABI 45. The desktop catalog contains 15,641 JSON files. The staged app has 15,643 including the two POM profiles. The expanded reference A1 machine, process and filament settings are unchanged. The [build guide](orcapad/README.md#desktop-regressions) lists the retained iPad changes.
@@ -8,7 +12,11 @@ On 31 December 2026 the [signed device build](https://github.com/michl4488/OrcaS
 
 All 58 offline tests, 684 export cases and 129 Swift syntax checks passed. The Prepare settings now follow the 2.5.5 extruder height and retraction bounds and belt guidance. The layout extractor found 378 process, 120 filament and 132 machine options.
 
-Prior device results below describe the previous engine. Build 9 was installed on the M1 on 31 December. New on-device slices and a matched Desktop 2.5.5 comparison are still required.
+Prior device results below describe the previous engine. On 31 December the M1 iPad Pro was updated from build 9 to the signed build 10. The device reported 0.0.8 (10) after installation. Physical launch, Metal, touch, Pencil, new on-device slices and a matched Desktop 2.5.5 comparison are still required.
+
+### Pyramid in Desktop 2.5.5
+
+The network-isolated Mac app opened a copy of the archived 2.5.4 iPad Pyramid without the setup wizard. Preview displayed the A1 0.4 preset, 98 layers at 19.60 mm, 0.57 m, 1.71 g, 17 min 15 s and 41.61 m of travel. The G-code window showed the conditional timelapse block from line 18590 and X−48.2 on line 18598. The last layer comment says 98/100. The visible slider ends at 98. No timelapse notice was visible in Preview. The original archive still contains 1000C001, 10018003 and 1000C003. The [send dialog](https://github.com/OrcaSlicer/OrcaSlicer/blob/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a/src/slic3r/GUI/SelectMachine.cpp#L2867-L2885) remains source-only evidence. No printer connection or send action was used. This checks historical readback only.
 
 ## 0.0.8 · Build 9
 

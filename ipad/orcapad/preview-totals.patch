@@ -1,0 +1,135 @@
+--- a/Sources/OrcaPad/Services/GcodePreviewStore.swift
++++ b/Sources/OrcaPad/Services/GcodePreviewStore.swift
+@@ -118,6 +118,7 @@
+     /// results and external files): marker index/name + the layer range it
+     /// occupies in the concatenated toolpath.
+     private(set) var sections: [EngineGcode.PlateSection] = []
++    private(set) var previewTotals = PreviewTotals()
+     private(set) var loadedPath: String?
+     /// Identity of the loaded source (slice job or external open); a new
+     /// identity always reloads even when the path is unchanged.
+@@ -191,6 +192,7 @@
+         externalFile = nil
+         loadedPath = nil
+         toolpath = nil
++        previewTotals = PreviewTotals()
+         sections = []
+         timeAfterLayer = []
+         lowerLayer = 0
+@@ -298,6 +300,11 @@
+     private func install(_ toolpath: GcodeToolpath, path: String) {
+         var minimum = SIMD3<Float>(repeating: .infinity)
+         var maximum = SIMD3<Float>(repeating: -.infinity)
++        var totals = PreviewTotals()
++        for stats in toolpath.extruders {
++            totals.addTool(volume: stats.volumeMM3, length: stats.lengthM,
++                           weight: stats.weightG, pricePerKG: Double(stats.costPerKG))
++        }
+         var roleCounts: [UInt8: Int] = [:]
+         var roleTimes: [UInt8: Float] = [:]
+         var fan = (Float.infinity, -Float.infinity)
+@@ -316,6 +323,9 @@
+         for segment in toolpath.segments {
+             minimum = simd_min(minimum, simd_min(segment.start, segment.end))
+             maximum = simd_max(maximum, simd_max(segment.start, segment.end))
++            if segment.moveType == .travel {
++                totals.addTravel(from: segment.start, to: segment.end)
++            }
+             guard segment.isExtrusion else { continue }
+             roleCounts[segment.role, default: 0] += 1
+             roleTimes[segment.role, default: 0] += segment.timeSeconds
+@@ -338,6 +348,7 @@
+             return pair.0...max(pair.1, pair.0 + 0.0001)
+         }
+         self.toolpath = toolpath
++        previewTotals = totals
+         loadedPath = path
+         boundsMin = minimum
+         boundsMax = maximum
+--- a/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
++++ b/Sources/OrcaPad/Features/Preview/PreviewTabView.swift
+@@ -165,10 +165,14 @@
+             environment.plateChecks.navigate(job: outcome.jobID, identity: store.loadedIdentity,
+                                              from: old, to: new, count: store.layerCount)
+         }
++        .onChange(of: store.showTravel) { _, visible in
++            if visible { recordPreview(.travel) }
++        }
+         .onChange(of: store.loadedIdentity) { _, identity in
+-            if let outcome = environment.slicing.lastOutcome, outcome.plateIndex != nil,
+-               identity == "slice:\(outcome.jobID)", store.loadedURL == outcome.outputURL {
+-                environment.plateChecks.loaded(job: outcome.jobID, layer: store.upperLayer, count: store.layerCount)
++            if let outcome = currentPreview {
++                environment.plateChecks.loaded(job: outcome.jobID, layer: store.upperLayer,
++                                               count: store.layerCount, totals: store.previewTotals)
++                if store.showTravel { recordPreview(.travel) }
+             }
+             comparing = false
+             comparison = ComparisonSession()
+@@ -245,7 +249,21 @@
+         }
+         .sheet(isPresented: $summaryPresented) {
+             PreviewSummarySheet(store: store)
+-        }
++                .onAppear { recordPreview(.material) }
++        }
++    }
++
++    private var currentPreview: CompletedSlice? {
++        guard case .ready = store.phase, store.externalFile == nil,
++              let outcome = environment.slicing.lastOutcome, outcome.plateIndex != nil,
++              store.loadedIdentity == "slice:\(outcome.jobID)", store.loadedURL == outcome.outputURL,
++              environment.canPrintPlate, environment.slicing.lastFailure == nil else { return nil }
++        return outcome
++    }
++
++    private func recordPreview(_ step: DeviceCheck.Step) {
++        guard let outcome = currentPreview else { return }
++        environment.plateChecks.viewed(job: outcome.jobID, identity: store.loadedIdentity, step: step)
+     }
+
+     private var showLegend: Bool { legendChoice ?? isRegular }
+@@ -1335,6 +1353,12 @@
+             List {
+                 if let toolpath = store.toolpath {
+                     timeSection(toolpath)
++                    Section {
++                        LabeledContent("Travel", value: store.previewTotals.travelText)
++                            .accessibilityIdentifier("preview.travelDistance")
++                    } footer: {
++                        Text("Full 3D travel paths across the loaded preview. Wipes and extrusions are excluded.")
++                    }
+                     filamentSection
+                     if store.sections.count > 1 {
+                         platesSection(toolpath)
+@@ -1394,7 +1418,7 @@
+             VStack(alignment: .trailing, spacing: 2) {
+                 Text(String(format: "%.2f m", stats.lengthM))
+                 if stats.densityGCm3 > 0 {
+-                    Text(String(format: "%.1f g", stats.weightG))
++                    Text(String(format: "%.2f g", stats.weightG))
+                 }
+                 if stats.costPerKG > 0 && stats.weightG > 0 {
+                     Text(String(format: "%.2f", stats.weightG / 1000 * Double(stats.costPerKG)))
+@@ -1407,17 +1431,11 @@
+
+     @ViewBuilder
+     private var totalsRow: some View {
+-        let length = store.extruderStats.map(\.lengthM).reduce(0, +)
+-        let weight = store.extruderStats.map(\.weightG).reduce(0, +)
+-        let cost = store.extruderStats.reduce(0) {
+-            $0 + ($1.weightG / 1000 * Double($1.costPerKG))
+-        }
++        let totals = store.previewTotals
+         VStack(alignment: .trailing, spacing: 2) {
+-            Text(String(format: "%.2f m", length))
+-            if store.extruderStats.contains(where: { $0.densityGCm3 > 0 }) {
+-                Text(String(format: "%.1f g", weight))
+-            }
+-            if store.extruderStats.contains(where: { $0.costPerKG > 0 && $0.weightG > 0 }) {
++            LabeledContent("Total", value: totals.materialText)
++                .accessibilityIdentifier("preview.filamentTotal")
++            if let cost = totals.cost {
+                 Text(String(format: "%.2f", cost))
+             }
+         }

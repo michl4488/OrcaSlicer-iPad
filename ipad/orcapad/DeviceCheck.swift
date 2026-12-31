@@ -2,6 +2,53 @@
 // iPad Orca, 2026-12-27. See ../AUTHORS.md.
 import Foundation
 
+/// Whole toolpath in Preview. Lengths of travel moves and filament consumed
+/// measure different things. Only the engine's per-tool totals describe usage.
+struct PreviewTotals: Hashable, Sendable {
+    private(set) var travelMM: Double? = 0
+    private(set) var travelMoves = 0
+    private(set) var filamentM: Double?
+    private(set) var weightG: Double?
+    private(set) var cost: Double?
+    private var usedTools = 0
+
+    mutating func addTravel(from: SIMD3<Float>, to: SIMD3<Float>) {
+        guard let previous = travelMM else { return }
+        let delta = SIMD3<Double>(to) - SIMD3<Double>(from)
+        let length = (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z).squareRoot()
+        guard length.isFinite else { travelMM = nil; return }
+        guard length > 0 else { return }
+        travelMM = previous + length
+        travelMoves += 1
+    }
+
+    mutating func addTool(volume: Double, length: Double, weight: Double, pricePerKG: Double) {
+        guard volume != 0 else { return }
+        if usedTools == 0 { filamentM = 0; weightG = 0; cost = 0 }
+        usedTools += 1
+        // Never show a partial total as the usage of an entire plate.
+        func adding(_ value: Double, to total: Double?) -> Double? {
+            guard volume.isFinite, volume > 0, let total, value > 0,
+                  (total + value).isFinite else { return nil }
+            return total + value
+        }
+        filamentM = adding(length, to: filamentM)
+        weightG = adding(weight, to: weightG)
+        cost = weightG == nil ? nil : adding(weight / 1000 * pricePerKG, to: cost)
+    }
+
+    var travelText: String {
+        guard let travelMM else { return "Unavailable" }
+        return String(format: "%.2f m", travelMM / 1000)
+    }
+
+    var materialText: String {
+        let length = filamentM.map { String(format: "%.2f m", $0) } ?? "Length unavailable"
+        let mass = weightG.map { String(format: "%.2f g", $0) } ?? "Weight unavailable"
+        return "\(length) · \(mass)"
+    }
+}
+
 /// Session notes only. Neither a loaded mesh nor a GPU proves that the user saw the model.
 struct DeviceCheck {
     enum Runtime: String {
@@ -20,6 +67,8 @@ struct DeviceCheck {
         case keyboard = "Used a keyboard shortcut"
         case slice = "Sliced the current model offline"
         case layers = "Stepped through distinct layers in Preview"
+        case travel = "Inspected travel moves in Preview"
+        case material = "Checked filament usage in Summary"
         case export = "Saved and verified plain G-code in Files"
         case archive = "Saved and verified a sliced 3MF in Files"
     }
@@ -62,6 +111,9 @@ struct DeviceCheck {
         private(set) var archive = false
         private(set) var layers = 0
         private(set) var navigated = false
+        private(set) var totals: PreviewTotals?
+        private(set) var travelShown = false
+        private(set) var summaryShown = false
         private var position: Int?
 
         func forJob(_ id: UInt64) -> Self { job == id ? self : Self() }
@@ -75,11 +127,35 @@ struct DeviceCheck {
             return true
         }
 
-        mutating func loaded(job: UInt64, layer: Int, count: Int) {
+        mutating func loaded(job: UInt64, layer: Int, count: Int, totals: PreviewTotals? = nil) {
             guard count > 0, (0..<count).contains(layer), begin(job) else { return }
-            if count != layers { navigated = false }
+            if count != layers || totals != self.totals {
+                navigated = false
+                travelShown = false
+                summaryShown = false
+            }
+            self.totals = totals
             layers = count
             position = layer
+        }
+
+        mutating func viewed(job: UInt64, identity: String?, step: Step) {
+            guard self.job == job, identity == "slice:\(job)", let totals else { return }
+            switch step {
+            case .travel: travelShown = (totals.travelMM ?? 0) > 0
+            case .material: summaryShown = totals.filamentM != nil && totals.weightG != nil
+            default: break
+            }
+        }
+
+        var previewSummary: String {
+            guard layers > 0 else { return "Preview · Not loaded" }
+            var lines = ["Preview · \(layers) layers · \(navigated ? "Layer changed" : "Navigation unconfirmed")"]
+            if let totals {
+                lines.append("Travel · \(totals.travelText)")
+                lines.append("Filament · \(totals.materialText)")
+            }
+            return lines.joined(separator: "\n")
         }
 
         mutating func navigate(job: UInt64, identity: String?, from: Int, to: Int, count: Int) {
@@ -124,7 +200,7 @@ struct DeviceCheck {
             Estimated print time · \(estimate) s
             Warnings · \(warnings) total, \(critical) critical
             Export · \(exportStatus)
-            Preview · \(checks.layers) layers · \(checks.navigated ? "Layer changed" : "Navigation unconfirmed")
+            \(checks.previewSummary)
             .gcode · \(checks.plain ? "Byte match" : "No verified copy")
             .gcode.3mf · \(checks.archive ? "Byte match" : "No verified copy")
             """
@@ -147,8 +223,10 @@ struct DeviceCheck {
         case .install, .launch: return true
         case .model, .gestures, .pencil, .pointer: return triangles > 0 && metal != nil
         case .keyboard: return true
-        case .slice, .layers, .export, .archive:
+        case .slice, .layers, .travel, .material, .export, .archive:
             guard let slice, slice.current, slice.bytes > 0 else { return false }
+            if step == .travel { return metal != nil && slice.checks.travelShown }
+            if step == .material { return slice.checks.summaryShown }
             if step == .export || step == .archive {
                 guard slice.critical == slice.reviewableCritical, slice.blocker == nil else { return false }
                 return step == .export ? slice.checks.plain : slice.checks.archive
@@ -323,6 +401,12 @@ private struct DeviceCheckForm: View {
                         } else {
                             if !check.canPass(.layers) {
                                 Text("Change layers in the current single-plate preview first.")
+                            }
+                            if !check.canPass(.travel) {
+                                Text("Turn on Travel for a plate with travel moves.")
+                            }
+                            if !check.canPass(.material) {
+                                Text("Open Summary in Preview and check the filament length and weight.")
                             }
                             if !check.canPass(.export) || !check.canPass(.archive) {
                                 Text("Use Verify saved file after each export. A byte match enables only that format.")

@@ -1,8 +1,8 @@
 # iPad Orca roadmap
 
-**Current source · 0.0.8 (build 10) · OrcaSlicer 2.5.5**
+**Current source · 0.0.8 (build 11) · OrcaSlicer 2.5.5**
 
-The [signed arm64 build with Desktop 2.5.5](DEVELOPMENT_STATUS.md#008--build-10--desktop-255) passed on 31 December. The next 0.1.0 roadmap step is physical M1 verification for 0.0.9. The M1 still has build 9 with the 2.5.4 engine. Keep earlier A1 evidence separate from new measurements.
+The [signed arm64 build with Desktop 2.5.5](DEVELOPMENT_STATUS.md#008--build-10--desktop-255) passed on 31 December. The next 0.1.0 roadmap step is physical M1 verification for 0.0.9. The M1 has [build 10 with the 2.5.5 engine](DEVELOPMENT_STATUS.md#008--build-10--desktop-255). Build 11 adds travel and filament totals to the device report. Keep earlier A1 evidence separate from new measurements.
 
 **[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 
@@ -94,6 +94,7 @@ Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orca
 
 - [x] Launch the signed app on the reference M1 iPad Pro and export locally.
 - [x] Record the signed build 7 launch on the M1 iPad Pro (aeb4fd07, iPadOS 27.3.1).
+- [x] Install the signed 2.5.5-based build 10 on the M1 and confirm the installed version.
 - [ ] Confirm the signed 2.5.5-based workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
 - [x] Compare four iPad exports against the [independent Mac 2.5.4 CLI](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All 398 layers matched on motion, heights and filament. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.

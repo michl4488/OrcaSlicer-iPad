@@ -542,7 +542,13 @@ def check_preview_inspection(preview):
 def check_device_panel(app):
     check_text(app / "AppEnvironment.swift", ["var plateChecks = DeviceCheck.Evidence()"])
     check_text(app.parent / "Features/Preview/PreviewTabView.swift",
-               ["store.externalFile == nil", "environment.plateChecks.loaded(", "environment.plateChecks.navigate("])
+               ["store.externalFile == nil", "environment.plateChecks.loaded(", "environment.plateChecks.navigate(",
+                "store.loadedURL == outcome.outputURL", "totals: store.previewTotals",
+                "recordPreview(.travel)", ".onAppear { recordPreview(.material) }",
+                "preview.travelDistance", "preview.filamentTotal"])
+    check_text(app.parent / "Services/GcodePreviewStore.swift",
+               ["if segment.moveType == .travel", "totals.addTravel(from: segment.start, to: segment.end)",
+                "totals.addTool(volume: stats.volumeMM3", "previewTotals = totals"])
     check_text(app / "AboutView.swift", ["DeviceCheckView(version: versionLine, source: sourceRef)"])
     check_text(app / "DeviceCheck.swift",
                ["targetEnvironment(simulator)", "userInterfaceIdiom == .pad", "isiOSAppOnMac",

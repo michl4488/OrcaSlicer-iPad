@@ -255,7 +255,7 @@ If registration fails, check the team and use a unique bundle ID in the app targ
 
 ### Record a device test
 
-For a current single-plate slice, change the upper layer in Preview. After each save, select **Verify saved file…** and choose the matching copy in Files. **Preview verified copy** opens the identical private snapshot. The workflow and device checklist track plain and archived files separately for this job. Successful readback and navigation only enable the relevant manual observations. They never record a pass automatically.
+For a current single-plate slice, change the upper layer in Preview. Enable **Travel** and inspect the non-extruding paths. Open **Summary** and check the whole preview's travel distance, filament length and mass. Travel adds the 3D lengths of travel segments, excluding wipes and extrusion. Filament comes from the engine's per-tool usage. Missing density on a used tool makes the total mass unavailable. Build 11 adds these values and two manual checks to **Device check**. On build 10 record the visible values separately. After each save, select **Verify saved file…** and choose the matching copy in Files. **Preview verified copy** opens the identical private snapshot. The workflow and device checklist track plain and archived files separately for this job. Successful readback and navigation only enable the relevant manual observations. They never record a pass automatically.
 
 After provisioning, test offline. Keep printer connections and print jobs disabled. After the model check, open **File → About iPad Orca → Device check**. Mark only what you observed. A GPU name and the scene triangle count alone cannot establish that rendering worked. Simulator sessions cannot record physical passes.
 
