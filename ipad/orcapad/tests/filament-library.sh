@@ -7,10 +7,7 @@ exe="${1:?pass the executable linked with --filament-library, --overhang-import 
 [[ -x "$exe" ]]
 work="$(mktemp -d "${TMPDIR:-/tmp}/ipad-filament.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
-git -C "$here/upstream" archive "$pin" Sources/OrcaPad/Resources/system/{BBL,Prusa,OrcaFilamentLibrary}{,.json} |
-    tar -xf - -C "$work"
-(cd "$work" && git apply --no-index --unidiff-zero --whitespace=error "$here/pom.patch")
+bash "$here/stage-profiles.sh" "$work"
 mkdir -p "$work/data/user/default"
 ln -s "$work/Sources/OrcaPad/Resources/system" "$work/data/system"
-"$exe" "$here/upstream/Sources/OrcaPad/Resources" "$work/data"
+"$exe" "$here/desktop/resources" "$work/data"

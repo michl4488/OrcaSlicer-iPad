@@ -118,7 +118,7 @@ def checked_lines(source, size, expected, info):
     info["payload_sha256"] = payload.hexdigest()
 
 
-def inspect_input(path, index, info, machine=None, version="2.5.4"):
+def inspect_input(path, index, info, machine=None, version="2.5.5"):
     limits = A1Limits(machine)
     row = read_plate(path, index, info, limits, version)
     row["version"] = version
@@ -192,7 +192,7 @@ def read_plate(path, index, info, limits, version):
                                  lines=checked_lines(stream, member.file_size, expected, info))
 
 
-def verify_copy(raw, archive, thermal, *, expect_timelapse=False, detail=None, version="2.5.4"):
+def verify_copy(raw, archive, thermal, *, expect_timelapse=False, detail=None, version="2.5.5"):
     """Check a single-plate save, including non-command bytes and warning identity."""
     if raw.name.lower().endswith(".3mf") or not archive.name.lower().endswith(".gcode.3mf"):
         raise ValueError("Expected standalone G-code and its sliced archive")
@@ -242,9 +242,9 @@ def changed_plate_fields(local, desktop):
 
 def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=False, templates=False,
                     simulator=False, desktop_kind=None, local_package=None, desktop_package=None, expect_timelapse=False,
-                    desktop_version="2.5.4"):
-    if desktop_version not in {"2.5.4", "2.5.5"}:
-        raise ValueError("Unsupported desktop version")
+                    desktop_version="2.5.5", local_version="2.5.5"):
+    if not {local_version, desktop_version} <= {"2.5.4", "2.5.5"}:
+        raise ValueError("Unsupported comparison version")
     if expect_timelapse and local_package is None and desktop_package is None:
         raise ValueError("Timelapse readback requires a companion archive")
     if host and simulator:
@@ -254,8 +254,8 @@ def compare_exports(ipad, desktop, *, ipad_plate=None, desktop_plate=None, host=
     if len({item[:2] for item in before}) != len(files):
         raise ValueError("Choose distinct comparison files")
     details = [{}, {}]
-    machine = a1_inputs(RESOURCES / "system")["machine"] if templates else None
-    rows = [inspect_input(ipad, ipad_plate, details[0], machine),
+    machine = a1_inputs(RESOURCES / "profiles")["machine"] if templates else None
+    rows = [inspect_input(ipad, ipad_plate, details[0], machine, local_version),
             inspect_input(desktop, desktop_plate, details[1], machine, desktop_version)]
     for index, (raw, package, key) in enumerate(((ipad, local_package, "local_copy"),
                                                   (desktop, desktop_package, "desktop_copy"))):
@@ -336,8 +336,10 @@ def main(argv=None):
     parser.add_argument("--check-templates", action="store_true",
                         help="Check embedded A1 templates and emitted startup, layer and shutdown commands against the local catalog")
     parser.add_argument("--desktop", required=True, type=Path)
-    parser.add_argument("--desktop-version", choices=("2.5.4", "2.5.5"), default="2.5.4",
-                        help="Expected desktop header. Comparing against 2.5.5 always requires review.")
+    parser.add_argument("--desktop-version", choices=("2.5.4", "2.5.5"), default="2.5.5",
+                        help="Expected desktop header. Mixed versions always require review.")
+    parser.add_argument("--local-version", choices=("2.5.4", "2.5.5"), default="2.5.5",
+                        help="Set 2.5.4 only for historical exports through build 9.")
     parser.add_argument("--desktop-kind", choices=("gui", "cli"), help="Record user-declared source only")
     parser.add_argument("--expect-timelapse", action="store_true",
                         help="Require the two traditional timelapse records in each companion archive (stock Pyramid)")
@@ -352,7 +354,8 @@ def main(argv=None):
                                  desktop_plate=args.desktop_plate, host=args.host is not None,
                                  templates=args.check_templates, simulator=args.simulator is not None,
                                  desktop_kind=args.desktop_kind, local_package=args.local_package, desktop_package=args.desktop_package,
-                                 expect_timelapse=args.expect_timelapse, desktop_version=args.desktop_version)
+                                 expect_timelapse=args.expect_timelapse, desktop_version=args.desktop_version,
+                                 local_version=args.local_version)
     except (OSError, ValueError, OverflowError, KeyError, zipfile.BadZipFile, ET.ParseError, zlib.error, EOFError,
             NotImplementedError):
         print("Cannot compare. Check for distinct, complete A1 reference files with the expected OrcaSlicer versions, "

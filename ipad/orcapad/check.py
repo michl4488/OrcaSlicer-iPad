@@ -36,9 +36,9 @@ POM_PROFILES = {
 def check_pom(system, original):
     catalog = Path("OrcaFilamentLibrary.json")
     require(hashlib.sha256((original / catalog).read_bytes()).hexdigest() ==
-            "9f9c7aefea7b512c0d2a2d8a04f89a03a3d4ee9d027c9d8a8ef8e50e3cbc7c26", "unexpected filament library pin")
+            "25a037cfaf27f5796a55cd2117c7e9cf87faef9727c67d11349708b41e46ecdf", "unexpected filament library pin")
     require(hashlib.sha256((system / catalog).read_bytes()).hexdigest() ==
-            "b205d241e4d676065021926068ac70384d48accfeab7a8ce5a06552ecf329d66", "unexpected filament library changes")
+            "438d3340464f26d11ce527a67eae1b6a7a097aa810d0a5b531b6075a8db738b2", "unexpected filament library changes")
     listing = json.loads((system / catalog).read_bytes())["filament_list"]
     for path, digest in POM_PROFILES.items():
         data = (system / path).read_bytes()
@@ -68,15 +68,7 @@ def compare_profiles(system, original, *, with_pom=False):
             continue
         source = (original / path).read_bytes()
         actual = (system / path).read_bytes()
-        if path == Path("Lulzbot/machine/Lulzbot Mini 1 0.5 nozzle.json"):
-            # Only the reviewed end sequence from OrcaSlicer #18555 is allowed to differ.
-            require(hashlib.sha256(source).hexdigest() ==
-                    "2980f4628bdb59f4711efb3216cdcfd511f2059af2307ac326e9e4c2cee80ece" and
-                    hashlib.sha256(actual).hexdigest() ==
-                    "07a48d5f4a8d945c9e43e93dd55cf28bc4089df2bf8086cff482166150e256d3",
-                    f"unexpected Mini 1 profile or missing end correction: {path}")
-        else:
-            require(actual == source, f"modified profile: {path}")
+        require(actual == source, f"modified profile: {path}")
     print(f"Verified {len(expected) + len(added)} staged JSON files against the pin and approved corrections.")
 
 
@@ -558,6 +550,8 @@ def check_device_panel(app):
 
 def check_engine(stage):
     engine = stage / "upstream/orcaslicer/src/libslic3r"
+    check_text(engine.parents[1] / "version.inc", ['set(SoftFever_VERSION "2.5.5")'])
+    check_text(engine / "LayerRegion.cpp", ["closing_radius, other_regions_anchors);"])
     check_text(engine / "Preset.cpp", ["out.complete = true;\n        out.install = true;"],
                ["remove_preset_files(", "discard_file"])
     check_text(engine / "Preset.hpp", forbidden=["discard_file"])
@@ -683,12 +677,14 @@ def check(stage, pad):
                ["bed_temperature_too_high_than_filament", "not_support_traditional_timelapse",
                 "GcodeExportButton(outcome: outcome)",
                 '($0.level == .critical || $0.code != "not_generate_timelapse") &&'], ["ShareLink(item: outcome.outputURL)"])
+    check_text(client / "App/AboutView.swift", ["OrcaSlicer 2.5.5 · OrcaPad 7e5e564a"])
+    check_text(client / "Services/ProfileUpdates.swift", ['engineVersion = "2.5.5"'])
     resources = client / "Resources"
     require(not (resources / "Plugins").exists(), "unexpected plugin resources")
     for name, origin in [("AGPL-3.0.txt", "LICENSE"), ("THIRD_PARTY.md", "THIRD_PARTY.md")]:
         require((resources / "Licenses" / name).read_bytes() == (pad / origin).read_bytes(), name)
     require(any((resources / "Licenses/licenses").glob("*.txt")), "empty license bundle")
-    compare_profiles(resources / "system", pad / "upstream/orcaslicer/resources/profiles", with_pom=True)
+    compare_profiles(resources / "system", pad.parent / "desktop/resources/profiles", with_pom=True)
     check_profiles(resources / "system")
     check_swift(stage)
     print("Offline source checks passed for the client, bridge configuration and five preset samples.")

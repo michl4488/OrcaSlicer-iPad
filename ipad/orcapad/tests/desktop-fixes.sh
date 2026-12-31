@@ -8,10 +8,7 @@ exe="${1:?pass the executable linked with --desktop-fixes}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ipad-orca-regression.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 res="$work/Sources/OrcaPad/Resources"
-pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
-git -C "$here/upstream" archive "$pin" Sources/OrcaPad/Resources/system/{BBL,Lulzbot,OrcaFilamentLibrary}{,.json} |
-    tar -xf - -C "$work"
-(cd "$work" && git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch")
+bash "$here/stage-profiles.sh" "$work"
 for mode in profiles raft mini; do
     mkdir -p "$work/$mode/user/default"
     ln -s "$res/system" "$work/$mode/system"

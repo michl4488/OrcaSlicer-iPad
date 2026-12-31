@@ -4,12 +4,11 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 stage="${1:?expected a fresh client stage}"
-pad="$here/upstream"
-engine="$pad/upstream/orcaslicer"
-core="$(git -C "$pad" rev-parse HEAD:upstream/orcaslicer)"
+engine="$here/desktop"
+core="$(git -C "$here" rev-parse HEAD:ipad/orcapad/desktop)"
 dest="$stage/upstream/orcaslicer"
 [[ "$stage" = /* && -d "$stage" && ! -e "$dest" && ! -L "$dest" ]]
-[[ "$core" = 74449c731fb5ebcbb13dd950aa2016feef83a76c && "$(git -C "$engine" rev-parse HEAD)" = "$core" ]]
+[[ "$core" = 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a && "$(git -C "$engine" rev-parse HEAD)" = "$core" ]]
 mkdir -p "$stage/upstream"
 mkdir "$dest"
 git -C "$engine" archive "$core" src version.inc deps/OCCT | tar -xf - -C "$dest"
@@ -21,11 +20,7 @@ for input in 0001-BRepMesh-seam-pcurve-selection.patch OCCT.cmake; do
     fi
 done
 export GIT_CEILING_DIRECTORIES="$stage"
-(cd "$dest" && git apply --no-index --whitespace=error "$here/desktop-fixes.patch" &&
-    git apply --no-index --whitespace=error "$here/geometry-fixes.patch" &&
+(cd "$dest" && git apply --no-index --whitespace=error "$here/geometry-fixes.patch" &&
     git apply --no-index --unidiff-zero --whitespace=error "$here/output-fixes.patch" &&
-    git apply --no-index --whitespace=error "$here/support-fixes.patch" &&
-    git apply --no-index --whitespace=error "$here/belt-origin.patch" &&
-    git apply --no-index --whitespace=error "$here/belt-limits.patch" &&
     git apply --no-index --whitespace=error "$here/a1-acceleration.patch")
 ln -s "$engine/deps_src" "$dest/deps_src"

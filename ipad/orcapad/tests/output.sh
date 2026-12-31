@@ -7,7 +7,7 @@ exe="${1:?pass the executable linked with --output, --support or --belt}"
 [[ -x "$exe" ]]
 work="$(mktemp -d "${TMPDIR:-/tmp}/ipad-output.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-res="$here/upstream/Sources/OrcaPad/Resources"
+res="$here/desktop/resources"
 mkdir -p "$work/user/default" "$work/system"
-ln -s "$res"/system/{BBL,IdeaFormer,OrcaFilamentLibrary}{,.json} "$work/system/"
+ln -s "$res"/profiles/{BBL,IdeaFormer,OrcaFilamentLibrary}{,.json} "$work/system/"
 "$exe" "$res" "$work"

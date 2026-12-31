@@ -23,7 +23,7 @@ def prepare(root):
         if digest(root / (name + ".stl")) != case["stl_sha256"]:
             raise ValueError(f"{name} differs from the recorded desktop fixture")
     # Keep expanded CLI settings separate from the GUI's stock profiles.
-    for name, profile in a1_inputs(RESOURCES / "system").items():
+    for name, profile in a1_inputs(RESOURCES / "profiles").items():
         path = root / (name + ".json")
         path.write_text(json.dumps(profile | {"from": "User"}, sort_keys=True) + "\n", encoding="utf-8")
         if digest(path) != REFERENCE["profiles_sha256"][name]:
@@ -33,7 +33,7 @@ def prepare(root):
 
 def exercise(root, binary, selected=None):
     from check_exports import inspect_input
-    machine = a1_inputs(RESOURCES / "system")["machine"]
+    machine = a1_inputs(RESOURCES / "profiles")["machine"]
     for name, case in REFERENCE["cases"].items():
         if selected and name != selected:
             continue
@@ -41,7 +41,7 @@ def exercise(root, binary, selected=None):
         system = folder / "data/system"
         system.mkdir(parents=True)
         (folder / "data/user/default").mkdir(parents=True)
-        for entry in (RESOURCES / "system").iterdir():
+        for entry in (RESOURCES / "profiles").iterdir():
             if entry.is_dir() or entry.suffix == ".json":
                 (system / entry.name).symlink_to(entry)
         with (folder / "host.log").open("w") as log:

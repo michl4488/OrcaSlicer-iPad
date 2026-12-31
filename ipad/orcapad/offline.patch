@@ -281,7 +281,7 @@ index f6a7663..62a9dd2 100644
 +                Text("Project Founder & Maintainer — michael neumeier")
 +                Text("Original iPad Orca contributions only · © 2027 michael neumeier and contributors")
 +                Text("Modified 2026-12-26 for offline iPad use. The developers of bally199/OrcaPad and iSteeb/OrcaPad provided the SwiftUI client, Metal viewer and engine bridge.")
-+                Text("OrcaSlicer 2.5.4 · OrcaPad 7e5e564a · Bridge ABI 45")
++                Text("OrcaSlicer 2.5.5 · OrcaPad 7e5e564a · Bridge ABI 45")
                  Text(
                      "OrcaPad contains and modifies OrcaSlicer, "
 @@ -183,5 +196,5 @@ struct AboutView: View {
@@ -875,3 +875,11 @@ index 45dab94..86a5479 100644
 +                "\(instanceCount) instance(s): Preview ready\n" +
                      "\(outputURL.lastPathComponent) · \(kilobytes) KB · ~\(minutes) min print\(warningNote)"
              )
+diff --git a/Sources/OrcaPad/Services/ProfileUpdates.swift b/Sources/OrcaPad/Services/ProfileUpdates.swift
+--- a/Sources/OrcaPad/Services/ProfileUpdates.swift
++++ b/Sources/OrcaPad/Services/ProfileUpdates.swift
+@@ -101,3 +101,3 @@
+     /// SoftFever_VERSION — what the desktop sends as `orca_version`).
+-    nonisolated static let engineVersion = "2.5.4"
++    nonisolated static let engineVersion = "2.5.5"
+     private static let orcaVersion = engineVersion

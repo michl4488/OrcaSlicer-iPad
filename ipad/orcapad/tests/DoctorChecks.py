@@ -8,13 +8,14 @@ import subprocess
 def exercise_doctor(test, root):
     here = root / "ipad/orcapad"
     pad = here / "upstream"
-    engine = pad / "upstream/orcaslicer"
+    pad.mkdir(parents=True)
+    engine = here / "desktop"
     engine.mkdir(parents=True)
     script = here / "build.sh"
     shutil.copyfile(Path(__file__).resolve().parents[1] / "build.sh", script)
     for path in [pad / ".git", engine / ".git", root / "LICENSE.txt", pad / "LICENSE", engine / "LICENSE.txt"]:
         path.touch()
-    (engine / "version.inc").write_text('set(SoftFever_VERSION "2.5.4")\n')
+    (engine / "version.inc").write_text('set(SoftFever_VERSION "2.5.5")\n')
     tools = root / "bin"
     tools.mkdir()
     for name in ["bash", "dirname", "grep", "cmp", "python3"]:
@@ -30,8 +31,8 @@ def exercise_doctor(test, root):
         diff:*) exit 0 ;;
         rev-parse:*:HEAD:ipad/orcapad/upstream|rev-parse:*/orcapad/upstream:HEAD)
             echo 7e5e564a063a2d63226db25960a82c1b5247d181 ;;
-        rev-parse:*:HEAD:upstream/orcaslicer|rev-parse:*/orcaslicer:HEAD)
-            echo 74449c731fb5ebcbb13dd950aa2016feef83a76c ;;
+        rev-parse:*:HEAD:ipad/orcapad/desktop|rev-parse:*/orcapad/desktop:HEAD)
+            echo 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a ;;
         rev-parse:*:HEAD) echo fixture ;;
         *) exit 1 ;;
     esac''')
@@ -65,6 +66,9 @@ def exercise_doctor(test, root):
             test.assertIn(env["BUNDLE_ID"] + " · michl4488/OrcaSlicer-iPad+fixture", result.stdout)
 
     run(BUNDLE_ID="org.example.iPadOrca")
+    (engine / "version.inc").write_text('set(SoftFever_VERSION "2.5.4")\n')
+    run("wrong engine version")
+    (engine / "version.inc").write_text('set(SoftFever_VERSION "2.5.5")\n')
     run("invalid bundle", BUNDLE_ID="not valid")
     run("missing gmp.h", ORCAPAD_GMP_H=str(root / "missing"))
     run("missing mpfr.h", ORCAPAD_MPFR_H=str(root / "missing"))

@@ -5,9 +5,9 @@ from pathlib import Path
 import re
 import sys
 
-# OrcaSlicer 74449c73, src/slic3r/Utils/BBLPrinterAgent.cpp:58,231.
+# OrcaSlicer 3c88cf76, src/slic3r/Utils/BBLPrinterAgent.cpp:58,231.
 # Only the plate report uses the Bambu ID. Keep Orca IDs in project profiles.
-CATALOG = Path(__file__).resolve().parent / "upstream/upstream/orcaslicer/resources/printers/bambu_filament_ids.json"
+CATALOG = Path(__file__).resolve().parent / "desktop/resources/printers/bambu_filament_ids.json"
 
 
 def generate():
@@ -22,7 +22,7 @@ def generate():
         raise ValueError("Missing Bambu filament IDs")
     return """// SPDX-License-Identifier: AGPL-3.0-only
 // Generated from OrcaSlicer's resources/printers/bambu_filament_ids.json.
-// Adapted from BBLPrinterAgent::bambu_filament_id (OrcaSlicer 74449c73).
+// Adapted from BBLPrinterAgent::bambu_filament_id (OrcaSlicer 3c88cf76).
 #pragma once
 #include <string>
 #include <unordered_map>

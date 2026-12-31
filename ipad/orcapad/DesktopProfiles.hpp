@@ -26,7 +26,7 @@ inline void require(bool ok, const std::string &reason)
     if (!ok) throw std::runtime_error(reason);
 }
 
-// 2.5.4 silently removes the process option in PrintConfigDef::handle_legacy.
+// 2.5.5 silently removes the process option in PrintConfigDef::handle_legacy.
 // Do not flatten an explicit speed to the bridge default. Ignore only neutral
 // entries, including unused nozzle variants from desktop exports.
 inline bool unsupported_overhang_speed(const Json &doc)
@@ -53,7 +53,7 @@ inline bool unsupported_overhang_speed(const Json &doc)
 }
 
 constexpr const char *overhang_issue =
-    "OrcaSlicer 2.5.4 cannot apply the separate 100% overhang speed. "
+    "OrcaSlicer 2.5.5 cannot apply the separate 100% overhang speed. "
     "Keep the original file and choose a compatible preset.";
 
 inline int kind(const Json &doc)

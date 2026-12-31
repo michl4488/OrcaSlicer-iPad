@@ -5,9 +5,9 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 pad="$here/upstream"
-engine="$pad/upstream/orcaslicer"
+engine="$here/desktop"
 pin=7e5e564a063a2d63226db25960a82c1b5247d181
-core=74449c731fb5ebcbb13dd950aa2016feef83a76c
+core=3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a
 mode="${1:-check}"
 fail() { echo "iPad Orca: $*" >&2; exit 1; }
 case "$mode" in check|host|doctor|project|simulator|device|screenshots) ;; *) fail "usage: bash $0 [check|host|doctor|project|simulator|device|screenshots]" ;; esac
@@ -29,16 +29,22 @@ verify_checkout() {
     git -C "$parent/$path" diff --quiet HEAD -- || fail "modified dependency: $path"
 }
 verify_checkout "$root" ipad/orcapad/upstream "$pin"
-verify_checkout "$pad" upstream/orcaslicer "$core"
-grep -Fxq 'set(SoftFever_VERSION "2.5.4")' "$engine/version.inc" || fail "wrong engine version"
+verify_checkout "$root" ipad/orcapad/desktop "$core"
+grep -Fxq 'set(SoftFever_VERSION "2.5.5")' "$engine/version.inc" || fail "wrong engine version"
 cmp "$root/LICENSE.txt" "$pad/LICENSE"
 cmp "$pad/LICENSE" "$engine/LICENSE.txt"
-echo "OrcaPad $pin / OrcaSlicer 2.5.4 $core"
+echo "OrcaPad $pin / OrcaSlicer 2.5.5 $core"
 if [ "$mode" = host ]; then
     [ "$(uname -s)" = Linux ] || fail "host contracts require Linux"
     export CXX="${CXX:-$(command -v clang++ || true)}"
     [ -x "$CXX" ] || fail "set CXX to the full path of clang++"
-    exec bash "$pad/Bridge/build-host-tests.sh"
+    # Keep host objects isolated by both source pins, including generated version headers.
+    host="$root/ipad/.build/orcapad/host-$pin-$core"
+    mkdir -p "$host/upstream" "$pad/Bridge/cache"
+    git -C "$pad" archive "$pin" Bridge | tar -xf - -C "$host"
+    ln -sfn "$engine" "$host/upstream/orcaslicer"
+    ln -sfn "$pad/Bridge/cache" "$host/Bridge/cache"
+    exec bash "$host/Bridge/build-host-tests.sh"
 fi
 
 # Check the same inputs before creating a staging directory or fetching dependencies.
@@ -50,7 +56,7 @@ if [ "$mode" != check ]; then
     case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
     export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
     [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
-    export BUILD_NUMBER=9 MARKETING_VERSION=0.0.8
+    export BUILD_NUMBER=10 MARKETING_VERSION=0.0.8
     ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
     export ORCAPAD_SOURCE_REF
     git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before project generation"
@@ -84,7 +90,8 @@ mkdir -p "$out"
 stage="$(mktemp -d "$out/client.XXXXXXXX")"
 if [ "$mode" = check ]; then trap 'rm -rf "$stage"' EXIT; fi
 # Use tracked client sources only. Never copy a checked-in engine archive.
-git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.plist LICENSE THIRD_PARTY.md |
+git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.plist LICENSE THIRD_PARTY.md \
+    ':(exclude)Sources/OrcaPad/Resources/system/**' |
     tar -xf - -C "$stage"
 (
     cd "$stage"
@@ -123,8 +130,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/project-save.patch"
     git apply --no-index --whitespace=error "$here/navigation.patch"
     git apply --no-index --whitespace=error "$here/workspace-menus.patch"
-    git apply --no-index --unidiff-zero --whitespace=error "$here/pom.patch"
-    git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch"
+    bash "$here/stage-profiles.sh" "$stage"
     bash "$here/stage-engine.sh" "$stage"
     python3 - <<'PYTHON'
 import plistlib

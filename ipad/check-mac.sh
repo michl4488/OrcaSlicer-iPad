@@ -24,8 +24,7 @@ fi
 # Only provision an ephemeral GitHub-hosted Mac in the existing fork workflow.
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
     : "${RUNNER_TEMP:?Missing temporary directory}"
-    git submodule update --init --depth 1 -- orcapad/upstream
-    git -C orcapad/upstream submodule update --init --depth 1 -- upstream/orcaslicer
+    git submodule update --init --depth 1 -- orcapad/upstream orcapad/desktop
     # Reuse the version selection and XcodeGen pin from OrcaPad's sideload build.
     selection=$(mktemp "$RUNNER_TEMP/ipad-xcode.XXXXXXXX")
     GITHUB_ENV="$selection" bash orcapad/upstream/.github/scripts/select-xcode.sh

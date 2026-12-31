@@ -131,18 +131,6 @@ diff --git a/src/libslic3r/GCode.hpp b/src/libslic3r/GCode.hpp
 +                             WallOrder*                                 wall_order        = nullptr);
      std::string extrude_multi_path(const ExtrusionMultiPath& multipath, const std::string& description = "", double speed = -1.);
      std::string extrude_path(const ExtrusionPath& path, const std::string& description = "", double speed = -1.);
-diff --git a/src/libslic3r/GCode/GCodeProcessor.cpp b/src/libslic3r/GCode/GCodeProcessor.cpp
---- a/src/libslic3r/GCode/GCodeProcessor.cpp
-+++ b/src/libslic3r/GCode/GCodeProcessor.cpp
-@@ -1240,5 +1240,7 @@
-     };
-
--    auto format_line_M73_stop_float = [format_time_float](const std::string& mask, float time) {
-+    auto format_line_M73_stop_float = [this, format_time_float](const std::string& mask, float time) {
-+        if (this->m_disable_m73)
-+            return std::string("");
-         char line_M73[64];
-         sprintf(line_M73, mask.c_str(), format_time_float(time).c_str());
 diff --git a/src/libslic3r/GCode/SeamPlacer.cpp b/src/libslic3r/GCode/SeamPlacer.cpp
 --- a/src/libslic3r/GCode/SeamPlacer.cpp
 +++ b/src/libslic3r/GCode/SeamPlacer.cpp

@@ -3,7 +3,9 @@
 # Reuse the archive, flags and link dependencies from OrcaPad's host contracts.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-bridge="$here/upstream/Bridge"
+pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
+core_pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/desktop)"
+bridge="$here/../.build/orcapad/host-$pin-$core_pin/Bridge"
 archive="$bridge/build-host/libengine-host.a"
 output="${1:?expected a new absolute output path}"
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 && "$output" == /* && ! -e "$output" ]]
@@ -52,7 +54,6 @@ if [[ -n "$test_source" ]]; then
     # Link staged objects first so their unpatched archive members stay unused.
     stage="$(mktemp -d "${TMPDIR:-/tmp}/ipad-paint.XXXXXXXX")"
     trap 'rm -rf "$stage"' EXIT
-    pin="$(git -C "$here" rev-parse HEAD:ipad/orcapad/upstream)"
     git -C "$here/upstream" archive "$pin" Bridge/engine-cxx | tar -xf - -C "$stage"
     (cd "$stage" && git apply --no-index --whitespace=error "$here/stroke.patch")
     (cd "$stage" && git apply --no-index --whitespace=error "$here/plate-rows.patch")
@@ -122,7 +123,7 @@ if [[ -n "$test_source" ]]; then
     done
     if [[ -n "$engine_src" ]]; then
         # Keep all includes in the same tree as the patched translation units.
-        original="$here/upstream/upstream/orcaslicer/src"
+        original="$(cd "$here/../.build/orcapad/host-$pin-$core_pin" && pwd)/upstream/orcaslicer/src"
         flags=("${flags[@]/"$original"/"$engine_src"}")
     fi
     src="$stage/Bridge/engine-cxx"

@@ -15,7 +15,7 @@ import time
 
 from inputs import BED, HERE, PRESETS, PROCESS, digest, prepare
 
-RESOURCES = HERE / "upstream/Sources/OrcaPad/Resources"
+RESOURCES = HERE / "desktop/resources"
 MODELS = ("Cube", "Pyramid", "Step", "Hollow", "Complex")
 BOUNDARY = "process launch to exit including import, slicing and file export, excluding preview"
 
@@ -25,7 +25,7 @@ def fingerprint(data):
 
 
 def tower_coordinate(value):
-    # OrcaSlicer 2.5.4 GCode.cpp emits the selected plate with three
+    # OrcaSlicer 2.5.5 GCode.cpp emits the selected plate with three
     # decimals, then the config serialization. Only normalize a scalar.
     if not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", value):
         return value
@@ -38,7 +38,7 @@ def tower_coordinate(value):
     return sign + whole + ("." + fraction if fraction else "")
 
 
-def inspect_gcode(path, *, audit=None, lines=None, limits=None, expected_version="2.5.4"):
+def inspect_gcode(path, *, audit=None, lines=None, limits=None, expected_version="2.5.5"):
     settings = {}
     tower_rows = {}
     in_config = complete = version = False
@@ -192,7 +192,7 @@ def measure(folder, model, mode, binary, inputs, diagnose=False):
         # process starts cold without writing .opc files into the checkout.
         system = folder / "data/system"
         system.mkdir()
-        for entry in (RESOURCES / "system").iterdir():
+        for entry in (RESOURCES / "profiles").iterdir():
             if entry.is_dir() or entry.suffix == ".json":
                 (system / entry.name).symlink_to(entry)
         command = [binary, mode, RESOURCES, model, PRESETS["machine"], PRESETS["filament"],
@@ -265,7 +265,7 @@ def main():
     parser.add_argument("--compare", type=Path, nargs="+")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--device", help="Hardware description, e.g. MacBook Air M1 8 GB")
-    parser.add_argument("--desktop", type=Path, help="Local original OrcaSlicer 2.5.4 Release executable")
+    parser.add_argument("--desktop", type=Path, help="Local original OrcaSlicer 2.5.5 Release executable")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--model", choices=MODELS, help="Limit a smoke run to one fixture")
     parser.add_argument("--prepare-only", action="store_true")
@@ -282,7 +282,7 @@ def main():
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=False)
     inputs = root / "inputs"
-    hashes = prepare(inputs, RESOURCES / "system")
+    hashes = prepare(inputs, RESOURCES / "profiles")
     (root / "inputs.json").write_text(json.dumps(hashes, indent=2) + "\n")
     if args.prepare_only:
         return 0
@@ -298,7 +298,7 @@ def main():
     label = "mac" if sys.platform == "darwin" else "linux-host"
     context = dict(platform=label, device=args.device, os=platform.platform(), arch=platform.machine(),
                    executable_sha256=digest(binary), source=commit(HERE), pad=commit(HERE / "upstream"),
-                   engine="2.5.4", profile_source=commit(HERE / "upstream/upstream/orcaslicer"),
+                   engine="2.5.5", profile_source=commit(HERE / "desktop"),
                    inputs_sha256=fingerprint(hashes), boundary=BOUNDARY, repetitions=args.repeat)
     if not args.desktop:
         context["oneTBB"] = "2022.3.0"

@@ -29,7 +29,9 @@ func checkPresetFolders() throws {
     try index("Prusa")
     try directory("Prusa")
     let single = try PresetBundleFolder(root)
-    precondition(single.id == root && single.indexes == [root.appendingPathComponent("Prusa.json")])
+    // Foundation can enumerate /var through its canonical /private/var path.
+    let expected = root.appendingPathComponent("Prusa.json").resolvingSymlinksInPath().path
+    precondition(single.id == root && single.indexes.map { $0.resolvingSymlinksInPath().path } == [expected])
     for vendor in ["München 3D", "Creality"] {
         try directory(vendor)
         try index(vendor)

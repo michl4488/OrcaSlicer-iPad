@@ -18,7 +18,7 @@ diff --git a/Sources/OrcaPad/Resources/system/OrcaFilamentLibrary.json b/Sources
 +		{
 +			"name": "fdm_filament_pp",
 +			"sub_path": "filament/base/fdm_filament_pp.json"
-@@ -1256,6 +1260,10 @@
+@@ -1344,6 +1348,10 @@
 -			"name": "fdm_filament_pla_silk",
 -			"sub_path": "filament/base/fdm_filament_pla_silk.json"
 -		},
