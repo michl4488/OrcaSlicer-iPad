@@ -685,6 +685,8 @@ struct GcodeComparison: Sendable {
 
     struct LayerReport: Sendable {
         var changed = 0
+        var heightDifferences = 0
+        var firstHeightDifference: Int?
         var rows: [LayerDifference] = []
     }
 
@@ -718,6 +720,11 @@ struct GcodeComparison: Sendable {
                 }
                 if hasLeft { leftCount += 1; left = try a.next(stopAtMarker: true) }
                 if hasRight { rightCount += 1; right = try b.next(stopAtMarker: true) }
+            }
+            // Progress commands can shift marker positions without changing print Z.
+            if leftZ != rightZ {
+                report.heightDifferences += 1
+                if report.firstHeightDifference == nil { report.firstHeightDifference = number }
             }
             if first != nil || leftZ != rightZ {
                 report.changed += 1
@@ -1529,7 +1536,11 @@ private struct DesktopGcodeReview: View {
             differenceRows("First different command", difference)
         }
         if let difference = result.firstHeight {
-            differenceRows("Layer marker mismatch before command", difference)
+            differenceRows("Layer marker offset at command", difference)
+            if session.layers == nil {
+                Text("Use Compare by layer to check Z values independently of command order.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
         if result.local.isA1 || result.reference.isA1 {
             DisclosureGroup("A1 XY paths") {
@@ -1571,6 +1582,14 @@ private struct DesktopGcodeReview: View {
     }
 
     @ViewBuilder private func differences(_ report: GcodeComparison.LayerReport, markers: Int) -> some View {
+        if let layer = report.firstHeightDifference {
+            LabeledContent("Missing or different Z values", value: String(report.heightDifferences))
+            LabeledContent("First affected layer", value: String(layer))
+        } else if markers > 0 {
+            Label("Layer Z values match", systemImage: "equal")
+        } else {
+            Text("No layer Z markers to compare.")
+        }
         Text("Different sections · \(report.changed)")
         if report.rows.count < report.changed { Text("Showing the first \(report.rows.count) differences.") }
         ForEach(report.rows) { row in

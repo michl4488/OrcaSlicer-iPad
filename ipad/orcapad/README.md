@@ -382,6 +382,8 @@ On the iPad, start playback and open the move counter. Check that playback stops
 
 ### Compare toolpaths
 
+An offset at a command can result from extra progress updates. **Compare by layer** checks Z values in marker order, counts missing and different values across the entire file and identifies the first affected layer even beyond the displayed sections. Equal Z values alone do not establish equal toolpaths.
+
 Choose **Compare** on a single plate and select a plain or packaged reference. Inspect mismatched or missing settings, then choose **Compare by layer**. Sections align by Z marker order. The report keeps the first 100 changed sections and counts all differences. A jump requires matching preview and marker counts and matching local Z. Check a changed startup command, an extra move on one layer and a reference with fewer layers. Command differences alone cannot establish geometric equivalence.
 
 - In the Preview toolbar, open **Line type → Show only** and choose a role such as **Outer wall** or **Support**. You can also press and hold a line in the **Line Type** legend, use a secondary click or choose the VoiceOver action. A normal tap still toggles just that row. **Show all line types** clears the extrusion filter. Travel, markers and the color scheme have independent controls.

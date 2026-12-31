@@ -8,6 +8,10 @@ On macOS, 18 focused comparison and limit tests and nine Swift checks passed. Th
 
 ### Workspace navigation
 
+The signed Release device build at 809cdeba passed on Xcode 27.3 with the verified device engine. The revised simulator test source type-checked against the iOS SDK. No simulator capture or installation of build 8 was performed.
+
+The Swift comparison found a layer marker offset at command 835 on Cube even though every Z value matched. Compare by layer now counts differing or missing Z values independently of command order and the 100-row display cap. The Swift reader confirmed all 398 heights against the independent Mac 2.5.4 exports. Regression cases cover extra M73 commands, a missing layer and a first difference at layer 101.
+
 The [SwiftUI bar](orcapad/navigation.patch) keeps File on the left and moves Home into File. Prepare and Preview switch pages. Project opens Plate workflow and Calibration opens the existing tests. Device and Print plate stay disabled offline. Import opens the model picker, Slice plate keeps its multi-plate menu and the question mark opens tips. Narrow windows switch to icons and then a second, scrollable row.
 
 All 56 offline tests and the staged source checks passed on Linux, including syntax checks for 129 Swift files. Run [testWorkspaceBar](orcapad/simulator/WorkflowTests.swift) on the iPad Simulator. Check light and dark appearance, Split View, touch and Pencil on a signed build. The earlier device screenshot predates these changes.

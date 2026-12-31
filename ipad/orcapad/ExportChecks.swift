@@ -292,10 +292,16 @@ struct ExportChecks {
         precondition(changed.rows.map(\.id) == [0, 2])
         let missing = try layers(first, first + second)
         precondition(missing.rows.count == 1 && missing.rows[0].id == 2 && missing.rows[0].leftZ == nil)
+        precondition(missing.heightDifferences == 1 && missing.firstHeightDifference == 2)
+        let progress = try layers("M73 P0 R2\n" + first + second, first + "M73 P0 R2\n" + second)
+        precondition(progress.changed == 2 && progress.heightDifferences == 0 && progress.firstHeightDifference == nil)
         let empty = try layers(first + "; Z_HEIGHT: 0.3\n" + second, first + "; Z_HEIGHT: 0.35\n" + second)
         precondition(empty.changed == 1 && empty.rows[0].first == nil && empty.rows[0].leftZ == 0.3)
         let cap = try layers(String(repeating: first, count: 101), String(repeating: second, count: 101))
         precondition(cap.changed == 101 && cap.rows.count == 100)
+        let late = try layers(String(repeating: first, count: 100) + second,
+                              String(repeating: first + "M204 S9000\n", count: 100) + first)
+        precondition(late.rows.count == 100 && late.heightDifferences == 1 && late.firstHeightDifference == 101)
         do {
             _ = try GcodeComparison.compareLayers(source: source, bytes: 1, reference: reference)
             preconditionFailure("Accepted stale iPad slice")
