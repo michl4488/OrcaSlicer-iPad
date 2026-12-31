@@ -103,6 +103,26 @@ func desktopPyramidChecks() throws {
     precondition(!ArchivePlateInfo.matchesLocalReport(data, expected: Array(expected.dropFirst())))
     precondition(!ArchivePlateInfo.matchesLocalReport(data, expected: expected + [expected[0]]))
     let text = String(decoding: data, as: UTF8.self)
+    // Desktop 2.5.4 imports warning msg and level but drops error_code.
+    let withoutCodes = expected.reduce(text) { xml, warning in
+        xml.replacingOccurrences(of: warning.code, with: "")
+    }
+    let reloaded = Data(withoutCodes.utf8)
+    guard let legacy = ArchivePlateInfo.read(reloaded)[1] else { preconditionFailure("Missing plate") }
+    precondition(legacy.needsReview && legacy.timelapseCodes.isEmpty)
+    precondition(legacy.warnings.filter(\.explainsTimelapse).count == 2)
+    precondition(legacy.warnings.filter(\.explainsBedTemperature).count == 1)
+    precondition(!ArchivePlateInfo.matchesLocalReport(reloaded, expected: expected))
+    let unknown = ArchivePlateInfo.Warning(code: "", message: "other", level: "3")
+    precondition(!unknown.explainsBedTemperature && !unknown.explainsTimelapse)
+    let wrong = ArchivePlateInfo.Warning(code: "other", message: expected[1].message, level: "2")
+    precondition(!wrong.explainsTimelapse)
+    let missing = text.replacingOccurrences(of: "error_code =\"1000C001\"", with: "")
+    let partial = Data(missing.utf8)
+    guard let mixed = ArchivePlateInfo.read(partial)[1] else { preconditionFailure("Missing plate") }
+    precondition(mixed.warnings[0].code.isEmpty && mixed.warnings[0].explainsBedTemperature)
+    precondition(mixed.timelapseCodes == ["10018003", "1000C003"])
+    precondition(!ArchivePlateInfo.matchesLocalReport(partial, expected: expected))
     for (before, after) in [
         ("10018003", "1000C003"), ("1000C001", "1000C002"),
         ("level=\"3\"", "level=\"2\""), ("not_support_traditional_timelapse", "other"),

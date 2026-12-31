@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.8 (build 8) — offline A1 export and touch controls functionally tested**
+**Current version · 0.0.8 (build 9) — offline A1 export and touch controls functionally tested**
 
 **[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 
@@ -92,10 +92,11 @@ Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orca
 
 - [x] Launch the signed app on the reference M1 iPad Pro and export locally.
 - [x] Record the signed build 7 launch on the M1 iPad Pro (aeb4fd07, iPadOS 27.3.1).
-- [ ] Confirm the signed build 8 workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
+- [ ] Confirm the signed build 9 workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
 - [x] Compare four iPad exports against the [independent Mac 2.5.4 CLI](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All 398 layers matched on motion, heights and filament. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
 - [x] Compare four iPad exports with the Mac GUI.
+- [x] [Open four iPad sliced archives in Mac 2.5.4](DEVELOPMENT_STATUS.md#mac-desktop-readback-of-ipad-sliced-plates) and check the extracted G-code and profiles.
 - [x] [Account for all 1,429 acceleration differences and verify the Mac GUI files](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All four iPad motion streams also matched the independent arm64 Mac 2.5.4 CLI.
 - [x] Confirm a successful A1 print using the iPad export without desktop re-slicing.
 

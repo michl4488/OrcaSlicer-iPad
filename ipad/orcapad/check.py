@@ -153,7 +153,8 @@ def check_plate_files(client):
     check_text(client.parent / "OrcaBridge/EngineGcode.swift", ["ipad_orca_slice_info("])
     check_text(client / "Services/PlateFiles.swift",
                ["ArchiveReportButton(file: file)", "file.source.reports[plate]", "EngineGcode.sliceInfo",
-                "parser.shouldResolveExternalEntities = false", 'warning.code == "1000C001"'])
+                "parser.shouldResolveExternalEntities = false", 'code == "1000C001"', "if warning.explainsBedTemperature",
+                "report.warnings.contains(where: \\.explainsTimelapse)"])
     check_text(client / "Services/GcodeExport.swift", ["ArchiveReportButton(file: file)"])
     bridge = client.parents[1] / "Bridge/engine-cxx"
     check_text(bridge / "PlateArchive.hpp", ["mz_zip_reader_extract_to_callback", "matches(&zip", "max_plate"])

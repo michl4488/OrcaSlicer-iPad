@@ -28,6 +28,18 @@ struct ArchivePlateInfo: Sendable {
             message == "not_support_traditional_timelapse" &&
                 ((code == "10018003" && level == "2") || (code == "1000C003" && level == "3"))
         }
+
+        // Desktop 2.5.4's _handle_start_config_warning reads msg and level only.
+        // Explain an incomplete imported record without assigning it a code.
+        var explainsTimelapse: Bool {
+            traditionalTimelapse || (code.isEmpty && message == "not_support_traditional_timelapse"
+                                     && (level == "2" || level == "3"))
+        }
+
+        var explainsBedTemperature: Bool {
+            code == "1000C001" || (code.isEmpty && message == "bed_temperature_too_high_than_filament"
+                                   && level == "3")
+        }
     }
     struct Filament: Sendable {
         let slot: String
@@ -69,7 +81,7 @@ struct ArchivePlateInfo: Sendable {
     var needsReview: Bool { outside != false || !warnings.isEmpty }
     var heading: String {
         if outside == true { return "Check plate bounds" }
-        if !warnings.isEmpty && warnings.allSatisfy(\.traditionalTimelapse) { return "Review timelapse" }
+        if !warnings.isEmpty && warnings.allSatisfy(\.explainsTimelapse) { return "Review timelapse" }
         if warnings.count == 1 && warnings.contains(where: { $0.code == "1000C001" }) { return "Review 1000C001" }
         if !warnings.isEmpty { return "Warnings (\(warnings.count))" }
         return outside == nil ? "Bounds unknown" : "Plate details"
@@ -438,7 +450,7 @@ struct ArchiveReportButton: View {
                                 Label(report.outside == true ? "Toolpath outside the print area." : "Plate bounds unknown.",
                                       systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                             }
-                            if !report.timelapseCodes.isEmpty {
+                            if report.warnings.contains(where: \.explainsTimelapse) {
                                 Section("Traditional timelapse") {
                                     Text("This plate may show surface marks if traditional timelapse is enabled. Review the original process and slice again after any changes.")
                                     Text("Smooth timelapse requires a prime tower on every layer. Changing the current process cannot change this archive.")
@@ -451,9 +463,13 @@ struct ArchiveReportButton: View {
                                 ForEach(report.warnings.indices, id: \.self) { i in
                                     let warning = report.warnings[i]
                                     VStack(alignment: .leading, spacing: 6) {
-                                        Text("Level \(warning.level) · \(warning.code)").bold()
+                                        if warning.code.isEmpty {
+                                            Text("Level \(warning.level) · No code recorded").bold()
+                                        } else {
+                                            Text("Level \(warning.level) · \(warning.code)").bold()
+                                        }
                                         Text(verbatim: warning.message).textSelection(.enabled)
-                                        if warning.code == "1000C001" {
+                                        if warning.explainsBedTemperature {
                                             Text("Review bed temperature, filament limits and enclosure conditions.")
                                                 .foregroundStyle(.orange)
                                         }

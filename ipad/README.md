@@ -2,14 +2,14 @@
 
 iPad Orca · Project Founder & Maintainer — **michael neumeier** · [Credits](AUTHORS.md)
 
-**For iPad Orca 0.0.8 (build 8), [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac.** This is the active SwiftUI client with OrcaSlicer 2.5.4. Run `bash ipad/orcapad/build.sh doctor` after initializing both submodules to check the Mac without compiling. See [Personal Team signing and device checks](orcapad/README.md#signing-and-device-checks). The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
+**For iPad Orca 0.0.8 (build 9), [generate the signing project](orcapad/README.md#generate-the-signing-project) on a Mac.** This is the active SwiftUI client with OrcaSlicer 2.5.4. Run `bash ipad/orcapad/build.sh doctor` after initializing both submodules to check the Mac without compiling. See [Personal Team signing and device checks](orcapad/README.md#signing-and-device-checks). The earlier Xcode project, engine checks, desktop measurements and setup instructions below document the 0.0.3 prototype. Keep them for regression testing.
 
 This is an independent AGPL v3 port. The desktop application remains unchanged.
 [German setup](README.de.md) · [Prototype baseline](https://github.com/OrcaSlicer/OrcaSlicer/tree/70c9b1616166ebc3c307f94859e8b5a7bdce2d16)
 
 ## Release criteria and printer support
 
-- 0.0.x covers experimental prototypes. The active offline build targets 0.0.8, build 8.
+- 0.0.x covers experimental prototypes. The active offline build targets 0.0.8, build 9.
 - [0.1.0](ROADMAP.md) requires offline G-code export and a successful physical print on a Bambu Lab A1 using Bambu PLA Basic. The first [A1 cube print](DEVELOPMENT_STATUS.md#first-a1-print) succeeded. Touch and Pencil checks remain open.
 
 Aim for vendor-independent FDM/FFF support including custom printer profiles.

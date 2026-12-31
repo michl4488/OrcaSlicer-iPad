@@ -550,6 +550,8 @@ The offline path removes plugin resources, skips the Python runtime and disables
 
 ### Review traditional timelapse
 
+When an imported report says **No code recorded**, review the original message and severity. Recognized bed and traditional timelapse messages still show guidance. Missing codes are never inferred for a local export. See [desktop readback](../DEVELOPMENT_STATUS.md#mac-desktop-readback-of-ipad-sliced-plates).
+
 On i3 printers, the [layer-end fallback](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode.cpp#L8241-L8246) can insert a snapshot after the last extrusion when no earlier insertion point was found. The [desktop send dialog](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/SelectMachine.cpp#L2870-L2880) shows one notice if timelapse is enabled. The [local export check](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/MainFrame.cpp#L2062-L2080) checks plate readiness separately. This comparison is based on source.
 
 In Prepare or Preview, use **Review Timelapse…** on the Pyramid warning. Both 10018003 and 1000C003 should appear under one explanation even when 1000C001 is hidden. The [processor](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/GCode/GCodeProcessor.cpp#L8505-L8515) adds the second record for older A-series firmware. ABI 45 maps both levels to critical. Local export recognizes exactly one of each with the expected G-code source, identifier and empty detail. Unpaired, duplicated or unexpected critical records still block saving.

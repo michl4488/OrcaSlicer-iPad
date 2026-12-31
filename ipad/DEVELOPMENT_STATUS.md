@@ -1,5 +1,15 @@
 # iPad Orca development status
 
+## 0.0.8 · Build 9
+
+The [signed build 8 source](https://github.com/michl4488/OrcaSlicer-iPad/commit/1d888913dfe064d3c1e75a031485fa6e4c132788) passed the Xcode 27.3 device build and signature check. The M1 iPad still had build 7 installed on 31 December. The next physical check must include Metal, touch, Pencil and both Pyramid warning views.
+
+### Mac desktop readback of iPad sliced plates
+
+On 31 December 2026, the network-isolated [Mac desktop 2.5.4](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) opened copies of the four original iPad `.gcode.3mf` files in separate data directories. For Cube, Step, Hollow and Pyramid, the GUI logged successful selection of the embedded A1, PLA Basic and Standard profiles and mapped plate 1. Its extracted G-code matched the corresponding standalone iPad export byte for byte (100, 100, 100 and 98 layers). Only Pyramid was checked visually. Preview showed 98 layers, 1.71 g and 17m 15s. The setup wizard obscured part of the window. No send dialog or printer connection was used.
+
+The [desktop importer](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/Format/bbs_3mf.cpp#L4937-L4952) reads warning messages and levels but does not restore the code. The [writer](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/libslic3r/Format/bbs_3mf.cpp#L8955-L8957) writes the stored code. Imported archives with an empty or absent code now retain the bed and traditional timelapse explanations for recognized messages and levels. [Swift checks](orcapad/tests/PlateFileChecks.swift) simulate missing codes in the desktop fixture. The original codes stay absent, local report verification still rejects incomplete records and unknown messages remain visible. Confirm the warning presentation on hardware.
+
 ## 0.0.8 · Build 8
 
 [Independent Mac comparisons](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) verified offline output from the M1 iPad on four models. The 2.5.4 motion and material checks passed across 398 layers. The A1 guard held travel and shared acceleration to 9000 mm/s². M73 counts differ. All eight companion archives passed readback with their warnings intact. Thermal and conditional firmware reviews remain open.
