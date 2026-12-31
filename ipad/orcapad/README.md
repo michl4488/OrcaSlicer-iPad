@@ -479,6 +479,8 @@ Test a model with printable and excluded instances on different plates. **Select
 
 ## Touch and Pencil checks
 
+In Prepare, open **Edit** or **View** beside **File**. With compact actions both menus move inside **File**. **Edit → Pencil edits only** uses the same setting as the Pencil button. Check that changing either control updates the other. Choose **View → Top** and **Default View**, then toggle gridlines, labels, perspective and the 3D navigator. Check that the eye menu and the canvas reflect each change. These view commands apply only to Prepare.
+
 When a Swift 6 interpreter is available, the staged source check runs [numeric input tests](tests/TransformEntryChecks.swift) with the original CalibrationNumber parser. Use the same STL and record actual results for each input device. Start in full screen, then repeat in portrait and a narrow window. Keep printer connections disabled.
 
 | Area | Steps | Expected result |

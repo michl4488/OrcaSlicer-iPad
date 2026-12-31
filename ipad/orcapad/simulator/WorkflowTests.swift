@@ -65,6 +65,19 @@ final class WorkflowTests: XCTestCase {
         try shot("home")
     }
 
+    private func openMenu(_ title: String) {
+        let direct = app.buttons["workspace." + title.lowercased()].firstMatch
+        if direct.exists && direct.isHittable {
+            XCTAssertGreaterThanOrEqual(direct.frame.height, 44)
+            direct.tap()
+        } else {
+            app.buttons["menu.file"].tap()
+            let nested = app.buttons[title].firstMatch
+            XCTAssertTrue(nested.waitForExistence(timeout: 10))
+            nested.tap()
+        }
+    }
+
     func testWorkspaceBar() {
         prepare()
         let order = ["menu.file", "tab.prepare", "tab.preview", "tab.device", "tab.project",
@@ -81,6 +94,12 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(app.buttons["action.print"].isEnabled)
         XCTAssertFalse(app.buttons["action.slice"].isEnabled)
         XCTAssertTrue(app.buttons["action.import"].isEnabled)
+        openMenu("View")
+        let top = app.buttons["Top"].firstMatch
+        XCTAssertTrue(top.waitForExistence(timeout: 10))
+        top.tap()
+        openMenu("View")
+        app.buttons["Default View"].firstMatch.tap()
         app.buttons["tab.project"].tap()
         XCTAssertTrue(app.navigationBars["Plate workflow"].waitForExistence(timeout: 10))
         app.navigationBars["Plate workflow"].buttons["Done"].tap()
@@ -156,15 +175,19 @@ final class WorkflowTests: XCTestCase {
         try shot("preview")
         app.buttons["tab.prepare"].tap()
         enabled(app.buttons["combo.machine"])
-        app.buttons["menu.file"].tap()
-        for item in ["Edit", "Select all"] {
-            let command = app.buttons[item].firstMatch
-            XCTAssertTrue(command.waitForExistence(timeout: 10))
-            command.tap()
-        }
+        openMenu("Edit")
+        let selectAll = app.buttons["Select all"].firstMatch
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 10))
+        selectAll.tap()
         let pencil = app.buttons["plate.pencilEditsOnly"]
         enabled(pencil)
-        if pencil.value as? String != "On" { pencil.tap() }
+        if pencil.value as? String == "On" { pencil.tap() }
+        openMenu("Edit")
+        let pencilMode = app.buttons["Pencil edits only"].firstMatch
+        XCTAssertTrue(pencilMode.waitForExistence(timeout: 10))
+        pencilMode.tap()
+        expectation(for: NSPredicate(format: "value == 'On'"), evaluatedWith: pencil)
+        waitForExpectations(timeout: 10)
         let tools = app.buttons["plate.pencilTools"]
         enabled(tools)
         tools.tap()

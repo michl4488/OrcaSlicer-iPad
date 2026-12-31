@@ -1,6 +1,6 @@
 # iPad Orca roadmap
 
-**Current version · 0.0.7 (build 7) — cross-vendor profile selection verified on the host**
+**Current version · 0.0.8 (build 8) — offline A1 export and touch controls functionally tested**
 
 **[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 
@@ -91,8 +91,9 @@ On a signed device, run the [touch, profile and preview checks](orcapad/README.m
 Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orcapad/HOST_RESULTS.md#stock-a1-slice-and-package-regression-2026-12-30) confirmed all four motion references. The [Pyramid follow-up](orcapad/HOST_RESULTS.md#pyramid-local-export-and-readback-after-timelapse-review) completed the fourth host package round trip. See the [physical iPad and desktop GUI results](DEVELOPMENT_STATUS.md#first-a1-print) separately from the host tests.
 
 - [x] Launch the signed app on the reference M1 iPad Pro and export locally.
-- [ ] Record the source commit and iPadOS version. Verify touch and Pencil editing, layers, travel and material estimates.
-- [ ] Resolve the [four-fixture desktop comparison](orcapad/HOST_RESULTS.md#independent-a1-comparison-on-2026-12-29). Step layer 50 now matches exactly. The [aligned Cube control](orcapad/HOST_RESULTS.md#a1-acceleration-controls) matched all commands. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
+- [x] Record the signed build 7 launch on the M1 iPad Pro (aeb4fd07, iPadOS 27.3.1).
+- [ ] Confirm the signed build 8 workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
+- [x] Compare four iPad exports against the [independent Mac 2.5.4 CLI](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All 398 layers matched on motion, heights and filament. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
 - [x] Compare four iPad exports with the Mac GUI.
 - [x] [Account for all 1,429 acceleration differences and verify the Mac GUI files](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All four iPad motion streams also matched the independent arm64 Mac 2.5.4 CLI.

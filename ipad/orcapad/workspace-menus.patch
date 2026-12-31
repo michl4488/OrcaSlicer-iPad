@@ -1,0 +1,242 @@
+--- a/Sources/OrcaPad/App/DesktopTopBar.swift
++++ b/Sources/OrcaPad/App/DesktopTopBar.swift
+@@ -11,5 +11,5 @@
+     let onImport: () -> Void
+     let onHelp: () -> Void
+-    @ViewBuilder let leading: Leading
++    @ViewBuilder let leading: (Bool) -> Leading
+
+     var body: some View {
+@@ -19,5 +19,5 @@
+             VStack(spacing: 0) {
+                 HStack(spacing: 4) {
+-                    leading
++                    leading(false)
+                     Spacer(minLength: 0)
+                     actions(compact: true)
+@@ -42,5 +42,5 @@
+     private func row(compact: Bool) -> some View {
+         HStack(spacing: 6) {
+-            leading.fixedSize()
++            leading(!compact).fixedSize()
+             sections
+             Spacer(minLength: 0)
+--- a/Sources/OrcaPad/App/RootView.swift
++++ b/Sources/OrcaPad/App/RootView.swift
+@@ -88,6 +88,7 @@
+                 onImport: { request(.importModel) },
+                 onHelp: { tipsPresented = true }
+-            ) {
++            ) { expanded in
+                 FileMenu(
++                    expanded: expanded, preparing: selectedTab == .prepare,
+                     onHome: { selectedTab = .home },
+                     onWorkflow: openPlateWorkflow,
+--- a/Sources/OrcaPad/App/AppEnvironment.swift
++++ b/Sources/OrcaPad/App/AppEnvironment.swift
+@@ -22,4 +22,9 @@
+     var showSavedPresetSets = false
+     var plateChecks = DeviceCheck.Evidence()
++    // Both Prepare menus control the same session-only canvas settings.
++    var showGridlines = true
++    var showNavigator = true
++    var cameraPerspective = true
++    var showObjectLabels = false
+     var restoreSlicedPreview: SlicePreviewKey?
+     var toolpathOpen: ToolpathOpen?
+--- a/Sources/OrcaPad/App/FileMenu.swift
++++ b/Sources/OrcaPad/App/FileMenu.swift
+@@ -18,4 +18,7 @@
+ /// request needs it.
+ struct FileMenu: View {
++    let expanded: Bool
++    let preparing: Bool
++    @AppStorage("ipadOrca.pencilEditsOnly") private var pencilEditsOnly = false
+     let onHome: () -> Void
+     let onWorkflow: () -> Void
+@@ -35,4 +38,20 @@
+
+     var body: some View {
++        HStack(spacing: 0) {
++            file
++            if expanded {
++                editMenu
++                    .accessibilityIdentifier("workspace.edit")
++                if preparing {
++                    viewMenu
++                        .accessibilityIdentifier("workspace.view")
++                }
++            }
++        }
++        .buttonStyle(.plain)
++        .disabled(document.isBusy)
++    }
++
++    private var file: some View {
+         Menu {
+             Button(action: onHome) {
+@@ -61,5 +80,8 @@
+             exportMenu
+             Divider()
+-            editMenu
++            if !expanded {
++                editMenu
++                if preparing { viewMenu }
++            }
+             Button { onRequest(.objects) } label: {
+                 Label("Objects…", systemImage: "list.bullet")
+@@ -100,6 +122,4 @@
+             .contentShape(Rectangle())
+         }
+-        .buttonStyle(.plain)
+-        .disabled(document.isBusy)
+         .accessibilityLabel("File")
+         .accessibilityIdentifier("menu.file")
+@@ -218,4 +238,26 @@
+     }
+
++    @ViewBuilder
++    private func title(_ text: String, icon: String) -> some View {
++        if expanded {
++            Text(text)
++                .font(.subheadline.weight(.semibold))
++                .foregroundStyle(DesktopTheme.topBarAccentText)
++                .padding(.horizontal, 8)
++                .frame(minWidth: 44, minHeight: DesktopTheme.topBarHeight)
++                .contentShape(Rectangle())
++        } else {
++            Label(text, systemImage: icon)
++        }
++    }
++
++    private var viewMenu: some View {
++        Menu {
++            PlateCameraCommands()
++        } label: {
++            title("View", icon: "eye")
++        }
++    }
++
+     private var editMenu: some View {
+         let nothingSelected = document.selection == nil
+@@ -252,6 +294,10 @@
+             }
+             .disabled(isEmpty)
+-        } label: {
+-            Label("Edit", systemImage: "pencil")
++            if preparing {
++                Divider()
++                Toggle("Pencil edits only", isOn: $pencilEditsOnly)
++            }
++        } label: {
++            title("Edit", icon: "pencil")
+         }
+     }
+--- a/Sources/OrcaPad/Features/Plate/PlateTabView.swift
++++ b/Sources/OrcaPad/Features/Plate/PlateTabView.swift
+@@ -6,4 +6,23 @@
+ import UniformTypeIdentifiers
+ import UIKit
++
++/// Shared by the desktop View menu and the on-canvas eye button.
++struct PlateCameraCommands: View {
++    @Environment(AppEnvironment.self) private var environment
++
++    var body: some View {
++        @Bindable var options = environment
++        ForEach(CameraViewPreset.allCases) { preset in
++            Button(preset.rawValue) {
++                environment.document.applyCameraView(preset)
++            }
++        }
++        Divider()
++        Toggle("Use Perspective View", isOn: $options.cameraPerspective)
++        Toggle("Show Gridlines", isOn: $options.showGridlines)
++        Toggle("Show 3D Navigator", isOn: $options.showNavigator)
++        Toggle("Show Object Labels", isOn: $options.showObjectLabels)
++    }
++}
+
+ /// Plate tab: the pre-slice 3D view (desktop parity). A left gizmo toolbar
+@@ -61,11 +80,8 @@
+     /// Labels; MSAA + FPS readout are OrcaPad quality options). Session
+     /// state like the desktop View menu — not persisted.
+-    @State private var cameraPerspective = true
+-    @State private var showObjectLabels = false
+     @State private var showOverhang = false
+     /// Default 55° (board spec; the desktop painter gizmo exposes the same
+     /// 0..90 range as a slider, GLGizmoFdmSupports.cpp:402).
+     @State private var overhangThresholdDegrees: Double = 55
+-    @State private var showGridlines = true
+     @State private var viewerMSAA = true
+     @State private var showFPS = false
+@@ -79,6 +95,4 @@
+     @State private var assemblyMode = false
+     @State private var assemblyExplode: Double = 0
+-    /// 3D navigator (desktop "Show 3D Navigator"): corner cube overlay.
+-    @State private var showNavigator = true
+     /// Cut-connector placement (desktop CutDialog manual mode): taps on the
+     /// canvas place connectors on the cut plane while this is active.
+@@ -457,5 +471,5 @@
+         .overlay(alignment: .topTrailing) {
+             VStack(alignment: .trailing, spacing: 8) {
+-                if showNavigator, document.scene != nil {
++                if environment.showNavigator, document.scene != nil {
+                     NavigatorCube { preset in
+                         document.applyCameraView(preset)
+@@ -690,7 +704,7 @@
+                     overhangEnabled: showOverhang,
+                     overhangThresholdDegrees: overhangThresholdDegrees,
+-                    cameraPerspective: cameraPerspective,
+-                    showLabels: showObjectLabels,
+-                    showGridlines: showGridlines,
++                    cameraPerspective: environment.cameraPerspective,
++                    showLabels: environment.showObjectLabels,
++                    showGridlines: environment.showGridlines,
+                     showFPS: showFPS,
+                     hiddenObjectIDs: document.hiddenObjectIDs,
+@@ -1117,16 +1131,6 @@
+     private var viewMenu: some View {
+         Menu {
+-            ForEach(CameraViewPreset.allCases) { preset in
+-                Button(preset.rawValue) {
+-                    document.applyCameraView(preset)
+-                }
+-            }
++            PlateCameraCommands()
+             Divider()
+-            // Desktop canvas view menu (GLCanvas3D.cpp:9205-9257):
+-            // Overhangs / Perspective / Gridlines / Labels toggles
+-            // ("Use Orthogonal View" radio items also exist at
+-            // MainFrame.cpp:3063-3064).
+-            Toggle("Perspective camera", isOn: $cameraPerspective)
+-            Toggle("Labels", isOn: $showObjectLabels)
+             Toggle("Overhangs", isOn: $showOverhang)
+             // Threshold as 5° steps in a submenu: iOS menus cannot
+@@ -1156,12 +1160,8 @@
+             }
+             .disabled(!showOverhang)
+-            Toggle("Gridlines", isOn: $showGridlines)
+             Divider()
+             Toggle("Shells + COG", isOn: $showShells)
+-            // Desktop View ▸ Assembly (AssembleView toggle) and
+-            // "Show 3D Navigator".
+             Divider()
+             Toggle("Assembly", isOn: $assemblyMode)
+-            Toggle("3D Navigator", isOn: $showNavigator)
+             Divider()
+             // Viewer quality (OrcaPad): MSAA flips the canvas'
+@@ -1173,5 +1173,5 @@
+             Image(systemName: "eye")
+                 .font(.callout)
+-                .frame(width: 44, height: 36)
++                .frame(width: 44, height: 44)
+                 .background(DesktopTheme.barBackground, in: RoundedRectangle(cornerRadius: 9))
+                 .contentShape(Rectangle())
+@@ -1737,5 +1737,5 @@
+         }
+         .keyboardShortcut(.pageDown, modifiers: [])
+-        Button("Show object labels") { showObjectLabels.toggle() }
++        Button("Show object labels") { environment.showObjectLabels.toggle() }
+             .keyboardShortcut("e", modifiers: .command)
+         // Gizmos (desktop M/R/S/F/C/U/E/Y; P/H pick the painter layers).

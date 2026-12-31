@@ -50,7 +50,7 @@ if [ "$mode" != check ]; then
     case "$root" in *' '*) fail "the upstream object cache requires a path without spaces" ;; esac
     export BUNDLE_ID="${BUNDLE_ID:-io.github.michl4488.iPadOrca}"
     [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "invalid bundle identifier"
-    export BUILD_NUMBER=7 MARKETING_VERSION=0.0.7
+    export BUILD_NUMBER=8 MARKETING_VERSION=0.0.8
     ORCAPAD_SOURCE_REF="michl4488/OrcaSlicer-iPad+$(git -C "$root" rev-parse HEAD)"
     export ORCAPAD_SOURCE_REF
     git -C "$root" diff --quiet HEAD -- ipad/orcapad || fail "commit integration changes before project generation"
@@ -122,6 +122,7 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     git apply --no-index --whitespace=error "$here/source-navigation.patch"
     git apply --no-index --whitespace=error "$here/project-save.patch"
     git apply --no-index --whitespace=error "$here/navigation.patch"
+    git apply --no-index --whitespace=error "$here/workspace-menus.patch"
     git apply --no-index --unidiff-zero --whitespace=error "$here/pom.patch"
     git apply --no-index --unidiff-zero --whitespace=error "$here/mini-end.patch"
     bash "$here/stage-engine.sh" "$stage"

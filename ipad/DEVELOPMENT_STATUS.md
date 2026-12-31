@@ -1,6 +1,12 @@
 # iPad Orca development status
 
-## Workspace navigation
+## 0.0.8 · Build 8
+
+[Independent Mac comparisons](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls) verified offline output from the M1 iPad on four models. The 2.5.4 motion and material checks passed across 398 layers. The A1 guard held travel and shared acceleration to 9000 mm/s². M73 counts differ. All eight companion archives passed readback with their warnings intact. Thermal and conditional firmware reviews remain open.
+
+On macOS, 18 focused comparison and limit tests and nine Swift checks passed. They covered Pencil pressure, spacing, lift and cancellation, touch transforms, plate state, device observations and preview navigation. The staged export checks include 684 policy cases. These functional checks support 0.0.8. The [workspace menus](orcapad/workspace-menus.patch) reuse OrcaPad's camera presets and editor operations. Confirm Metal rendering, gestures and actual Pencil input on a signed M1 iPad before 0.0.9. The first A1 print is already documented below.
+
+### Workspace navigation
 
 The [SwiftUI bar](orcapad/navigation.patch) keeps File on the left and moves Home into File. Prepare and Preview switch pages. Project opens Plate workflow and Calibration opens the existing tests. Device and Print plate stay disabled offline. Import opens the model picker, Slice plate keeps its multi-plate menu and the question mark opens tips. Narrow windows switch to icons and then a second, scrollable row.
 
