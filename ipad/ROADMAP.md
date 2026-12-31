@@ -2,7 +2,7 @@
 
 **Current source · 0.0.8 (build 10) · OrcaSlicer 2.5.5**
 
-The next milestone is a successful arm64 iPad build using [Desktop 2.5.5](orcapad/README.md#sources-and-local-changes). Resume the 0.1.0 roadmap after that build. The M1 still has build 9 with the 2.5.4 engine. Keep earlier A1 evidence separate from new measurements.
+The [signed arm64 build with Desktop 2.5.5](DEVELOPMENT_STATUS.md#008--build-10--desktop-255) passed on 31 December. The next 0.1.0 roadmap step is physical M1 verification for 0.0.9. The M1 still has build 9 with the 2.5.4 engine. Keep earlier A1 evidence separate from new measurements.
 
 **[First A1 print completed](DEVELOPMENT_STATUS.md#first-a1-print) · 30 December 2026**
 

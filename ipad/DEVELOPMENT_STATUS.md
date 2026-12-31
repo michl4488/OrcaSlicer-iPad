@@ -4,7 +4,11 @@
 
 The [2.5.5 integration](https://github.com/michl4488/OrcaSlicer-iPad/commit/40efe39d8c3bb679b7834cfe6d2dd4fd89264abb) uses [OrcaSlicer 3c88cf76](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) for the device, simulator and Linux host sources. OrcaPad stays at 7e5e564a with bridge ABI 45. The desktop catalog contains 15,641 JSON files. The staged app has 15,643 including the two POM profiles. The expanded reference A1 machine, process and filament settings are unchanged. The [build guide](orcapad/README.md#desktop-regressions) lists the retained iPad changes.
 
-On 31 December 2026 all 57 offline tests, 684 export cases, 129 Swift syntax checks and the staged catalog checks passed. The old device XCFramework failed the engine fingerprint check as expected. Nine targeted C++ translation units including the bridge compiled for arm64 iOS 17 with Xcode 27.3. Prior device results below describe the previous engine. Build 9 was installed on the M1 on 31 December. New on-device slices and a matched Desktop 2.5.5 comparison are still required.
+On 31 December 2026 the [signed device build](https://github.com/michl4488/OrcaSlicer-iPad/commit/2bd5d50225c967ecab2dc05230b41423db37e614) passed with Xcode 27.3 for arm64 iOS 17. The previous XCFramework failed the fingerprint check as expected. The incremental build reused 274 verified external dependency objects and compiled 225 objects, including the complete slicer and bridge source selection. A subsequent project generation verified the new framework against the final source inputs. The Release app passed signature, source revision, device family, 2.5.5 version, A1 limits, settings and packaged catalog checks.
+
+All 58 offline tests, 684 export cases and 129 Swift syntax checks passed. The Prepare settings now follow the 2.5.5 extruder height and retraction bounds and belt guidance. The layout extractor found 378 process, 120 filament and 132 machine options.
+
+Prior device results below describe the previous engine. Build 9 was installed on the M1 on 31 December. New on-device slices and a matched Desktop 2.5.5 comparison are still required.
 
 ## 0.0.8 · Build 9
 
