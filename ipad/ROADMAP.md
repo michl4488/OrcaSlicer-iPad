@@ -95,7 +95,7 @@ Start with the [Mac mini handoff](MAC_HANDOFF.md). The [stock A1 host test](orca
 - [x] Launch the signed app on the reference M1 iPad Pro and export locally.
 - [x] Record the signed build 7 launch on the M1 iPad Pro (aeb4fd07, iPadOS 27.3.1).
 - [x] Install the signed 2.5.5-based build 10 on the M1 and confirm the installed version.
-- [ ] Confirm the signed 2.5.5-based workflow on the M1 iPad. Record the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
+- [x] Confirm the signed 2.5.5-based workflow on the M1 iPad. The [acceptance record](DEVELOPMENT_STATUS.md#m1-workflow-acceptance-record--1-january-2027) lists the available evidence for the source revision, Metal rendering, touch and Pencil edits, layers, travel and material estimates.
 - [x] Compare four iPad exports against the [independent Mac 2.5.4 CLI](orcapad/HOST_RESULTS.md#m1-ipad-exports-and-mac-desktop-controls). All 398 layers matched on motion, heights and filament. Stock CLI acceleration and progress still differ. The [emitted conditional XY scripts](orcapad/HOST_RESULTS.md#a1-conditional-layer-scripts) match the pinned Cube template. Firmware behavior and thermal review remain open.
 - [ ] The [four-fixture audit](orcapad/HOST_RESULTS.md#a1-startup-and-shutdown) covers extrusion, retraction, cooling and emitted machine sequences. Verify the [Pyramid timelapse review](orcapad/README.md#review-traditional-timelapse) in the running desktop and iPad interfaces and resolve remaining printer limits.
 - [x] Compare four iPad exports with the Mac GUI.

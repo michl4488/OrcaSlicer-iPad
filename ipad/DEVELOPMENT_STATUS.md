@@ -12,7 +12,26 @@ On 31 December 2026 the [signed device build](https://github.com/michl4488/OrcaS
 
 All 58 offline tests, 684 export cases and 129 Swift syntax checks passed. The Prepare settings now follow the 2.5.5 extruder height and retraction bounds and belt guidance. The layout extractor found 378 process, 120 filament and 132 machine options.
 
-Prior device results below describe the previous engine. On 31 December the M1 iPad Pro was updated from build 9 to the signed build 10. The device reported 0.0.8 (10) after installation. Physical launch, Metal, touch, Pencil, new on-device slices and a matched Desktop 2.5.5 comparison are still required.
+Prior device results below describe the previous engine. On 31 December the M1 iPad Pro was updated from build 9 to the signed build 10. The device reported 0.0.8 (10) after installation. At that point, physical launch, Metal, touch, Pencil, new on-device slices and a matched Desktop 2.5.5 comparison were pending.
+
+### M1 workflow acceptance record · 1 January 2027
+
+The maintainer confirmed the signed 2.5.5 workflow on the M1 iPad Pro. The local installation log records 0.0.8 (10) on 31 December 2026. The signed app's metadata identifies [revision `2bd5d502`](https://github.com/michl4488/OrcaSlicer-iPad/commit/2bd5d50225c967ecab2dc05230b41423db37e614). The [build script at that revision](https://github.com/michl4488/OrcaSlicer-iPad/blob/2bd5d50225c967ecab2dc05230b41423db37e614/ipad/orcapad/build.sh) sets build 10, embeds the build checkout's source revision and verifies the Desktop 2.5.5 pin `3c88cf76`. The workflow test date, iPadOS version and source revision displayed in About during the run are not documented. The available Build 10 checklist records the expected About values and test steps.
+
+| Device observation | Recorded result |
+| --- | --- |
+| Visible model rendered with Metal | Confirmed by the maintainer |
+| Touch editing and camera gestures | Confirmed by the maintainer |
+| Apple Pencil stroke | Confirmed by the maintainer |
+| Model and profile for the locally sliced plate | Not documented |
+| Layer count | Not documented |
+| Observed layer change on the locally sliced plate | Confirmed by the maintainer |
+| Visible travel moves on the same plate | Confirmed by the maintainer |
+| Travel distance (m) | Not documented |
+| Filament length (m) | Not documented |
+| Filament mass (g) | Not documented |
+
+Build 10 used a separate record for the preview totals. The in-app report includes the totals starting with build 11. The first A1 print on 30 December and the four earlier M1 exports remain evidence for the earlier workflow. The Desktop 2.5.5 readback below records the Mac display of a historical export.
 
 ### Pyramid in Desktop 2.5.5
 
