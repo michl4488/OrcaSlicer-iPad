@@ -1,4 +1,4 @@
-> **iPad Orca 0.0.8 (build 11) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md).
+> **iPad Orca 0.1.0 (build 12) · Experimental community fork** · [Project status and 0.1 roadmap](ipad/ROADMAP.md) · [Offline build guide](ipad/orcapad/README.md).
 
 > [OrcaSlicer 2.5.5](https://github.com/OrcaSlicer/OrcaSlicer/tree/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a) · [bally199/OrcaPad at 7e5e564a](https://github.com/bally199/OrcaPad/tree/7e5e564a063a2d63226db25960a82c1b5247d181), based on [iSteeb/OrcaPad](https://github.com/iSteeb/OrcaPad). [Integration status](ipad/ROADMAP.md#orcapad-integration)
 
@@ -12,9 +12,11 @@ An M1 iPad Pro sliced a 20 mm cube locally. The Bambu Lab A1 printed the exporte
 
 ## iPad Orca on iPad Pro
 
-![Prepare view on an M1 iPad Pro showing the cube on the A1 plate with Bambu PLA Basic selected](ipad/docs/ui-preview.png)
+![Prepare view in light mode with a pyramid on the A1 plate](ipad/docs/ui-prepare-light.png)
 
-*Device screenshot, 30 December 2026. The Prepare view shows the cube before slicing.*
+![Prepare view in dark mode with two models on the A1 plate](ipad/docs/ui-prepare-dark.png)
+
+*Prepare on an M1 iPad Pro in light and dark mode, 1 January 2027.*
 
 <div align="center">
 
