@@ -1,5 +1,9 @@
 # iPad Orca development status
 
+## 0.1.0 · Build 12
+
+The local release build uses OrcaSlicer 2.5.5 and includes the explicit grey disabled state for Save to Files in the Timelapse review. The [A1 profile check](orcapad/HOST_RESULTS.md#a1-textured-pei-profile-check) confirmed that both Pyramid exports use the pinned filament profile's bed targets and reproduce its warning threshold. The next maintainer-operated A1 test print will include a Timelapse recording. The first A1 print ran with Timelapse disabled.
+
 ## 0.0.8 · Build 11
 
 Preview Summary and [Device check](orcapad/README.md#record-a-device-test) share the travel distance, filament length and mass. Travel uses the existing segment pass. The report admits only the current local single-plate job. An external file or different job cannot unlock the manual observations. Tests cover missing density on a used tool, unused tools, invalid coordinates, stale jobs, external previews and the difference between displaying a value and confirming it on hardware.
@@ -38,7 +42,27 @@ The maintainer's preflight report is headed 0.0.7 (build 7). It describes the fo
 
 ### Pyramid in Desktop 2.5.5
 
+On 1 January 2027, at `11711e70` (desktop source pin `3c88cf76`, upstream `7e5e564a`), the network-isolated macOS arm64 Desktop 2.5.5 app sliced a copy of `ipad/Pyramid.stl` on one plate with a copied A1 0.4 configuration, Bambu PLA Basic, Textured PEI, 0.20mm Standard and Traditional (0). Preview showed 98 layers, 19.60 mm, 41.82 m travel, 0.58 m / 1.75 g and 17m13s. No timelapse notice was visible in the inspected preview. Both local exports succeeded. The standalone G-code matched the archived plate byte for byte. Slice metadata retained 10018003 (2), 1000C003 (3) and 1000C001 (3). The [stock grid result](orcapad/HOST_RESULTS.md#a1-acceleration-and-conditional-motion--1-january-2027) differs from the gyroid fixture.
+
+The pinned processor emits both timelapse records. SelectMachine groups them when timelapse is enabled. The send dialog remains unverified. Five offline tests passed, including 684 export policy cases. On the connected M1, builds 10 and 11 were listed. Neither app exposed a Pyramid export pair in Documents. Prepare and Preview review, hidden bed warning, cancellation and reopening, re-slicing after edits and both signed-app exports remain unverified.
+
+The maintainer subsequently reported completing the iPad test and supplied `ipadPyramid-3.gcode` and `ipadPyramid-3.gcode.3mf`. The two exports contain byte-identical plate G-code, with a valid archive and plate checksum. The archive retains all three warnings at their original levels. The G-code identifies OrcaSlicer 2.5.5 and uses Traditional timelapse, 98 layers and 15% Grid. The plate report records 0.58 m, 1.75 g and 17m15s. The app build and revision and the individual Prepare, Preview and export confirmation observations remain unrecorded. The [file and A1 limit checks](orcapad/HOST_RESULTS.md#pyramid-ipad-files-and-desktop-comparison--1-january-2027) distinguish this export from the Gyroid reference.
+
+The maintainer then supplied `ipadPyramid-4.gcode` and `ipadPyramid-4.gcode.3mf` with 15% Gyroid. The [strict Gyroid comparison](orcapad/HOST_RESULTS.md#pyramid-gyroid-comparison--1-january-2027) found matching motion commands, all 98 layer heights and 565.34 mm of filament (1.71 g in each plate report). Both local G-code files match their own archives byte for byte, and both reports preserve all three warning codes and levels. The iPad estimate is 17m15s and the Desktop estimate is 17m14s. The live UI observations and conditional firmware review remain open.
+
+A later iPad Pyramid export pair was supplied with a separate macOS 2.5.5 pair. Both iPad formats are available, and the archive contains a byte-identical copy of the standalone G-code. The [file comparison](orcapad/HOST_RESULTS.md#pyramid-ipad-and-desktop-timelapse-exports--1-january-2027) verifies the warning records and conditional shutter commands. The app build, review interactions and printer execution remain unverified.
+
 The network-isolated Mac app opened a copy of the archived 2.5.4 iPad Pyramid without the setup wizard. Preview displayed the A1 0.4 preset, 98 layers at 19.60 mm, 0.57 m, 1.71 g, 17 min 15 s and 41.61 m of travel. The G-code window showed the conditional timelapse block from line 18590 and X−48.2 on line 18598. The last layer comment says 98/100. The visible slider ends at 98. No timelapse notice was visible in Preview. The original archive still contains 1000C001, 10018003 and 1000C003. The [send dialog](https://github.com/OrcaSlicer/OrcaSlicer/blob/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a/src/slic3r/GUI/SelectMachine.cpp#L2867-L2885) remains source-only evidence. No printer connection or send action was used. This checks historical readback only.
+
+#### M1 device check · Pyramid Gyroid · Build 11
+
+The maintainer supplied a device report captured at `2027-01-01T13:30:02Z`. The app reports iPad Orca 0.0.8 (build 11), source revision `6e8f61ed3ab796271230d5257c7a0fd0aabdb69d`, iPadOS 27.3.1 (24C101) and Apple M1 GPU. The current G-code size (463,826 bytes), 98 layers and 1.71 g agree with the supplied Gyroid export and its plate report. The live preview records 41.49 m travel, 0.57 m filament and an estimated time of 1035.9 s. The report shows three critical warnings and requires review of `1000C001` and timelapse for a local copy.
+
+The copied checklist records nine passes for signed installation, Home Screen launch, STL import and Metal display, rotation and zoom, Pencil painting, mouse or trackpad, keyboard shortcut, offline slicing and layer navigation. The maintainer additionally marked travel inspection, Summary filament usage and saving and verifying both file formats in Files as passed. The copied app snapshot still shows four untested items and `No verified copy` for both formats. The [independent archive comparison](orcapad/HOST_RESULTS.md#pyramid-gyroid-comparison--1-january-2027) confirms the supplied files are intact and byte-identical to their respective archive payloads.
+
+The maintainer confirmed that the app displays both Timelapse codes together with the bed warning hidden. The warning appears under Others in the Prepare settings and directly below the tab bar in Preview. Both the bed-temperature and Timelapse reviews blocked local export before confirmation. The maintainer cleared the bed-temperature block, successfully sliced again after changing the process, and confirmed that cancelling and reopening the export review reactivates the block. The maintainer observed a black Save to Files button before acknowledgement and a blue button after acknowledgement. The export review now assigns a system grey fill to the disabled button and a system blue fill to the enabled button, with the acknowledgement requirement shown next to it. The updated grey state awaits an iPad check.
+
+The [first A1 print](#first-a1-print) records firmware `01.09.00.00`. The open printer question is how that firmware handles the conditional commands found in the Pyramid files, alongside the separate thermal review. The Desktop GUI comparison covers local export. The send dialog belongs to printer transfer and is outside this offline acceptance.
 
 ## 0.0.8 · Build 9
 

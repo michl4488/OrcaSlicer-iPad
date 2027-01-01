@@ -1835,26 +1835,46 @@ struct GcodeExportReview: View {
                         self.submitted = nil
                     }
                 } else if let outcome = current {
+                    let blocker = environment.exportBlocker(for: outcome)
+                    let isReviewed = reviewed(outcome)
+                    let saveDisabled = preparing || copy != nil || !isReviewed || blocker != nil ||
+                        (format == .sliced3mf && outcome.packageJob == nil) ||
+                        GcodeExport.filename(name, format: format) == nil
                     review(outcome)
-                    if environment.exportBlocker(for: outcome) == nil {
+                    if blocker == nil {
                         DesktopGcodeReview(source: request.url, bytes: outcome.result.gcodeBytes, session: comparison)
                             .disabled(preparing)
                     }
-                    if !preparing, let reason = environment.exportBlocker(for: outcome) {
+                    if !preparing, let reason = blocker {
                         Label(reason, systemImage: "exclamationmark.triangle")
                     }
                     if let failure { Text(failure).foregroundStyle(.red) }
+                    if blocker == nil && !isReviewed {
+                        Text("Turn on “I understand the risk” above to enable Save to Files.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     Button {
                         guard !preparing, copy == nil else { return }
                         preparing = true
                         Task { await prepare(outcome) }
                     } label: {
-                        if preparing { ProgressView(format == .plain ? "Checking copy…" : "Packaging and verifying plate…") }
-                        else { Label("Save to Files…", systemImage: "folder") }
+                        Group {
+                            if preparing {
+                                ProgressView(format == .plain ? "Checking copy…" : "Packaging and verifying plate…")
+                            } else {
+                                Label("Save to Files…", systemImage: "folder")
+                            }
+                        }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(saveDisabled ? Color.primary : Color.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Color(uiColor: saveDisabled ? .systemGray2 : .systemBlue),
+                                    in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .disabled(preparing || copy != nil || !reviewed(outcome) || environment.exportBlocker(for: outcome) != nil ||
-                              (format == .sliced3mf && outcome.packageJob == nil) ||
-                              GcodeExport.filename(name, format: format) == nil)
+                    .buttonStyle(.plain)
+                    .disabled(saveDisabled)
                     .accessibilityIdentifier("slice.saveCopy")
                 } else {
                     Text("This slice is no longer available. Close this sheet and slice again.")

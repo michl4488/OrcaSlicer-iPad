@@ -215,3 +215,58 @@ All 398 template blocks matched, including 398 conditional parks, four probe pos
 - [Layer assignments and weight](https://github.com/michl4488/OrcaSlicer-iPad/commit/4ad802498f0717204b6ebe9840315a89ae080fe6) follow [PartPlate.cpp](https://github.com/OrcaSlicer/OrcaSlicer/blob/74449c731fb5ebcbb13dd950aa2016feef83a76c/src/slic3r/GUI/PartPlate.cpp#L8570-L8590). A separate bridge-only relink against the cached Linux engine (`link-host.sh --package`, Pyramid reference input) verified report serialization and readback, not the patched acceleration logic. The [desktop report](tests/DesktopPyramid.xml) matched slot 0 on layers 0–97, empty slots on 98–99, 1.71 g, plate bounds and all three warnings. Both readers recovered 98 layers and 23,413 preview segments were reported. Filament color, time prediction and printer model ID differed. No settings were adjusted.
 
 For a fresh comparison use the [Mac procedure](../MAC_HANDOFF.md#close-008-offline). Check each raw file against its own archive. The comparator reports differing field names without printing private values. The final combined build, GUI comparison, conditional firmware decisions and print safety remain open.
+
+### A1 acceleration and conditional motion · 1 January 2027
+
+At `11711e70`, the 2.5.5 CLI controls in `OrcaPad-255-Review.SWAYEezI` were read with `inspect_input` and the A1 templates. The last row is a fresh macOS 2.5.5 GUI slice, checked directly in the exported text. Numbers are one-based file lines. L0 denotes startup. Each column gives the first relevant occurrence in the indicated section.
+
+| Input | M204 T L0 | M109 S220 conditional L0 | Park L1 | M204 S10000 L2 | X261 Y250 / G39 S1 L3 |
+|---|---:|---:|---:|---:|---:|
+| Cube CLI | 754 | 944 | 1430 | 1600 | 1909 / 1911 |
+| Step CLI | 754 | 944 | 1430 | 1601 | 1910 / 1912 |
+| Hollow CLI | 754 | 944 | 1453 | 1698 | 2135 / 2137 |
+| Pyramid CLI | 754 | 944 | 1430 | 1599 | 1909 / 1911 |
+| Pyramid GUI | 766 | 956 | 1442 | 1610 | 1920 / 1922 |
+
+The CLI reduced declared X, Y and travel to 6000 mm/s². GUI travel remained 9000. Both emitted T12000 at startup and shared S10000 during printing, above both travel ceilings. P12000 and R5000 match their separate limits. The CLI reduction alone cannot explain the GUI overrun. Firmware handling remains open.
+
+The conditional timelapse park at X−48.2 and head detection at X261 exceed the nominal 0–256 mm plate. G39 leaves the resulting position unknown. These are script paths. Pyramid GUI leveling separately requests G29 A1 X116.05 Y116.05 I23.9 J23.9 at line 1262. Conditional nozzle waits and calibration require firmware review. M190 S65 at line 1256 exceeds the 45 °C material threshold and accounts for 1000C001. The four CLI audits also found a 65 °C S peak and no bed R target.
+
+The GUI Standard preset emitted grid infill. The reference requires gyroid, so the strict reader stopped at `sparse_infill_pattern`. Keep the GUI result as a stock control. A matched comparison requires the same infill on both platforms.
+
+### Pyramid iPad files and desktop comparison · 1 January 2027
+
+The supplied iPad pair and the later Desktop 2.5.5 GUI pair each passed ZIP integrity, plate checksum and a byte-for-byte comparison of the standalone file with plate 1 in its archive. Each archive reports one plate within bounds and exactly these warnings: `1000C001` (3), `10018003` (2) and `1000C003` (3), with the expected message identifiers. The iPad plate payload is 408,580 bytes. Both use the A1 0.4 nozzle, Bambu PLA Basic, Textured PEI, 0.20mm Standard, Traditional timelapse and 98 matching layer heights. The later Desktop pair uses 15% Gyroid and the iPad pair uses 15% Grid. The strict comparison stops at the iPad infill setting. For the individual file audits, the checker was run with the expected infill set to the actual pattern of each file in memory.
+
+| Check | iPad Grid | Desktop Gyroid |
+|---|---|---|
+| Startup travel acceleration, profile limit 9000 mm/s² | `T9000`, line 766, startup | `T12000`, line 767, startup |
+| Peak shared acceleration, profile limit 9000 mm/s² | `S9000`, first at line 1610, layer 2 | `S10000`, first at line 1611, layer 2 |
+| Separate print and retract acceleration | `P12000 R5000`, line 766 | `P12000 R5000`, line 767 |
+| Conditional park and head detection | X−48.2 at line 1442, layer 1. X261 Y250 and `G39 S1` at 1920 and 1922, layer 3 | Same commands at 1443, 1921 and 1923 |
+| Startup leveling and conditional nozzle wait | `G29 A1` at 1262. Conditional `M109 S220` at 956 | Same commands at 1263 and 957 |
+| Bed target | `M190 S65` at 1256, with a 45 °C filament threshold and no R target | Same command at 1257, with the same threshold and no R target |
+
+The iPad acceleration commands meet the declared travel ceiling, consistent with the staged A1 cap. The stock Desktop commands exceed it. The parks and head detection extend past the nominal plate, and the final position after `G39 S1` remains unknown. Firmware behavior in the conditional branches and the thermal review remain open. No printer connection or job was used.
+
+### Pyramid iPad and desktop timelapse exports · 1 January 2027
+
+The supplied `ipadPyramid.gcode` and `desktop.gcode` each match their own archive's `Metadata/plate_1.gcode` byte for byte. The two stored MD5 checksums match. Both files report OrcaSlicer 2.5.5, 98 layers and Traditional timelapse (`timelapse_type=0`). Both archives retain `10018003` (level 2), `1000C003` (level 3) and `1000C001` (level 3). The bed target is 65 °C in both files against the profiles' 45 °C threshold.
+
+All 98 conditional timelapse blocks match after excluding comments and `M73` progress commands. Each includes the park at X−48.2 and `M971 S11 C11 O0`, gated by `timelapse_record_flag`. A physical recording and the printer's handling of conditional motion remain unverified.
+
+The iPad emits `M204 P12000 R5000 T9000` at line 766 and first emits `M204 S9000` at line 1610. The desktop emits `M204 P12000 R5000 T12000` at line 767 and first emits `M204 S10000` at line 1611. Both profiles declare 9000 mm/s² for travel. The iPad uses 15% grid infill and reports 17m15s and 1.75 g. The desktop uses 15% gyroid and reports 17m14s and 1.71 g. This pair supports the timelapse comparison and has different infill toolpaths.
+
+`check_exports.py` stops because the iPad footer reports two filament slots (`577.21, 0.00`) and the reader expects a single number. The archive, warning and timelapse results above come from a direct read-only comparison of the supplied files.
+
+### Pyramid Gyroid comparison · 1 January 2027
+
+The supplied `ipadPyramid-4` exports and the Desktop 2.5.5 GUI pair use 15% Gyroid and Traditional timelapse. The unmodified checker ran with both companion archives, `--expect-timelapse` and `--check-templates`. Both archives passed ZIP and plate checksum checks and contained byte-identical copies of their respective standalone files. Each report contains one plate within bounds and the expected warning records `1000C001` (3), `10018003` (2) and `1000C003` (3). Motion commands, all 98 layer heights, 565.34 mm of filament and all 98 template blocks matched.
+
+The command differences are confined to `M73` (progress) and `M204` (acceleration). Both files emit 180 progress commands. The first progress difference is at update 4, after 37 moves on iPad and 36 on Desktop, at 9% and 15 minutes remaining in both files. Of 801 acceleration commands, the staged iPad cap changes startup `T12000` to `T9000` at line 767 and 300 shared updates from `S10000` to `S9000`, first at line 1611. Both keep `P12000 R5000`. The differing serialized setting names are `extruder_ams_count`, `extruder_nozzle_stats`, `wipe_tower_x` and `wipe_tower_y`. The prime tower is disabled in both files. The only differing plate report field is the prediction, 1035 s on iPad and 1034 s on Desktop.
+
+The checker returned `review` (exit 1). The iPad requests travel and shared acceleration within the declared 9000 mm/s² ceiling. Desktop exceeds it. Both files still contain the conditional nozzle wait at line 957, the Timelapse park at line 1443 and head detection at lines 1921–1923. Both request 65 °C at the bed against the 45 °C filament threshold. Firmware behavior and the thermal review remain open.
+
+### A1 Textured PEI profile check
+
+The expanded `Bambu PLA Basic @BBL A1` preset from the pinned 2.5.5 catalog specifies 65 °C for both the first layer and subsequent layers on Textured PEI, and a 45 °C vitrification threshold. The Gyroid exports from iPad and Desktop serialize those same three values and contain a maximum bed S target of 65 °C with no bed R target. Both archives preserve `1000C001` at level 3. This accounts for the warning directly from the stock profile and the emitted commands. The physical response to the conditional Timelapse paths remains to be observed.
