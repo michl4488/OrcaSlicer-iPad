@@ -194,7 +194,8 @@ def check_timelapse(client):
     check_text(client / "Services/GcodeExport.swift",
                ["10018003", "1000C003", "TimelapseReview.keys", "slice.reviewTimelapse",
                 "SettingsPagesSections(kind: .process", "slice.acknowledgeTimelapse",
-                "!reviewed(outcome)", "reviewed(outcome) else { return }"])
+                "let isReviewed = reviewed(outcome)", "!isReviewed || blocker != nil",
+                ".disabled(saveDisabled)", "reviewed(outcome) else { return }"])
     resources = client / "Resources"
     schema = {entry["key"]: entry for entry in json.loads((resources / "config-schema.json").read_bytes())}
     layout = json.loads((resources / "settings-layout.json").read_bytes())
