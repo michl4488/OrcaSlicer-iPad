@@ -22,7 +22,8 @@ The maintainer confirmed the signed 2.5.5 workflow on the M1 iPad Pro. The local
 | --- | --- |
 | Visible model rendered with Metal | Confirmed by the maintainer |
 | Touch editing and camera gestures | Confirmed by the maintainer |
-| Apple Pencil stroke | Confirmed by the maintainer |
+| Manual Apple Pencil editing | The maintainer successfully painted seams and colors on 0.0.8 (build 10). |
+| Two-color slicing | The maintainer successfully sliced with tools `T0` and `T1` on 0.0.8 (build 10). |
 | Model and profile for the locally sliced plate | Not documented |
 | Layer count | Not documented |
 | Observed layer change on the locally sliced plate | Confirmed by the maintainer |
