@@ -31,7 +31,9 @@ The maintainer confirmed the signed 2.5.5 workflow on the M1 iPad Pro. The local
 | Filament length (m) | Not documented |
 | Filament mass (g) | Not documented |
 
-Build 10 used a separate record for the preview totals. The in-app report includes the totals starting with build 11. The first A1 print on 30 December and the four earlier M1 exports remain evidence for the earlier workflow. The Desktop 2.5.5 readback below records the Mac display of a historical export.
+Build 10 preview totals require separate notes. The in-app report includes the totals starting with build 11.
+
+The maintainer's preflight report is headed 0.0.7 (build 7). It describes the four earlier M1 exports, the Mac comparison across 398 layers and the [first A1 print on 30 December](#first-a1-print). It also describes a successful Pencil test whose app build and tools are unspecified, and records the physical menu bar check as pending. The table above reflects the maintainer's separate confirmation of the signed 2.5.5 workflow. The Desktop 2.5.5 readback below records the Mac display of a historical export.
 
 ### Pyramid in Desktop 2.5.5
 
