@@ -134,7 +134,11 @@ git -C "$pad" archive "$pin" Sources Bridge Distribution Package.swift App-Info.
     bash "$here/stage-profiles.sh" "$stage"
     bash "$here/stage-engine.sh" "$stage"
     python3 -B "$here/stage_settings.py" "$stage"
+    # Replace the pinned upstream app icon in the disposable client stage.
+    cp "$here/AppIcon.appiconset/AppIcon-1024.png" "$here/AppIcon.appiconset/AppIcon-1024-Dark.png" \
+        Distribution/AppIcon.xcassets/AppIcon.appiconset/
     python3 - <<'PYTHON'
+import json
 import plistlib
 from pathlib import Path
 
@@ -158,6 +162,15 @@ for suffix in ("printer", "filament"):
         "UTTypeTagSpecification": {"public.filename-extension": ["orca_" + suffix]},
     })
 path.write_bytes(plistlib.dumps(info, sort_keys=False))
+
+icon_path = Path("Distribution/AppIcon.xcassets/AppIcon.appiconset/Contents.json")
+icons = json.loads(icon_path.read_text())
+icons["images"].append({
+    "appearances": [{"appearance": "luminosity", "value": "dark"}],
+    "filename": "AppIcon-1024-Dark.png",
+    "idiom": "universal", "platform": "ios", "size": "1024x1024",
+})
+icon_path.write_text(json.dumps(icons, indent=2) + "\n")
 PYTHON
     python3 -B "$here/bambu_ids.py" Bridge/engine-cxx/BambuFilamentIDs.hpp
     cp "$here/PrinterPackage.hpp" "$here/BedAssets.hpp" "$here/DesktopProfiles.hpp" "$here/PlateArchive.hpp" "$here/GridCopies.hpp" Bridge/engine-cxx/
